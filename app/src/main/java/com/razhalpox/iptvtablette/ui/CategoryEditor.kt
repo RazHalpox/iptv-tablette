@@ -1,0 +1,164 @@
+package com.razhalpox.iptvtablette.ui
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Clear
+import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.material.icons.filled.KeyboardArrowUp
+import androidx.compose.material.icons.filled.VerticalAlignBottom
+import androidx.compose.material.icons.filled.VerticalAlignTop
+import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.Visibility
+import androidx.compose.material.icons.filled.VisibilityOff
+import androidx.compose.material3.Button
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
+import com.razhalpox.iptvtablette.data.Category
+import java.text.Normalizer
+
+private val marks = Regex("\\p{Mn}+")
+private fun plain(s: String) = Normalizer.normalize(s.lowercase(), Normalizer.Form.NFD).replace(marks, "")
+
+/**
+ * Écran « Organiser les catégories » : déplacer (flèches), masquer (œil), trier de A à Z,
+ * revenir à l'ordre du fournisseur. Tout est enregistré immédiatement.
+ */
+@Composable
+fun CategoryEditor(vm: AppViewModel, type: String, title: String, count: (String) -> Int, onClose: () -> Unit) {
+    val order = remember { mutableStateListOf<Category>().apply { addAll(vm.orderedCategories(type, true)) } }
+    var hidden by remember { mutableStateOf(vm.catHidden[type].orEmpty()) }
+    var filter by remember { mutableStateOf("") }
+
+    fun save() = vm.saveCategoryLayout(type, order.map { it.id }, hidden)
+
+    val q = plain(filter.trim())
+    val shown = if (q.isEmpty()) order.toList() else order.filter { plain(it.name).contains(q) }
+
+    fun move(c: Category, dir: Int) {
+        val i = shown.indexOf(c)
+        val j = i + dir
+        if (i < 0 || j !in shown.indices) return
+        val target = shown[j]
+        order.remove(c)
+        val ti = order.indexOf(target)
+        order.add(if (dir > 0) ti + 1 else ti, c)
+        save()
+    }
+
+    Dialog(
+        onDismissRequest = { save(); onClose() },
+        properties = DialogProperties(usePlatformDefaultWidth = false),
+    ) {
+        Surface(color = Bg, contentColor = Color.White, modifier = Modifier.fillMaxSize()) {
+            Column(Modifier.padding(20.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("Organiser les catégories · $title", fontSize = 24.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+                    Button(onClick = { save(); onClose() }) { Text("Terminé") }
+                }
+                Spacer(Modifier.padding(4.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+                    OutlinedButton(onClick = {
+                        val sorted = order.sortedBy { plain(it.name) }
+                        order.clear(); order.addAll(sorted); save()
+                    }) { Text("Trier de A à Z") }
+                    OutlinedButton(onClick = {
+                        vm.saveCategoryLayout(type, emptyList(), hidden)
+                        order.clear(); order.addAll(vm.orderedCategories(type, true))
+                    }) { Text("Ordre du fournisseur") }
+                    OutlinedButton(onClick = {
+                        hidden = if (q.isEmpty()) emptySet() else hidden - shown.map { it.id }.toSet(); save()
+                    }) { Text(if (q.isEmpty()) "Tout afficher" else "Afficher ces résultats") }
+                    OutlinedButton(onClick = {
+                        hidden = hidden + shown.map { it.id }; save()
+                    }) { Text(if (q.isEmpty()) "Tout masquer" else "Masquer ces résultats") }
+                }
+                OutlinedTextField(
+                    value = filter, onValueChange = { filter = it },
+                    placeholder = { Text("Filtrer (ex. FR, Sport, 4K…)") },
+                    leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
+                    trailingIcon = {
+                        if (filter.isNotEmpty()) IconButton(onClick = { filter = "" }) { Icon(Icons.Filled.Clear, contentDescription = "Effacer") }
+                    },
+                    singleLine = true,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(vertical = 10.dp),
+                )
+                Text(
+                    "${order.size - hidden.count { id -> order.any { it.id == id } }} affichées sur ${order.size}. " +
+                        "L'œil masque une catégorie, les flèches la déplacent (double flèche : tout en haut / tout en bas).",
+                    color = TextDim, fontSize = 13.sp,
+                )
+                Spacer(Modifier.padding(4.dp))
+                LazyColumn(Modifier.fillMaxSize()) {
+                    items(shown) { c ->
+                        val isHidden = c.id in hidden
+                        Row(
+                            Modifier
+                                .fillMaxWidth()
+                                .background(if (isHidden) Color.Transparent else Surface1)
+                                .padding(horizontal = 8.dp, vertical = 2.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            IconButton(onClick = {
+                                hidden = if (isHidden) hidden - c.id else hidden + c.id; save()
+                            }) {
+                                Icon(
+                                    if (isHidden) Icons.Filled.VisibilityOff else Icons.Filled.Visibility,
+                                    contentDescription = if (isHidden) "Afficher" else "Masquer",
+                                    tint = if (isHidden) TextDim else Accent,
+                                )
+                            }
+                            Text(
+                                c.name, fontSize = 16.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                                color = if (isHidden) TextDim else Color.White,
+                                modifier = Modifier.weight(1f),
+                            )
+                            Text(count(c.id).toString(), color = TextDim, fontSize = 13.sp, modifier = Modifier.padding(horizontal = 12.dp))
+                            IconButton(onClick = { order.remove(c); order.add(0, c); save() }) {
+                                Icon(Icons.Filled.VerticalAlignTop, contentDescription = "Tout en haut")
+                            }
+                            IconButton(onClick = { move(c, -1) }) { Icon(Icons.Filled.KeyboardArrowUp, contentDescription = "Monter") }
+                            IconButton(onClick = { move(c, +1) }) { Icon(Icons.Filled.KeyboardArrowDown, contentDescription = "Descendre") }
+                            IconButton(onClick = { order.remove(c); order.add(c); save() }) {
+                                Icon(Icons.Filled.VerticalAlignBottom, contentDescription = "Tout en bas")
+                            }
+                            Spacer(Modifier.width(4.dp))
+                        }
+                        HorizontalDivider(color = Bg)
+                    }
+                }
+            }
+        }
+    }
+}

@@ -1,0 +1,562 @@
+@file:OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
+
+package com.razhalpox.iptvtablette.ui
+
+import androidx.compose.animation.Crossfade
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Info
+import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Icon
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.blur
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import coil.compose.AsyncImage
+import com.razhalpox.iptvtablette.data.Channel
+import com.razhalpox.iptvtablette.data.ContinueItem
+import com.razhalpox.iptvtablette.data.Movie
+import com.razhalpox.iptvtablette.data.Series
+import kotlinx.coroutines.delay
+
+private val HERO_H = 460.dp
+private val ROW_PAD = PaddingValues(horizontal = 28.dp)
+
+/** Accueil façon plateforme de streaming : film à la une puis rangées qui défilent. */
+@Composable
+fun HomeScreen(vm: AppViewModel) {
+    if (vm.catalog == null) {
+        EmptyMessage(if (vm.loadingMessage != null) "Chargement de ton catalogue…" else "Aucune playlist chargée.")
+        return
+    }
+    val k = listOf(vm.catalog, vm.favorites, vm.catOrders, vm.catHidden, vm.catLocked, vm.parentalUnlocked, vm.parentalPin)
+    val trendM = remember(k, vm.trendMovies) { vm.visibleTrendMovies() }
+    val trendS = remember(k, vm.trendSeries) { vm.visibleTrendSeries() }
+    val hero = remember(k, trendM, trendS, vm.heroInfo.size) { buildHero(vm, trendM, trendS) }
+    val news = remember(k) { vm.moviesFor(CAT_NEW).take(30) }
+    val topRated = remember(k) { vm.topRatedMovies() }
+    val favMovies = remember(k) { vm.favoriteMovies().take(30) }
+    val favSeries = remember(k) { vm.favoriteSeries().take(30) }
+    val favChannels = remember(k) { vm.channelsFor(CAT_FAV) }
+    val recentChannels = remember(k, vm.recents) { vm.channelsFor(CAT_RECENT) }
+    val movieCats = remember(k) { vm.orderedCategories(TYPE_MOVIE, false).take(5).map { it to vm.moviesFor(it.id).take(24) } }
+    val seriesCats = remember(k) { vm.orderedCategories(TYPE_SERIES, false).take(4).map { it to vm.seriesFor(it.id).take(24) } }
+    val cont = vm.continueForCurrent()
+
+    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 40.dp)) {
+        if (hero.isNotEmpty()) item(key = "hero") { HeroBanner(vm, hero) }
+
+        if (trendM.isNotEmpty()) item(key = "topm") {
+            Section("Top 10 des films cette semaine") {
+                LazyRow(contentPadding = ROW_PAD, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    itemsIndexed(trendM.take(10)) { n, (t, m) ->
+                        TopCard(n + 1, t.poster ?: m.poster, m.name) { vm.navigate(Screen.MovieDetail(m)) }
+                    }
+                }
+            }
+        }
+        if (trendS.isNotEmpty()) item(key = "tops") {
+            Section("Top 10 des séries cette semaine") {
+                LazyRow(contentPadding = ROW_PAD, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    itemsIndexed(trendS.take(10)) { n, (t, se) ->
+                        TopCard(n + 1, t.poster ?: se.cover, se.name) { vm.navigate(Screen.SeriesDetail(se)) }
+                    }
+                }
+            }
+        }
+        if (trendM.size > 10) item(key = "morem") {
+            Section("Autres films tendance") {
+                LazyRow(contentPadding = ROW_PAD, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                    items(trendM.drop(10)) { (_, m) -> MovieCard(vm, m) }
+                }
+            }
+        }
+
+        if (cont.isNotEmpty()) {
+            item(key = "cont") {
+                Section("Reprendre la lecture") {
+                    LazyRow(contentPadding = ROW_PAD, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                        items(cont, key = { it.key }) { ContinueCard(vm, it) }
+                    }
+                }
+            }
+        }
+
+        val chans = favChannels.ifEmpty { recentChannels }
+        if (chans.isNotEmpty()) {
+            item(key = "live") {
+                Section(
+                    if (favChannels.isNotEmpty()) "Tes chaînes favorites" else "Chaînes récentes",
+                    onSeeAll = { vm.saveLiveCategory(if (favChannels.isNotEmpty()) CAT_FAV else CAT_RECENT); vm.tab = Tab.LIVE },
+                ) {
+                    LazyRow(contentPadding = ROW_PAD, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                        itemsIndexed(chans) { i, ch -> LiveTile(vm, ch) { vm.playChannel(chans, i) } }
+                    }
+                }
+            }
+        }
+
+        if (news.isNotEmpty()) item(key = "new") {
+            MovieRow(vm, "Nouveautés", news) { vm.movieCategory = CAT_NEW; vm.tab = Tab.MOVIES }
+        }
+        if (favMovies.isNotEmpty() || favSeries.isNotEmpty()) item(key = "list") {
+            Section("Ma liste", onSeeAll = { vm.tab = Tab.FAVORITES }) {
+                LazyRow(contentPadding = ROW_PAD, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                    items(favMovies) { m -> MovieCard(vm, m) }
+                    items(favSeries) { s -> SeriesCard(vm, s) }
+                }
+            }
+        }
+        if (topRated.isNotEmpty()) item(key = "top") { MovieRow(vm, "Les mieux notés", topRated, onSeeAll = null) }
+
+        movieCats.forEachIndexed { n, (c, list) ->
+            if (list.isNotEmpty()) item(key = "mc_$n") {
+                MovieRow(vm, c.name, list) { vm.movieCategory = c.id; vm.tab = Tab.MOVIES }
+            }
+        }
+        seriesCats.forEachIndexed { n, (c, list) ->
+            if (list.isNotEmpty()) item(key = "sc_$n") {
+                Section(c.name, onSeeAll = { vm.seriesCategory = c.id; vm.tab = Tab.SERIES }) {
+                    LazyRow(contentPadding = ROW_PAD, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                        items(list) { s -> SeriesCard(vm, s) }
+                    }
+                }
+            }
+        }
+    }
+}
+
+// ======================= Bandeau « À la une » =======================
+
+/** Un élément du bandeau : film ou série, venant des tendances ou du catalogue. */
+private class HeroItem(
+    val key: String,
+    val label: String,
+    val title: String,
+    val backdrop: String?,
+    val poster: String?,
+    val meta: String,
+    val plot: String,
+    val isSeries: Boolean,
+    val movie: Movie?,
+    val series: Series?,
+)
+
+private fun stars(r: Double?): String? = r?.takeIf { it > 0 }?.let { "★ " + if (it % 1.0 == 0.0) it.toInt() else "%.1f".format(it) }
+
+private fun buildHero(vm: AppViewModel, trendM: List<Pair<com.razhalpox.iptvtablette.data.TrendItem, Movie>>, trendS: List<Pair<com.razhalpox.iptvtablette.data.TrendItem, Series>>): List<HeroItem> {
+    if (trendM.isNotEmpty() || trendS.isNotEmpty()) {
+        val films = trendM.take(4).mapIndexed { n, (t, m) ->
+            HeroItem(
+                m.key, "FILM TENDANCE · N°${n + 1}", t.title.ifBlank { cleanTitle(m.name) }, t.backdrop, t.poster ?: m.poster,
+                listOfNotNull(t.year.ifBlank { null }, stars(t.rating)).joinToString("  ·  "), t.overview, false, m, null,
+            )
+        }
+        val series = trendS.take(3).mapIndexed { n, (t, se) ->
+            HeroItem(
+                se.key, "SÉRIE TENDANCE · N°${n + 1}", t.title.ifBlank { cleanTitle(se.name) }, t.backdrop, t.poster ?: se.cover,
+                listOfNotNull(t.year.ifBlank { null }, stars(t.rating)).joinToString("  ·  "), t.overview.ifBlank { se.plot }, true, null, se,
+            )
+        }
+        // films et séries en alternance
+        val out = ArrayList<HeroItem>()
+        for (i in 0 until maxOf(films.size, series.size)) {
+            films.getOrNull(i)?.let { out.add(it) }
+            series.getOrNull(i)?.let { out.add(it) }
+        }
+        return out
+    }
+    // Sans clé TMDB : récents et bien notés du catalogue
+    return vm.heroMovies().map { m ->
+        val info = vm.heroInfo[m.key]
+        HeroItem(
+            m.key, "À LA UNE", cleanTitle(m.name), info?.backdrop, info?.poster ?: m.poster,
+            listOfNotNull(
+                info?.releaseDate?.let { Regex("(19|20)\\d{2}").find(it)?.value },
+                info?.genre?.ifBlank { null },
+                stars(ratingValue(info?.rating?.ifBlank { null } ?: m.rating)),
+            ).joinToString("  ·  "),
+            info?.plot.orEmpty(), false, m, null,
+        )
+    }
+}
+
+@Composable
+private fun HeroBanner(vm: AppViewModel, hero: List<HeroItem>) {
+    var idx by rememberSaveable { mutableIntStateOf(0) }
+    val i = idx.coerceIn(0, hero.lastIndex)
+    LaunchedEffect(hero.size) { hero.forEach { h -> if (h.backdrop == null) h.movie?.let { vm.ensureHeroInfo(it) } } }
+    val ctx = androidx.compose.ui.platform.LocalContext.current
+    LaunchedEffect(i, hero.size) {
+        // on précharge l'image suivante pendant que celle-ci s'affiche
+        val next = hero[(i + 1) % hero.size]
+        (next.backdrop ?: next.poster)?.let {
+            coil.Coil.imageLoader(ctx).enqueue(coil.request.ImageRequest.Builder(ctx).data(it).build())
+        }
+        delay(8000)
+        idx = (i + 1) % hero.size
+    }
+    Box(
+        Modifier
+            .fillMaxWidth()
+            .height(HERO_H)
+    ) {
+        Crossfade(targetState = hero[i], animationSpec = tween(800), label = "une") { h ->
+            Box(Modifier.fillMaxSize()) {
+                if (h.backdrop != null) {
+                    AsyncImage(
+                        model = h.backdrop, contentDescription = null, contentScale = ContentScale.Crop,
+                        modifier = Modifier.fillMaxSize(),
+                    )
+                } else {
+                    // Pas d'image de fond : l'affiche floutée en fond, et nette à droite
+                    AsyncImage(
+                        model = h.poster, contentDescription = null, contentScale = ContentScale.Crop,
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .blur(28.dp),
+                    )
+                    AsyncImage(
+                        model = h.poster, contentDescription = h.title, contentScale = ContentScale.Crop,
+                        modifier = Modifier
+                            .align(Alignment.CenterEnd)
+                            .padding(end = 80.dp)
+                            .height(HERO_H - 80.dp)
+                            .aspectRatio(2f / 3f)
+                            .clip(RoundedCornerShape(14.dp)),
+                    )
+                }
+                // Fondus vers le fond de l'appli (gauche et bas)
+                Box(
+                    Modifier
+                        .fillMaxSize()
+                        .background(Brush.horizontalGradient(0f to Bg, 0.45f to Bg.copy(alpha = 0.75f), 0.75f to Color.Transparent))
+                )
+                Box(
+                    Modifier
+                        .fillMaxSize()
+                        .background(Brush.verticalGradient(0.55f to Color.Transparent, 1f to Bg))
+                )
+                Column(
+                    Modifier
+                        .align(Alignment.BottomStart)
+                        .padding(start = 36.dp, bottom = 34.dp)
+                        .widthIn(max = 600.dp),
+                ) {
+                    Text(h.label, color = Accent, fontSize = 13.sp, fontWeight = FontWeight.Bold, letterSpacing = 3.sp)
+                    Spacer(Modifier.height(6.dp))
+                    Text(h.title, fontSize = 40.sp, lineHeight = 44.sp, fontWeight = FontWeight.Black, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                    if (h.meta.isNotBlank()) Text(h.meta, color = Color(0xFFCBD3DD), fontSize = 15.sp, modifier = Modifier.padding(top = 6.dp))
+                    if (h.plot.isNotBlank()) {
+                        Text(
+                            h.plot, color = Color(0xFFDDE3EA), fontSize = 15.sp, lineHeight = 21.sp, maxLines = 3,
+                            overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 10.dp),
+                        )
+                    }
+                    Spacer(Modifier.height(18.dp))
+                    Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        val m = h.movie
+                        val se = h.series
+                        Button(
+                            onClick = {
+                                if (m != null) vm.playMovie(m) else if (se != null) vm.navigate(Screen.SeriesDetail(se))
+                            },
+                            colors = ButtonDefaults.buttonColors(containerColor = Color.White, contentColor = Color.Black),
+                            shape = RoundedCornerShape(8.dp),
+                            modifier = Modifier.height(50.dp),
+                        ) {
+                            Icon(Icons.Filled.PlayArrow, contentDescription = null)
+                            Spacer(Modifier.width(6.dp))
+                            val label = when {
+                                se != null -> "Voir les épisodes"
+                                m != null && vm.prefs.getResume(m.key) > 0 -> "Reprendre"
+                                else -> "Lecture"
+                            }
+                            Text(label, fontSize = 17.sp, fontWeight = FontWeight.Bold)
+                        }
+                        Button(
+                            onClick = {
+                                if (m != null) vm.navigate(Screen.MovieDetail(m)) else if (se != null) vm.navigate(Screen.SeriesDetail(se))
+                            },
+                            colors = ButtonDefaults.buttonColors(containerColor = Color.White.copy(alpha = 0.22f), contentColor = Color.White),
+                            shape = RoundedCornerShape(8.dp),
+                            modifier = Modifier.height(50.dp),
+                        ) {
+                            Icon(Icons.Filled.Info, contentDescription = null)
+                            Spacer(Modifier.width(6.dp))
+                            Text("Plus d'infos", fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
+                        }
+                    }
+                }
+            }
+        }
+        // Points de navigation
+        Row(
+            Modifier
+                .align(Alignment.BottomEnd)
+                .padding(end = 36.dp, bottom = 40.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            hero.indices.forEach { k ->
+                val w by animateFloatAsState(if (k == i) 26f else 8f, label = "point")
+                Box(
+                    Modifier
+                        .height(8.dp)
+                        .width(w.dp)
+                        .clip(CircleShape)
+                        .background(if (k == i) Color.White else Color.White.copy(alpha = 0.35f))
+                        .clickable { idx = k }
+                )
+            }
+        }
+    }
+}
+
+/** Carte « Top 10 » : grand chiffre de classement à côté de l'affiche. */
+@Composable
+private fun TopCard(rank: Int, poster: String?, title: String, onClick: () -> Unit) {
+    Box(
+        Modifier
+            .width(if (rank == 10) 250.dp else 215.dp)
+            .height(225.dp)
+            .clickable(onClick = onClick),
+    ) {
+        Text(
+            rank.toString(),
+            fontSize = 170.sp, fontWeight = FontWeight.Black, color = Bg, lineHeight = 170.sp,
+            style = androidx.compose.ui.text.TextStyle(drawStyle = androidx.compose.ui.graphics.drawscope.Stroke(width = 7f)),
+            modifier = Modifier.align(Alignment.BottomStart).padding(bottom = 0.dp),
+        )
+        Text(
+            rank.toString(),
+            fontSize = 170.sp, fontWeight = FontWeight.Black, color = Color(0xFF2A3350), lineHeight = 170.sp,
+            modifier = Modifier.align(Alignment.BottomStart),
+        )
+        Box(
+            Modifier
+                .align(Alignment.BottomEnd)
+                .width(150.dp)
+                .aspectRatio(2f / 3f)
+                .clip(RoundedCornerShape(10.dp))
+                .background(Surface2),
+            contentAlignment = Alignment.Center,
+        ) {
+            Text(title, color = TextDim, fontSize = 13.sp, maxLines = 3, modifier = Modifier.padding(8.dp))
+            if (!poster.isNullOrBlank()) {
+                AsyncImage(model = poster, contentDescription = title, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+            }
+        }
+    }
+}
+
+/** Retire les préfixes de fournisseur du type « |FR| » ou « FR - » pour l'affichage à la une. */
+private fun cleanTitle(s: String): String =
+    s.replace(Regex("^\\s*[|\\[(]?\\s*[A-Z]{2,4}\\s*[|\\])]\\s*[-:]?\\s*"), "")
+        .replace(Regex("^[A-Z]{2,4}\\s+-\\s+"), "")
+        .trim().ifBlank { s }
+
+// ======================= Rangées =======================
+
+@Composable
+private fun Section(title: String, onSeeAll: (() -> Unit)? = null, content: @Composable () -> Unit) {
+    Column(Modifier.padding(top = 22.dp)) {
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .padding(start = 28.dp, end = 20.dp, bottom = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(title, fontSize = 21.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+            if (onSeeAll != null) {
+                Row(
+                    Modifier
+                        .clip(RoundedCornerShape(8.dp))
+                        .clickable(onClick = onSeeAll)
+                        .padding(horizontal = 10.dp, vertical = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text("Tout voir", color = Accent, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                    Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null, tint = Accent, modifier = Modifier.size(18.dp))
+                }
+            }
+        }
+        content()
+    }
+}
+
+@Composable
+private fun MovieRow(vm: AppViewModel, title: String, movies: List<Movie>, onSeeAll: (() -> Unit)?) {
+    Section(title, onSeeAll) {
+        LazyRow(contentPadding = ROW_PAD, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+            items(movies) { m -> MovieCard(vm, m) }
+        }
+    }
+}
+
+@Composable
+private fun MovieCard(vm: AppViewModel, m: Movie) {
+    PosterCard(
+        title = m.name, image = m.poster, favorite = vm.isFavorite(m.key),
+        badge = ratingValue(m.rating)?.let { "★ " + if (it % 1.0 == 0.0) it.toInt() else "%.1f".format(it) },
+        onClick = { vm.navigate(Screen.MovieDetail(m)) },
+        modifier = Modifier.width(158.dp),
+    )
+}
+
+@Composable
+private fun SeriesCard(vm: AppViewModel, s: Series) {
+    PosterCard(
+        title = s.name, image = s.cover, favorite = vm.isFavorite(s.key),
+        badge = "SÉRIE",
+        onClick = { vm.navigate(Screen.SeriesDetail(s)) },
+        modifier = Modifier.width(158.dp),
+    )
+}
+
+@Composable
+private fun ContinueCard(vm: AppViewModel, item: ContinueItem) {
+    Column(Modifier.width(290.dp)) {
+        Box(
+            Modifier
+                .fillMaxWidth()
+                .aspectRatio(16f / 9f)
+                .clip(RoundedCornerShape(12.dp))
+                .background(Surface2)
+                .clickable { vm.resume(item) },
+        ) {
+            if (!item.image.isNullOrBlank()) {
+                AsyncImage(model = item.image, contentDescription = item.title, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+            }
+            Box(
+                Modifier
+                    .fillMaxSize()
+                    .background(Brush.verticalGradient(0.5f to Color.Transparent, 1f to Color.Black.copy(alpha = 0.8f)))
+            )
+            Box(
+                Modifier
+                    .align(Alignment.Center)
+                    .size(52.dp)
+                    .clip(CircleShape)
+                    .background(Color.Black.copy(alpha = 0.55f)),
+                contentAlignment = Alignment.Center,
+            ) { Icon(Icons.Filled.PlayArrow, contentDescription = "Reprendre", tint = Color.White, modifier = Modifier.size(32.dp)) }
+            Box(
+                Modifier
+                    .align(Alignment.TopEnd)
+                    .padding(6.dp)
+                    .size(30.dp)
+                    .clip(CircleShape)
+                    .background(Color.Black.copy(alpha = 0.55f))
+                    .clickable { vm.removeContinue(item.key) },
+                contentAlignment = Alignment.Center,
+            ) { Icon(Icons.Filled.Close, contentDescription = "Retirer", tint = Color.White, modifier = Modifier.size(18.dp)) }
+            LinearProgressIndicator(
+                progress = { item.progress },
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .fillMaxWidth()
+                    .height(4.dp),
+                color = Accent, trackColor = Color.White.copy(alpha = 0.25f), drawStopIndicator = {}, gapSize = 0.dp,
+            )
+        }
+        Text(item.title, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 8.dp))
+        val left = ((item.duration - item.position) / 60_000).coerceAtLeast(1)
+        Text(
+            listOf(item.subtitle.ifBlank { null }, "Reste $left min").filterNotNull().joinToString(" · "),
+            color = TextDim, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
+        )
+    }
+}
+
+@Composable
+private fun LiveTile(vm: AppViewModel, ch: Channel, onClick: () -> Unit) {
+    val p = vm.nowProgramme(ch)
+    Column(Modifier.width(240.dp)) {
+        Box(
+            Modifier
+                .fillMaxWidth()
+                .aspectRatio(16f / 9f)
+                .clip(RoundedCornerShape(12.dp))
+                .background(Brush.linearGradient(listOf(Surface2, Surface3)))
+                .clickable(onClick = onClick),
+            contentAlignment = Alignment.Center,
+        ) {
+            if (!ch.logo.isNullOrBlank()) {
+                AsyncImage(
+                    model = ch.logo, contentDescription = ch.name, contentScale = ContentScale.Fit,
+                    modifier = Modifier
+                        .fillMaxWidth(0.55f)
+                        .fillMaxHeight(0.55f),
+                )
+            } else {
+                Text(ch.name, fontSize = 20.sp, fontWeight = FontWeight.Bold, maxLines = 2, modifier = Modifier.padding(12.dp))
+            }
+            Text(
+                "EN DIRECT", color = Color.White, fontSize = 10.sp, fontWeight = FontWeight.Bold,
+                modifier = Modifier
+                    .align(Alignment.TopStart)
+                    .padding(8.dp)
+                    .clip(RoundedCornerShape(4.dp))
+                    .background(LiveRed)
+                    .padding(horizontal = 6.dp, vertical = 2.dp),
+            )
+            if (p != null) {
+                val f = ((vm.now - p.start).toFloat() / (p.stop - p.start).toFloat()).coerceIn(0f, 1f)
+                LinearProgressIndicator(
+                    progress = { f },
+                    modifier = Modifier
+                        .align(Alignment.BottomCenter)
+                        .fillMaxWidth()
+                        .height(4.dp),
+                    color = LiveRed, trackColor = Color.White.copy(alpha = 0.2f), drawStopIndicator = {}, gapSize = 0.dp,
+                )
+            }
+        }
+        Text(ch.name, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 8.dp))
+        Text(p?.title ?: " ", color = TextDim, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    }
+}

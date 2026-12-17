@@ -1,0 +1,9 @@
+-dontwarn org.conscrypt.**
+-dontwarn org.bouncycastle.**
+-dontwarn org.openjsse.**
+-dontwarn javax.annotation.**
+-dontwarn org.checkerframework.**
+-dontwarn com.google.errorprone.annotations.**
+-keep class androidx.media3.decoder.ffmpeg.** { *; }
+-keep class org.videolan.libvlc.** { *; }
+-ignorewarnings

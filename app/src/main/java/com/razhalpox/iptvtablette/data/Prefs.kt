@@ -1,0 +1,228 @@
+package com.razhalpox.iptvtablette.data
+
+import android.content.Context
+
+/** Tout ce qui est mémorisé sur la tablette (playlist, favoris, reprises de lecture, réglages). */
+class Prefs(context: Context) {
+    private val sp = context.getSharedPreferences("reglages", Context.MODE_PRIVATE)
+    private val resume = context.getSharedPreferences("reprises", Context.MODE_PRIVATE)
+
+    /** Toutes les playlists enregistrées. */
+    var playlists: List<PlaylistConfig>
+        get() {
+            val raw = sp.getString("playlists", null)
+            if (raw == null) {
+                // ancienne version : une seule playlist
+                return listOfNotNull(PlaylistConfig.fromJson(sp.getString("config", null)))
+            }
+            return try {
+                val arr = org.json.JSONArray(raw)
+                (0 until arr.length()).mapNotNull { arr.optJSONObject(it)?.let { o -> PlaylistConfig.fromObject(o) } }
+            } catch (e: Exception) {
+                emptyList()
+            }
+        }
+        set(value) {
+            val arr = org.json.JSONArray()
+            value.forEach { arr.put(org.json.JSONObject(it.toJson())) }
+            sp.edit().putString("playlists", arr.toString()).apply()
+        }
+
+    var activePlaylist: Int
+        get() = sp.getInt("playlist_active", 0)
+        set(value) = sp.edit().putInt("playlist_active", value).apply()
+
+    // ----- Général -----
+    var startOnLastChannel: Boolean
+        get() = sp.getBoolean("demarrer_derniere", false)
+        set(value) = sp.edit().putBoolean("demarrer_derniere", value).apply()
+
+    /** Fréquence de mise à jour de la playlist, en heures. */
+    var playlistUpdateHours: Int
+        get() = sp.getInt("maj_playlist_h", 12)
+        set(value) = sp.edit().putInt("maj_playlist_h", value).apply()
+
+    // ----- EPG -----
+    var epgUpdateHours: Int
+        get() = sp.getInt("maj_epg_h", 12)
+        set(value) = sp.edit().putInt("maj_epg_h", value).apply()
+
+    /** Nombre de jours passés gardés dans le guide (pour le replay). */
+    var epgPastDays: Int
+        get() = sp.getInt("epg_jours", 3)
+        set(value) = sp.edit().putInt("epg_jours", value).apply()
+
+    // ----- Apparence -----
+    var textScale: Int
+        get() = sp.getInt("taille_texte", 1)
+        set(value) = sp.edit().putInt("taille_texte", value).apply()
+
+    var accentIndex: Int
+        get() = sp.getInt("couleur_theme", 0)
+        set(value) = sp.edit().putInt("couleur_theme", value).apply()
+
+    var showChannelNumbers: Boolean
+        get() = sp.getBoolean("numeros", true)
+        set(value) = sp.edit().putBoolean("numeros", value).apply()
+
+    var showNextProgramme: Boolean
+        get() = sp.getBoolean("programme_suivant", true)
+        set(value) = sp.edit().putBoolean("programme_suivant", value).apply()
+
+    // ----- Lecteur -----
+    /** 0 petit, 1 moyen, 2 grand */
+    var bufferSize: Int
+        get() = sp.getInt("tampon", 1)
+        set(value) = sp.edit().putInt("tampon", value).apply()
+
+    /** Désentrelacement VLC : 0 désactivé, 1 standard (yadif, 25 i/s), 2 fluide (yadif2x, 50 i/s) */
+    var deinterlaceMode: Int
+        get() = sp.getInt("desentrelacement", 2)
+        set(value) = sp.edit().putInt("desentrelacement", value).apply()
+
+    /** Netteté VLC : 0 désactivée, 1 légère, 2 forte */
+    var sharpenLevel: Int
+        get() = sp.getInt("nettete", 0)
+        set(value) = sp.edit().putInt("nettete", value).apply()
+
+    var vlcHardware: Boolean
+        get() = sp.getBoolean("vlc_materiel", true)
+        set(value) = sp.edit().putBoolean("vlc_materiel", value).apply()
+
+    // ----- Commandes tactiles -----
+    /** Glisser vertical sur l'image : 0 = volume (droite) et luminosité (gauche), 1 = changer de chaîne */
+    var swipeMode: Int
+        get() = sp.getInt("mode_glisser", 0)
+        set(value) = sp.edit().putInt("mode_glisser", value).apply()
+
+    /** Luminosité choisie dans le lecteur (-1 = celle du système). */
+    var playerBrightness: Float
+        get() = sp.getFloat("luminosite_lecteur", -1f)
+        set(value) = sp.edit().putFloat("luminosite_lecteur", value).apply()
+
+    var swipeInverted: Boolean
+        get() = sp.getBoolean("glisser_inverse", false)
+        set(value) = sp.edit().putBoolean("glisser_inverse", value).apply()
+
+    var seekStepSeconds: Int
+        get() = sp.getInt("saut_s", 10)
+        set(value) = sp.edit().putInt("saut_s", value).apply()
+
+    // ----- Contrôle parental -----
+    var parentalPin: String
+        get() = sp.getString("code_parental", "") ?: ""
+        set(value) = sp.edit().putString("code_parental", value).apply()
+
+    fun lockedCategories(type: String): Set<String> =
+        sp.getStringSet("verrou_$type", emptySet())?.toSet() ?: emptySet()
+
+    fun setLockedCategories(type: String, ids: Set<String>) =
+        sp.edit().putStringSet("verrou_$type", ids).apply()
+
+    var favorites: Set<String>
+        get() = sp.getStringSet("favoris", emptySet())?.toSet() ?: emptySet()
+        set(value) = sp.edit().putStringSet("favoris", value).apply()
+
+    /** Dernières chaînes regardées, la plus récente en premier. */
+    var recents: List<String>
+        get() = sp.getString("recents", "")!!.split('\n').filter { it.isNotBlank() }
+        set(value) = sp.edit().putString("recents", value.take(30).joinToString("\n")).apply()
+
+    /** "ts" ou "m3u8" pour les chaînes Xtream. */
+    var liveFormat: String
+        get() = sp.getString("format", "ts") ?: "ts"
+        set(value) = sp.edit().putString("format", value).apply()
+
+    /** 0 = adapter, 1 = remplir, 2 = zoom */
+    var resizeMode: Int
+        get() = sp.getInt("resize", 0)
+        set(value) = sp.edit().putInt("resize", value).apply()
+
+    var lastLiveCategory: String
+        get() = sp.getString("derniere_categorie", "") ?: ""
+        set(value) = sp.edit().putString("derniere_categorie", value).apply()
+
+    /** Ordre personnalisé des catégories ("live", "movie", "series"). */
+    fun categoryOrder(type: String): List<String> =
+        sp.getString("ordre_$type", "")!!.split('\n').filter { it.isNotEmpty() }
+
+    fun setCategoryOrder(type: String, ids: List<String>) =
+        sp.edit().putString("ordre_$type", ids.joinToString("\n")).apply()
+
+    fun hiddenCategories(type: String): Set<String> =
+        sp.getStringSet("masquees_$type", emptySet())?.toSet() ?: emptySet()
+
+    fun setHiddenCategories(type: String, ids: Set<String>) =
+        sp.edit().putStringSet("masquees_$type", ids).apply()
+
+    /** Chaînes qui ne marchent qu'avec l'autre format (TS / HLS). */
+    var altFormatChannels: Set<String>
+        get() = sp.getStringSet("format_alt", emptySet())?.toSet() ?: emptySet()
+        set(value) = sp.edit().putStringSet("format_alt", value).apply()
+
+    var subtitleStyle: SubtitleStyle
+        get() = SubtitleStyle(
+            size = sp.getInt("st_taille", 1),
+            background = sp.getInt("st_fond", 0),
+            color = sp.getInt("st_couleur", 0),
+            edge = sp.getInt("st_contour", 0),
+            bold = sp.getBoolean("st_gras", true),
+            raised = sp.getBoolean("st_haut", false),
+        )
+        set(v) = sp.edit()
+            .putInt("st_taille", v.size).putInt("st_fond", v.background).putInt("st_couleur", v.color)
+            .putInt("st_contour", v.edge).putBoolean("st_gras", v.bold).putBoolean("st_haut", v.raised)
+            .apply()
+
+    /** Lecteur des chaînes : "auto", "exo" ou "vlc". */
+    var liveEngine: String
+        get() = sp.getString("moteur_direct", "auto") ?: "auto"
+        set(value) = sp.edit().putString("moteur_direct", value).apply()
+
+    /** Lecteur des films et séries : "exo" ou "vlc". */
+    var vodEngine: String
+        get() = sp.getString("moteur_vod", "exo") ?: "exo"
+        set(value) = sp.edit().putString("moteur_vod", value).apply()
+
+    /** Chaînes qui ont besoin de VLC (mode automatique). */
+    var vlcChannels: Set<String>
+        get() = sp.getStringSet("chaines_vlc", emptySet())?.toSet() ?: emptySet()
+        set(value) = sp.edit().putStringSet("chaines_vlc", value).apply()
+
+    /** Jeton GitHub en lecture seule, pour vérifier les mises à jour de Nexora. */
+    var githubToken: String
+        get() = sp.getString("jeton_github", "") ?: ""
+        set(value) = sp.edit().putString("jeton_github", value).apply()
+
+    var lastUpdateCheck: Long
+        get() = sp.getLong("derniere_verif_maj", 0L)
+        set(value) = sp.edit().putLong("derniere_verif_maj", value).apply()
+
+    var continueList: List<ContinueItem>
+        get() = try {
+            val arr = org.json.JSONArray(sp.getString("continuer", "[]"))
+            (0 until arr.length()).mapNotNull { arr.optJSONObject(it)?.let { o -> ContinueItem.fromJson(o) } }
+        } catch (e: Exception) {
+            emptyList()
+        }
+        set(value) {
+            val arr = org.json.JSONArray()
+            value.forEach { arr.put(it.toJson()) }
+            sp.edit().putString("continuer", arr.toString()).apply()
+        }
+
+    /** Clé TMDB (tendances mondiales de l'accueil). */
+    var tmdbKey: String
+        get() = sp.getString("cle_tmdb", "") ?: ""
+        set(value) = sp.edit().putString("cle_tmdb", value).apply()
+
+    fun getResume(key: String): Long = resume.getLong(key, 0L)
+
+    fun setResume(key: String, positionMs: Long, durationMs: Long) {
+        val e = resume.edit()
+        // Terminé (moins de 2 min restantes) ou à peine commencé : on oublie la position
+        if (durationMs > 0 && (positionMs > durationMs - 120_000 || positionMs < 30_000)) e.remove(key)
+        else e.putLong(key, positionMs)
+        e.apply()
+    }
+}

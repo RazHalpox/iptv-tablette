@@ -1,0 +1,159 @@
+@file:OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
+
+package com.razhalpox.iptvtablette.ui
+
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.History
+import androidx.compose.material.icons.filled.Star
+import androidx.compose.material.icons.filled.StarBorder
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.razhalpox.iptvtablette.data.Channel
+
+@Composable
+fun LiveScreen(vm: AppViewModel) {
+    if (vm.catalog == null) {
+        EmptyMessage(if (vm.loadingMessage != null) "Chargement des chaînes…" else "Aucune chaîne chargée. Va dans Réglages pour actualiser.")
+        return
+    }
+    val categoriesAll = remember(vm.catalog, vm.favorites, vm.recents, vm.catOrders, vm.catHidden, vm.catLocked, vm.parentalUnlocked, vm.parentalPin) { vm.liveCategories() }
+    val cat = vm.liveCategory.takeIf { id -> categoriesAll.any { it.id == id } } ?: CAT_ALL
+    val categories = remember(vm.catalog, vm.favorites, vm.recents, vm.catOrders, vm.catHidden, vm.catLocked, vm.parentalUnlocked, vm.parentalPin) { vm.liveCategories() }
+    val channels = remember(vm.catalog, cat, vm.favorites, vm.recents, vm.catHidden, vm.catLocked, vm.parentalUnlocked, vm.parentalPin) { vm.channelsFor(cat) }
+
+    Row(Modifier.fillMaxSize()) {
+        var editing by rememberSaveable { mutableStateOf(false) }
+        CategoryColumn(categories, cat, { vm.channelCount(it) }, { vm.saveLiveCategory(it) }, onEdit = { editing = true })
+        if (editing) {
+            CategoryEditor(vm, TYPE_LIVE, "Chaînes", { vm.channelCount(it) }) {
+                editing = false
+                if (vm.liveCategories().none { it.id == vm.liveCategory }) vm.saveLiveCategory(CAT_ALL)
+            }
+        }
+
+        val state = rememberLazyListState()
+        var lastCat by rememberSaveable { mutableStateOf(cat) }
+        LaunchedEffect(cat) {
+            if (cat != lastCat) {
+                state.scrollToItem(0)
+                lastCat = cat
+            }
+        }
+        if (channels.isEmpty()) {
+            EmptyMessage(
+                when (cat) {
+                    CAT_FAV -> "Aucun favori. Appuie sur l'étoile d'une chaîne (ou appui long) pour l'ajouter."
+                    CAT_RECENT -> "Aucune chaîne regardée récemment."
+                    else -> "Aucune chaîne dans cette catégorie."
+                },
+                Modifier.weight(1f),
+            )
+        } else {
+            LazyColumn(state = state, modifier = Modifier.weight(1f)) {
+                itemsIndexed(channels) { index, ch ->
+                    ChannelRow(vm, ch, onClick = { vm.playChannel(channels, index) })
+                    HorizontalDivider(color = Surface2)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun ChannelRow(vm: AppViewModel, ch: Channel, onClick: () -> Unit) {
+    val now = vm.now
+    val prog = vm.nowProgramme(ch, now)
+    val next = vm.nextProgramme(ch, now)
+    val fav = vm.isFavorite(ch.key)
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .combinedClickable(onClick = onClick, onLongClick = { vm.toggleFavorite(ch.key) })
+            .padding(horizontal = 16.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        if (vm.showChannelNumbers) {
+            Text(
+                ch.num.toString(), color = TextDim, fontSize = 14.sp,
+                modifier = Modifier.width(48.dp),
+            )
+        }
+        ChannelLogo(ch.logo, ch.name, 56.dp)
+        Spacer(Modifier.width(14.dp))
+        Column(Modifier.weight(1f)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    ch.name, fontSize = 17.sp, fontWeight = FontWeight.SemiBold, maxLines = 1,
+                    overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false),
+                )
+
+            }
+            if (prog != null) {
+                Text(
+                    "${formatTime(prog.start)} – ${formatTime(prog.stop)}  ${prog.title}",
+                    color = Color(0xFFCBD3DD), fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                )
+                val f = ((now - prog.start).toFloat() / (prog.stop - prog.start).toFloat()).coerceIn(0f, 1f)
+                LinearProgressIndicator(
+                    progress = { f },
+                    modifier = Modifier
+                        .fillMaxWidth(0.6f)
+                        .padding(vertical = 4.dp)
+                        .height(3.dp),
+                    color = Accent,
+                    trackColor = Surface3,
+                    drawStopIndicator = {},
+                )
+                if (next != null && vm.showNextProgramme) {
+                    Text(
+                        "Ensuite : ${formatTime(next.start)}  ${next.title}",
+                        color = TextDim, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            } else if (vm.epgLoading) {
+                Text("Guide TV en cours de chargement…", color = TextDim, fontSize = 13.sp)
+            }
+        }
+        if (vm.canReplay(ch)) {
+            IconButton(onClick = { vm.navigate(Screen.Replay(ch)) }) {
+                Icon(Icons.Filled.History, contentDescription = "Replay de la chaîne", tint = Accent)
+            }
+        }
+        IconButton(onClick = { vm.toggleFavorite(ch.key) }) {
+            Icon(
+                if (fav) Icons.Filled.Star else Icons.Filled.StarBorder,
+                contentDescription = if (fav) "Retirer des favoris" else "Ajouter aux favoris",
+                tint = if (fav) Color(0xFFFFC94D) else TextDim,
+            )
+        }
+    }
+}

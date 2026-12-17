@@ -1,0 +1,169 @@
+package com.razhalpox.iptvtablette.player
+
+import android.content.Context
+import androidx.media3.common.AudioAttributes
+import androidx.media3.common.C
+import androidx.media3.common.Format
+import androidx.media3.common.PlaybackException
+import androidx.media3.common.Player
+import androidx.media3.common.TrackSelectionOverride
+import androidx.media3.common.Tracks
+import androidx.media3.datasource.DefaultDataSource
+import androidx.media3.datasource.DefaultHttpDataSource
+import androidx.media3.exoplayer.DefaultLoadControl
+import androidx.media3.exoplayer.DefaultRenderersFactory
+import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
+import androidx.media3.extractor.DefaultExtractorsFactory
+import androidx.media3.extractor.ts.DefaultTsPayloadReaderFactory
+import android.graphics.Typeface
+import androidx.media3.ui.CaptionStyleCompat
+import androidx.media3.ui.PlayerView
+import androidx.media3.ui.SubtitleView
+import com.razhalpox.iptvtablette.data.SubtitleStyle
+import java.util.Locale
+
+object PlayerFactory {
+
+    /** bufferSize : 0 petit, 1 moyen, 2 grand */
+    fun build(context: Context, userAgent: String, bufferSize: Int = 1): ExoPlayer {
+        val http = DefaultHttpDataSource.Factory()
+            .setUserAgent(userAgent)
+            .setAllowCrossProtocolRedirects(true)
+            .setConnectTimeoutMs(15_000)
+            .setReadTimeoutMs(30_000)
+        val dataSource = DefaultDataSource.Factory(context, http)
+
+        // Réglages qui aident beaucoup de flux IPTV en MPEG-TS
+        val extractors = DefaultExtractorsFactory()
+            .setTsExtractorFlags(
+                DefaultTsPayloadReaderFactory.FLAG_ALLOW_NON_IDR_KEYFRAMES or
+                    DefaultTsPayloadReaderFactory.FLAG_DETECT_ACCESS_UNITS
+            )
+            .setConstantBitrateSeekingEnabled(true)
+
+        // Décodeur logiciel FFmpeg utilisé quand la tablette ne sait pas lire un son (AC3, E-AC3, DTS…)
+        val renderers = DefaultRenderersFactory(context)
+            .setExtensionRendererMode(DefaultRenderersFactory.EXTENSION_RENDERER_MODE_ON)
+            .setEnableDecoderFallback(true)
+
+        val loadControl = DefaultLoadControl.Builder()
+            .setBufferDurationsMs(
+                when (bufferSize) { 0 -> 10_000; 2 -> 40_000; else -> 20_000 },
+                when (bufferSize) { 0 -> 30_000; 2 -> 120_000; else -> 60_000 },
+                when (bufferSize) { 0 -> 1_000; 2 -> 3_000; else -> 1_500 },
+                when (bufferSize) { 0 -> 2_000; 2 -> 6_000; else -> 3_000 },
+            )
+            .build()
+
+        return ExoPlayer.Builder(context, renderers)
+            .setMediaSourceFactory(DefaultMediaSourceFactory(dataSource, extractors))
+            .setLoadControl(loadControl)
+            .setAudioAttributes(
+                AudioAttributes.Builder().setUsage(C.USAGE_MEDIA).setContentType(C.AUDIO_CONTENT_TYPE_MOVIE).build(),
+                true,
+            )
+            .build()
+            .apply { playWhenReady = true }
+    }
+
+    fun friendlyError(e: PlaybackException): String = when (e.errorCode) {
+        PlaybackException.ERROR_CODE_IO_BAD_HTTP_STATUS ->
+            "Le serveur refuse la lecture (abonnement expiré ou trop de connexions en même temps ?)"
+        PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_FAILED,
+        PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_TIMEOUT ->
+            "Connexion au serveur impossible. Vérifie ton Wi-Fi."
+        PlaybackException.ERROR_CODE_PARSING_CONTAINER_UNSUPPORTED,
+        PlaybackException.ERROR_CODE_PARSING_CONTAINER_MALFORMED,
+        PlaybackException.ERROR_CODE_PARSING_MANIFEST_MALFORMED ->
+            "Format de flux non reconnu. Essaie l'autre format dans Réglages (TS / HLS)."
+        PlaybackException.ERROR_CODE_DECODER_INIT_FAILED,
+        PlaybackException.ERROR_CODE_DECODING_FORMAT_UNSUPPORTED,
+        PlaybackException.ERROR_CODE_DECODING_FORMAT_EXCEEDS_CAPABILITIES ->
+            "La tablette ne sait pas décoder cette vidéo."
+        else -> "Lecture impossible (${e.errorCodeName})"
+    }
+}
+
+/** Applique le style choisi (fond, taille, couleur…) aux sous-titres, en ignorant celui imposé par le fichier. */
+fun applySubtitleStyle(view: PlayerView, s: SubtitleStyle) {
+    val sv = view.subtitleView ?: return
+    val fg = when (s.color) {
+        1 -> 0xFFFFE14D.toInt()
+        2 -> 0xFF6FE7FF.toInt()
+        else -> android.graphics.Color.WHITE
+    }
+    val bg = when (s.background) {
+        1 -> 0x8C000000.toInt()
+        2 -> android.graphics.Color.BLACK
+        else -> android.graphics.Color.TRANSPARENT
+    }
+    val edge = when (s.edge) {
+        0 -> CaptionStyleCompat.EDGE_TYPE_OUTLINE
+        1 -> CaptionStyleCompat.EDGE_TYPE_DROP_SHADOW
+        else -> CaptionStyleCompat.EDGE_TYPE_NONE
+    }
+    val factor = listOf(0.8f, 1f, 1.25f, 1.5f, 1.8f).getOrElse(s.size) { 1f }
+    sv.setApplyEmbeddedStyles(false)
+    sv.setStyle(
+        CaptionStyleCompat(
+            fg, bg, android.graphics.Color.TRANSPARENT, edge, android.graphics.Color.BLACK,
+            if (s.bold) Typeface.DEFAULT_BOLD else Typeface.DEFAULT,
+        )
+    )
+    sv.setFractionalTextSize(SubtitleView.DEFAULT_TEXT_SIZE_FRACTION * factor)
+    sv.setBottomPaddingFraction(if (s.raised) 0.16f else SubtitleView.DEFAULT_BOTTOM_PADDING_FRACTION)
+}
+
+class TrackOption(val label: String, val group: Tracks.Group, val index: Int, val selected: Boolean)
+
+object TrackHelper {
+
+    fun options(player: Player, type: Int): List<TrackOption> {
+        val out = ArrayList<TrackOption>()
+        for (g in player.currentTracks.groups) {
+            if (g.type != type) continue
+            for (i in 0 until g.length) {
+                if (!g.isTrackSupported(i)) continue
+                out.add(TrackOption(labelOf(g.getTrackFormat(i), out.size + 1), g, i, g.isTrackSelected(i)))
+            }
+        }
+        return out
+    }
+
+    fun select(player: Player, type: Int, option: TrackOption) {
+        player.trackSelectionParameters = player.trackSelectionParameters.buildUpon()
+            .setTrackTypeDisabled(type, false)
+            .setOverrideForType(TrackSelectionOverride(option.group.mediaTrackGroup, option.index))
+            .build()
+    }
+
+    fun disable(player: Player, type: Int) {
+        player.trackSelectionParameters = player.trackSelectionParameters.buildUpon()
+            .setTrackTypeDisabled(type, true)
+            .build()
+    }
+
+    fun isDisabled(player: Player, type: Int): Boolean =
+        player.trackSelectionParameters.disabledTrackTypes.contains(type)
+
+    private fun labelOf(f: Format, n: Int): String {
+        val parts = ArrayList<String>()
+        val lang = f.language
+        if (!lang.isNullOrBlank() && lang != "und") {
+            val name = Locale.forLanguageTag(lang).getDisplayLanguage(Locale.FRANCE)
+            parts.add(name.replaceFirstChar { it.uppercase() }.ifBlank { lang })
+        }
+        if (!f.label.isNullOrBlank()) parts.add(f.label!!)
+        val codec = f.sampleMimeType?.substringAfter('/')?.uppercase()
+        if (!codec.isNullOrBlank()) parts.add(codec)
+        if (f.channelCount != Format.NO_VALUE && f.channelCount > 0) {
+            parts.add(
+                when (f.channelCount) {
+                    1 -> "mono"; 2 -> "stéréo"; 6 -> "5.1"; 8 -> "7.1"; else -> "${f.channelCount} canaux"
+                }
+            )
+        }
+        return if (parts.isEmpty()) "Piste $n" else parts.distinct().joinToString(" · ")
+    }
+}

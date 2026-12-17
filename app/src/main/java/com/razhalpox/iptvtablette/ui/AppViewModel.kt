@@ -1,0 +1,974 @@
+package com.razhalpox.iptvtablette.ui
+
+import android.app.Application
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.viewModelScope
+import com.razhalpox.iptvtablette.data.AccountInfo
+import com.razhalpox.iptvtablette.data.Catalog
+import com.razhalpox.iptvtablette.data.Category
+import com.razhalpox.iptvtablette.data.Channel
+import com.razhalpox.iptvtablette.data.Episode
+import com.razhalpox.iptvtablette.data.ContinueItem
+import com.razhalpox.iptvtablette.data.Movie
+import com.razhalpox.iptvtablette.data.MovieInfo
+import com.razhalpox.iptvtablette.data.PlayRequest
+import com.razhalpox.iptvtablette.data.PlaylistConfig
+import com.razhalpox.iptvtablette.data.Prefs
+import com.razhalpox.iptvtablette.data.Programme
+import com.razhalpox.iptvtablette.data.Repository
+import com.razhalpox.iptvtablette.data.Series
+import com.razhalpox.iptvtablette.data.SubtitleStyle
+import com.razhalpox.iptvtablette.data.Tmdb
+import com.razhalpox.iptvtablette.data.TrendItem
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.text.Normalizer
+
+/** Où en est la mise à jour de l'appli. */
+sealed class UpdateState {
+    data object Idle : UpdateState()
+    data object Checking : UpdateState()
+    data object UpToDate : UpdateState()
+    data class Available(val info: com.razhalpox.iptvtablette.data.UpdateInfo) : UpdateState()
+    data class Downloading(val info: com.razhalpox.iptvtablette.data.UpdateInfo, val progress: Float) : UpdateState()
+    data class Ready(val info: com.razhalpox.iptvtablette.data.UpdateInfo, val file: java.io.File) : UpdateState()
+    data class Failed(val message: String) : UpdateState()
+}
+
+sealed class Screen {
+    /** editIndex = -1 : nouvelle playlist, sinon modification de la playlist n° editIndex. */
+    data class Setup(val editIndex: Int = -1) : Screen()
+    data object Main : Screen()
+    data class Player(val request: PlayRequest) : Screen()
+    data class MovieDetail(val movie: Movie) : Screen()
+    data class SeriesDetail(val series: Series) : Screen()
+    data class Replay(val channel: Channel) : Screen()
+}
+
+enum class Tab(val label: String) {
+    HOME("Accueil"), LIVE("TV en direct"), GUIDE("Guide TV"), MOVIES("Films"), SERIES("Séries"),
+    FAVORITES("Favoris"), SEARCH("Recherche"), SETTINGS("Réglages")
+}
+
+const val CAT_ALL = "__all"
+const val CAT_FAV = "__fav"
+const val CAT_RECENT = "__recent"
+const val CAT_NEW = "__new"
+
+const val TYPE_LIVE = "live"
+const val TYPE_MOVIE = "movie"
+const val TYPE_SERIES = "series"
+
+class SearchResults(val channels: List<Channel>, val movies: List<Movie>, val series: List<Series>)
+
+class AppViewModel(app: Application) : AndroidViewModel(app) {
+    val prefs = Prefs(app)
+    val repo = Repository(app)
+
+    var playlists by mutableStateOf(prefs.playlists)
+        private set
+    var activeIndex by mutableStateOf(prefs.activePlaylist.coerceIn(0, (prefs.playlists.size - 1).coerceAtLeast(0)))
+        private set
+    var config by mutableStateOf(playlists.getOrNull(activeIndex))
+        private set
+    var account by mutableStateOf<AccountInfo?>(null)
+        private set
+    var catalog by mutableStateOf<Catalog?>(null)
+        private set
+    var loadingMessage by mutableStateOf<String?>(null)
+        private set
+    var error by mutableStateOf<String?>(null)
+    var epg by mutableStateOf<Map<String, List<Programme>>>(emptyMap())
+        private set
+    var epgLoading by mutableStateOf(false)
+        private set
+    var favorites by mutableStateOf(prefs.favorites)
+        private set
+    var recents by mutableStateOf(prefs.recents)
+        private set
+    var liveFormat by mutableStateOf(prefs.liveFormat)
+        private set
+    var now by mutableLongStateOf(System.currentTimeMillis())
+        private set
+
+    var catOrders by mutableStateOf(
+        listOf(TYPE_LIVE, TYPE_MOVIE, TYPE_SERIES).associateWith { prefs.categoryOrder(it) }
+    )
+        private set
+    var catHidden by mutableStateOf(
+        listOf(TYPE_LIVE, TYPE_MOVIE, TYPE_SERIES).associateWith { prefs.hiddenCategories(it) }
+    )
+        private set
+    private var altFormats = prefs.altFormatChannels
+
+    var subtitleStyle by mutableStateOf(prefs.subtitleStyle)
+        private set
+
+    fun updateSubtitleStyle(s: SubtitleStyle) {
+        subtitleStyle = s
+        prefs.subtitleStyle = s
+    }
+
+    var liveEngine by mutableStateOf(prefs.liveEngine)
+        private set
+    var vodEngine by mutableStateOf(prefs.vodEngine)
+        private set
+    private var vlcChannels = prefs.vlcChannels
+
+    fun setLiveEnginePref(e: String) {
+        liveEngine = e
+        prefs.liveEngine = e
+    }
+
+    fun setVodEnginePref(e: String) {
+        vodEngine = e
+        prefs.vodEngine = e
+    }
+
+    fun channelNeedsVlc(ch: Channel): Boolean = ch.key in vlcChannels
+
+    /** Chaînes pour lesquelles VLC a dû passer en mode performance (pour cette session). */
+    private val vlcPerfChannels = HashSet<String>()
+    fun channelNeedsVlcPerf(ch: Channel) = ch.key in vlcPerfChannels
+    fun rememberVlcPerf(ch: Channel) { vlcPerfChannels.add(ch.key) }
+
+    /** Chaîne affichée pour chaque lecture en cours (pour y revenir après l'écran Replay). */
+    val liveIndexMemory = java.util.IdentityHashMap<PlayRequest, Int>()
+
+    fun rememberVlcChannel(ch: Channel, vlc: Boolean) {
+        val n = if (vlc) vlcChannels + ch.key else vlcChannels - ch.key
+        if (n != vlcChannels) {
+            vlcChannels = n
+            prefs.vlcChannels = n
+        }
+    }
+
+    // ---------- Réglages ----------
+    var startOnLastChannel by mutableStateOf(prefs.startOnLastChannel)
+        private set
+    var playlistUpdateHours by mutableStateOf(prefs.playlistUpdateHours)
+        private set
+    var epgUpdateHours by mutableStateOf(prefs.epgUpdateHours)
+        private set
+    var epgPastDays by mutableStateOf(prefs.epgPastDays)
+        private set
+    var textScale by mutableStateOf(prefs.textScale)
+        private set
+    var accentIndex by mutableStateOf(prefs.accentIndex)
+        private set
+    var showChannelNumbers by mutableStateOf(prefs.showChannelNumbers)
+        private set
+    var showNextProgramme by mutableStateOf(prefs.showNextProgramme)
+        private set
+    var bufferSize by mutableStateOf(prefs.bufferSize)
+        private set
+    var deinterlaceMode by mutableStateOf(prefs.deinterlaceMode)
+        private set
+    var sharpenLevel by mutableStateOf(0)
+        private set
+
+    fun setDeinterlacePref(v: Int) { deinterlaceMode = v; prefs.deinterlaceMode = v }
+    fun setSharpenPref(v: Int) { sharpenLevel = v; prefs.sharpenLevel = v }
+
+    var vlcHardware by mutableStateOf(prefs.vlcHardware)
+        private set
+    var swipeMode by mutableStateOf(prefs.swipeMode)
+        private set
+    fun setSwipeModePref(v: Int) { swipeMode = v; prefs.swipeMode = v }
+
+    var swipeInverted by mutableStateOf(prefs.swipeInverted)
+        private set
+    var seekStepSeconds by mutableStateOf(prefs.seekStepSeconds)
+        private set
+    var defaultResize by mutableStateOf(prefs.resizeMode)
+        private set
+    var epgUpdatedAt by mutableStateOf(0L)
+        private set
+
+    fun setStartOnLastChannelPref(v: Boolean) { startOnLastChannel = v; prefs.startOnLastChannel = v }
+    fun setPlaylistUpdateHoursPref(v: Int) { playlistUpdateHours = v; prefs.playlistUpdateHours = v; applyRepoSettings() }
+    fun setEpgUpdateHoursPref(v: Int) { epgUpdateHours = v; prefs.epgUpdateHours = v; applyRepoSettings() }
+    fun setEpgPastDaysPref(v: Int) { epgPastDays = v; prefs.epgPastDays = v; applyRepoSettings() }
+    fun setTextScalePref(v: Int) { textScale = v; prefs.textScale = v }
+    fun setAccentPref(v: Int) { accentIndex = v; prefs.accentIndex = v; applyAccent(v) }
+    fun setShowChannelNumbersPref(v: Boolean) { showChannelNumbers = v; prefs.showChannelNumbers = v }
+    fun setShowNextProgrammePref(v: Boolean) { showNextProgramme = v; prefs.showNextProgramme = v }
+    fun setBufferSizePref(v: Int) { bufferSize = v; prefs.bufferSize = v }
+    fun setVlcHardwarePref(v: Boolean) { vlcHardware = v; prefs.vlcHardware = v }
+    fun setSwipeInvertedPref(v: Boolean) { swipeInverted = v; prefs.swipeInverted = v }
+    fun setSeekStepPref(v: Int) { seekStepSeconds = v; prefs.seekStepSeconds = v }
+    fun setDefaultResizePref(v: Int) { defaultResize = v; prefs.resizeMode = v }
+
+    private fun applyRepoSettings() {
+        repo.catalogMaxAgeMs = playlistUpdateHours * 3600_000L
+        repo.epgMaxAgeMs = epgUpdateHours * 3600_000L
+        repo.epgPastDays = epgPastDays
+    }
+
+    /** Oublie les chaînes mémorisées pour VLC et pour l'autre format. */
+    fun resetChannelMemory() {
+        vlcChannels = emptySet(); prefs.vlcChannels = emptySet()
+        altFormats = emptySet(); prefs.altFormatChannels = emptySet()
+    }
+
+    // ---------- Contrôle parental ----------
+    var parentalPin by mutableStateOf(prefs.parentalPin)
+        private set
+    var catLocked by mutableStateOf(
+        listOf(TYPE_LIVE, TYPE_MOVIE, TYPE_SERIES).associateWith { prefs.lockedCategories(it) }
+    )
+        private set
+    /** Déverrouillé avec le code pour cette session. */
+    var parentalUnlocked by mutableStateOf(false)
+        private set
+
+    val parentalActive: Boolean get() = parentalPin.isNotEmpty() && catLocked.values.any { it.isNotEmpty() }
+
+    fun setPin(pin: String) {
+        parentalPin = pin
+        prefs.parentalPin = pin
+        if (pin.isEmpty()) parentalUnlocked = false
+    }
+
+    fun checkPin(pin: String): Boolean = parentalPin.isNotEmpty() && pin == parentalPin
+
+    fun unlockParental(pin: String): Boolean {
+        if (!checkPin(pin)) return false
+        parentalUnlocked = true
+        return true
+    }
+
+    fun relockParental() {
+        parentalUnlocked = false
+    }
+
+    fun setCategoryLocked(type: String, id: String, locked: Boolean) {
+        val cur = catLocked[type].orEmpty()
+        val n = if (locked) cur + id else cur - id
+        catLocked = catLocked + (type to n)
+        prefs.setLockedCategories(type, n)
+    }
+
+    private class EffHidden(val hidden: Set<String>, val locked: Set<String>, val result: Set<String>)
+    private val effHiddenCache = HashMap<String, EffHidden>()
+
+    /** Catégories à ne pas montrer : masquées + verrouillées (si le contrôle parental est actif). */
+    fun effectiveHidden(type: String): Set<String> {
+        val hidden = catHidden[type].orEmpty()
+        val locked = if (parentalPin.isNotEmpty() && !parentalUnlocked) catLocked[type].orEmpty() else emptySet()
+        if (locked.isEmpty()) return hidden
+        val c = effHiddenCache[type]
+        if (c != null && c.hidden === hidden && c.locked === locked) return c.result
+        val r = hidden + locked
+        effHiddenCache[type] = EffHidden(hidden, locked, r)
+        return r
+    }
+
+    // ---------- Mises à jour de l'appli ----------
+    var githubToken by mutableStateOf(prefs.githubToken)
+        private set
+    var updateState by mutableStateOf<UpdateState>(UpdateState.Idle)
+        private set
+    var updateBannerHidden by mutableStateOf(false)
+
+    private val installedVersion: Long = try {
+        val pm = app.packageManager
+        androidx.core.content.pm.PackageInfoCompat.getLongVersionCode(pm.getPackageInfo(app.packageName, 0))
+    } catch (e: Exception) {
+        0L
+    }
+
+    fun setGithubTokenPref(t: String) {
+        githubToken = t.trim()
+        prefs.githubToken = githubToken
+        updateState = UpdateState.Idle
+    }
+
+    /** manual = depuis les réglages (sinon : au lancement, au plus toutes les 12 h, sans message d'erreur). */
+    fun checkForUpdate(manual: Boolean) {
+        val token = githubToken
+        if (!manual && System.currentTimeMillis() - prefs.lastUpdateCheck < 12 * 3600_000L) return
+        if (updateState is UpdateState.Checking || updateState is UpdateState.Downloading) return
+        viewModelScope.launch {
+            updateState = UpdateState.Checking
+            try {
+                val info = com.razhalpox.iptvtablette.data.Updater.latest(token)
+                prefs.lastUpdateCheck = System.currentTimeMillis()
+                updateState = if (info != null && info.versionCode > installedVersion) {
+                    updateBannerHidden = false
+                    UpdateState.Available(info)
+                } else UpdateState.UpToDate
+            } catch (e: Exception) {
+                updateState = if (manual) UpdateState.Failed(e.message ?: "Vérification impossible.") else UpdateState.Idle
+            }
+        }
+    }
+
+    fun downloadUpdate() {
+        val info = when (val s = updateState) {
+            is UpdateState.Available -> s.info
+            is UpdateState.Failed -> return
+            else -> return
+        }
+        viewModelScope.launch {
+            val file = java.io.File(getApplication<Application>().cacheDir, "maj/Nexora-${info.versionName}.apk")
+            try {
+                updateState = UpdateState.Downloading(info, 0f)
+                com.razhalpox.iptvtablette.data.Updater.download(githubToken, info, file) { p ->
+                    updateState = UpdateState.Downloading(info, p)
+                }
+                updateState = UpdateState.Ready(info, file)
+            } catch (e: Exception) {
+                updateState = UpdateState.Failed(e.message ?: "Téléchargement impossible.")
+            }
+        }
+    }
+
+    var tab by mutableStateOf(Tab.HOME)
+    var liveCategory by mutableStateOf(prefs.lastLiveCategory.ifBlank { CAT_ALL })
+    var movieCategory by mutableStateOf(CAT_ALL)
+    var seriesCategory by mutableStateOf(CAT_ALL)
+
+    val stack = mutableStateListOf<Screen>()
+
+    // Index construits une fois le catalogue chargé
+    private var channelsByCat: Map<String, List<Channel>> = emptyMap()
+    private var moviesByCat: Map<String, List<Movie>> = emptyMap()
+    private var seriesByCat: Map<String, List<Series>> = emptyMap()
+    private var channelByKey: Map<String, Channel> = emptyMap()
+    private var movieByKeyMap: Map<String, Movie> = emptyMap()
+    private var seriesByKeyMap: Map<String, Series> = emptyMap()
+    private var newestMovies: List<Movie> = emptyList()
+
+    val current: Screen get() = stack.lastOrNull() ?: Screen.Main
+
+    fun navigate(s: Screen) {
+        stack.add(s)
+    }
+
+    fun back(): Boolean {
+        if (stack.size > 1) {
+            val removed = stack.removeAt(stack.lastIndex)
+            if (removed is Screen.Player) liveIndexMemory.remove(removed.request)
+            return true
+        }
+        return false
+    }
+
+    // ---------- Playlist ----------
+
+    fun connect(input: PlaylistConfig, editIndex: Int = -1) {
+        viewModelScope.launch {
+            error = null
+            loadingMessage = "Connexion…"
+            val gen = ++loadGeneration
+            try {
+                val c = repo.normalize(input)
+                account = if (c.isXtream) repo.checkAccount(c) else null
+                val cat = repo.loadCatalog(c, force = true) { loadingMessage = it }
+                val list = playlists.toMutableList()
+                val idx = if (editIndex in list.indices) {
+                    list[editIndex] = c
+                    editIndex
+                } else {
+                    list.add(c)
+                    list.lastIndex
+                }
+                playlists = list
+                prefs.playlists = list
+                activeIndex = idx
+                prefs.activePlaylist = idx
+                config = c
+                epg = emptyMap()
+                setCatalog(cat)
+                liveCategory = CAT_ALL
+                stack.clear()
+                liveIndexMemory.clear()
+                stack.add(Screen.Main)
+                tab = Tab.HOME
+                loadingMessage = null
+                loadEpg(force = true)
+            } catch (e: Exception) {
+                error = e.message ?: "Connexion impossible"
+            } finally {
+                loadingMessage = null
+            }
+        }
+    }
+
+    /** Passe sur une autre playlist enregistrée. */
+    fun setActivePlaylist(i: Int) {
+        if (i !in playlists.indices || i == activeIndex) return
+        activeIndex = i
+        prefs.activePlaylist = i
+        config = playlists[i]
+        account = null
+        catalog = null
+        epg = emptyMap()
+        epgUpdatedAt = 0L
+        liveCategory = CAT_ALL
+        movieCategory = CAT_ALL
+        seriesCategory = CAT_ALL
+        refresh(force = false)
+    }
+
+    fun deletePlaylist(i: Int) {
+        if (i !in playlists.indices) return
+        val list = playlists.toMutableList()
+        list.removeAt(i)
+        playlists = list
+        prefs.playlists = list
+        if (list.isEmpty()) {
+            config = null
+            catalog = null
+            epg = emptyMap()
+            account = null
+            activeIndex = 0
+            prefs.activePlaylist = 0
+            stack.clear()
+            liveIndexMemory.clear()
+            stack.add(Screen.Setup())
+            return
+        }
+        val newActive = when {
+            i == activeIndex -> 0
+            i < activeIndex -> activeIndex - 1
+            else -> activeIndex
+        }
+        activeIndex = -1
+        setActivePlaylist(newActive)
+    }
+
+    fun clearEpgCache() {
+        val c = config ?: return
+        repo.clearEpg(c)
+        epg = emptyMap()
+        epgUpdatedAt = 0L
+    }
+
+    fun clearAllCache() {
+        repo.clearCache()
+        refresh(force = true)
+    }
+
+    private var startedOnLastChannel = false
+
+    /** Numéro du dernier chargement lancé : un chargement plus ancien qui finit après ne doit rien écraser. */
+    private var loadGeneration = 0
+
+    fun refresh(force: Boolean) {
+        val c = config ?: return
+        val gen = ++loadGeneration
+        viewModelScope.launch {
+            error = null
+            loadingMessage = "Chargement…"
+            try {
+                if (c.isXtream) {
+                    val acc = runCatching { repo.checkAccount(c) }.getOrNull()
+                    if (gen == loadGeneration && acc != null) account = acc
+                }
+                val cat = repo.loadCatalog(c, force) { if (gen == loadGeneration) loadingMessage = it }
+                if (gen != loadGeneration) return@launch
+                setCatalog(cat)
+                if (startOnLastChannel && !startedOnLastChannel && stack.size == 1) {
+                    startedOnLastChannel = true
+                    val last = recents.firstNotNullOfOrNull { channelByKey[it] }
+                    if (last != null) {
+                        val list = channelsFor(last.categoryId).ifEmpty { listOf(last) }
+                        playChannel(list, list.indexOf(last).coerceAtLeast(0))
+                    }
+                }
+            } catch (e: Exception) {
+                if (gen == loadGeneration) error = "Impossible de charger la playlist : ${e.message}"
+            } finally {
+                if (gen == loadGeneration) loadingMessage = null
+            }
+            if (gen == loadGeneration) loadEpg(force)
+        }
+    }
+
+    fun refreshEpg() {
+        viewModelScope.launch { loadEpg(force = true) }
+    }
+
+    private suspend fun loadEpg(force: Boolean) {
+        val c = config ?: return
+        val cat = catalog ?: return
+        val gen = loadGeneration
+        epgLoading = true
+        try {
+            val r = repo.loadEpg(c, cat.m3uEpgUrl, force)
+            if (r != null && gen == loadGeneration && config === c) {
+                epg = withContext(Dispatchers.Default) {
+                    val map = HashMap<String, List<Programme>>()
+                    for (ch in cat.channels) {
+                        val id = ch.epgId.lowercase()
+                        val list = (if (id.isNotEmpty()) r.programmes[id] else null)
+                            ?: r.nameToId[ch.name.lowercase()]?.let { r.programmes[it] }
+                        if (list != null) map[ch.key] = list
+                    }
+                    map
+                }
+            }
+        } catch (e: Exception) {
+            error = "Guide TV indisponible : ${e.message}"
+        } finally {
+            epgLoading = false
+            now = System.currentTimeMillis()
+            epgUpdatedAt = repo.epgFileTime(c)
+        }
+    }
+
+    private suspend fun setCatalog(cat: Catalog) {
+        withContext(Dispatchers.Default) {
+            channelsByCat = cat.channels.groupBy { it.categoryId }
+            moviesByCat = cat.movies.groupBy { it.categoryId }
+            seriesByCat = cat.series.groupBy { it.categoryId }
+            channelByKey = cat.channels.associateBy { it.key }
+            movieByKeyMap = cat.movies.associateBy { it.key }
+            seriesByKeyMap = cat.series.associateBy { it.key }
+            newestMovies = cat.movies.filter { it.added > 0 }.sortedByDescending { it.added }.take(300)
+            // Index pour retrouver les films et séries tendance dans le catalogue
+            movieTitleIndex = cat.movies.groupBy { Tmdb.norm(it.name) }
+            seriesTitleIndex = cat.series.groupBy { Tmdb.norm(it.name) }
+            movieTmdbIndex = cat.movies.filter { it.tmdbId > 0 }.associateBy { it.tmdbId }
+            seriesTmdbIndex = cat.series.filter { it.tmdbId > 0 }.associateBy { it.tmdbId }
+        }
+        catalog = cat
+        loadTrending()
+    }
+
+    // ---------- Listes affichées ----------
+
+    /** Toutes les catégories (non vides) d'un type, dans l'ordre choisi, masquées comprises ou non. */
+    fun orderedCategories(type: String, includeHidden: Boolean): List<Category> {
+        val cat = catalog ?: return emptyList()
+        val raw = when (type) {
+            TYPE_LIVE -> cat.liveCategories.filter { channelsByCat.containsKey(it.id) }
+            TYPE_MOVIE -> cat.movieCategories.filter { moviesByCat.containsKey(it.id) }
+            else -> cat.seriesCategories.filter { seriesByCat.containsKey(it.id) }
+        }
+        val order = catOrders[type].orEmpty()
+        val sorted = if (order.isEmpty()) raw else {
+            val pos = HashMap<String, Int>(order.size * 2)
+            order.forEachIndexed { i, id -> pos[id] = i }
+            raw.sortedBy { pos[it.id] ?: Int.MAX_VALUE }
+        }
+        if (includeHidden) return sorted
+        val hidden = effectiveHidden(type)
+        return if (hidden.isEmpty()) sorted else sorted.filter { it.id !in hidden }
+    }
+
+    fun saveCategoryLayout(type: String, order: List<String>, hidden: Set<String>) {
+        catOrders = catOrders + (type to order)
+        catHidden = catHidden + (type to hidden)
+        prefs.setCategoryOrder(type, order)
+        prefs.setHiddenCategories(type, hidden)
+    }
+
+    // Listes « tout » sans les catégories masquées (mémorisées pour ne pas refiltrer à chaque affichage)
+    private class VisCache(val hidden: Set<String>, val all: List<*>, val result: List<*>)
+    private val visCache = HashMap<String, VisCache>()
+
+    @Suppress("UNCHECKED_CAST")
+    private fun <T> visible(type: String, all: List<T>, catOf: (T) -> String): List<T> {
+        val hidden = effectiveHidden(type)
+        if (hidden.isEmpty()) return all
+        val c = visCache[type]
+        if (c != null && c.hidden === hidden && c.all === all) return c.result as List<T>
+        val r = all.filter { catOf(it) !in hidden }
+        visCache[type] = VisCache(hidden, all, r)
+        return r
+    }
+
+    fun liveCategories(): List<Category> {
+        if (catalog == null) return emptyList()
+        return listOf(Category(CAT_ALL, "Toutes les chaînes"), Category(CAT_FAV, "Favoris"), Category(CAT_RECENT, "Récentes")) +
+            orderedCategories(TYPE_LIVE, false)
+    }
+
+    fun channelsFor(catId: String): List<Channel> {
+        val cat = catalog ?: return emptyList()
+        return when (catId) {
+            CAT_ALL -> visible(TYPE_LIVE, cat.channels) { it.categoryId }
+            CAT_FAV -> lockedNow(TYPE_LIVE).let { l -> cat.channels.filter { it.key in favorites && it.categoryId !in l } }
+            CAT_RECENT -> lockedNow(TYPE_LIVE).let { l -> recents.mapNotNull { channelByKey[it] }.filter { it.categoryId !in l } }
+            else -> channelsByCat[catId] ?: emptyList()
+        }
+    }
+
+    fun channelCount(catId: String): Int = when (catId) {
+        CAT_ALL -> channelsFor(CAT_ALL).size
+        CAT_FAV -> channelsFor(CAT_FAV).size
+        CAT_RECENT -> channelsFor(CAT_RECENT).size
+        else -> channelsByCat[catId]?.size ?: 0
+    }
+
+    fun movieCategories(): List<Category> {
+        if (catalog == null) return emptyList()
+        val head = mutableListOf(Category(CAT_ALL, "Tous les films"), Category(CAT_FAV, "Favoris"))
+        if (newestMovies.isNotEmpty()) head.add(1, Category(CAT_NEW, "Derniers ajouts"))
+        return head + orderedCategories(TYPE_MOVIE, false)
+    }
+
+    fun moviesFor(catId: String): List<Movie> {
+        val cat = catalog ?: return emptyList()
+        return when (catId) {
+            CAT_ALL -> visible(TYPE_MOVIE, cat.movies) { it.categoryId }
+            CAT_NEW -> {
+                val hidden = effectiveHidden(TYPE_MOVIE)
+                if (hidden.isEmpty()) newestMovies else newestMovies.filter { it.categoryId !in hidden }
+            }
+            CAT_FAV -> lockedNow(TYPE_MOVIE).let { l -> cat.movies.filter { it.key in favorites && it.categoryId !in l } }
+            else -> moviesByCat[catId] ?: emptyList()
+        }
+    }
+
+    fun seriesCategories(): List<Category> {
+        if (catalog == null) return emptyList()
+        return listOf(Category(CAT_ALL, "Toutes les séries"), Category(CAT_FAV, "Favoris")) +
+            orderedCategories(TYPE_SERIES, false)
+    }
+
+    fun seriesFor(catId: String): List<Series> {
+        val cat = catalog ?: return emptyList()
+        return when (catId) {
+            CAT_ALL -> visible(TYPE_SERIES, cat.series) { it.categoryId }
+            CAT_FAV -> lockedNow(TYPE_SERIES).let { l -> cat.series.filter { it.key in favorites && it.categoryId !in l } }
+            else -> seriesByCat[catId] ?: emptyList()
+        }
+    }
+
+    fun favoriteChannels() = channelsFor(CAT_FAV)
+    fun favoriteMovies() = moviesFor(CAT_FAV)
+    fun favoriteSeries() = seriesFor(CAT_FAV)
+
+    private fun lockedNow(type: String): Set<String> =
+        if (parentalPin.isNotEmpty() && !parentalUnlocked) catLocked[type].orEmpty() else emptySet()
+
+    // ---------- Guide TV ----------
+
+    fun programmes(ch: Channel): List<Programme> = epg[ch.key] ?: emptyList()
+
+    fun nowProgramme(ch: Channel, at: Long = now): Programme? =
+        epg[ch.key]?.firstOrNull { it.start <= at && it.stop > at }
+
+    fun nextProgramme(ch: Channel, at: Long = now): Programme? =
+        epg[ch.key]?.firstOrNull { it.start > at }
+
+    /** Programmes de la chaîne pour le replay : liste d'archive du serveur, sinon le guide TV. */
+    suspend fun archiveFor(ch: Channel): List<Programme> {
+        val c = config ?: return programmes(ch)
+        val fromServer = try { repo.channelArchive(c, ch) } catch (e: Exception) { emptyList() }
+        return fromServer.ifEmpty { programmes(ch) }
+    }
+
+    fun canReplay(ch: Channel): Boolean = ch.hasArchive && config?.isXtream == true
+
+    fun canCatchup(ch: Channel, p: Programme): Boolean {
+        val c = config ?: return false
+        if (!c.isXtream || !ch.hasArchive) return false
+        val t = System.currentTimeMillis()
+        val days = if (ch.archiveDays > 0) ch.archiveDays else 7
+        return p.stop < t && p.start > t - days * 24 * 3600 * 1000L
+    }
+
+    // ---------- Favoris ----------
+
+    fun isFavorite(key: String) = key in favorites
+
+    fun toggleFavorite(key: String) {
+        favorites = if (key in favorites) favorites - key else favorites + key
+        prefs.favorites = favorites
+    }
+
+    // ---------- Lecture ----------
+
+    fun liveUrl(ch: Channel, alt: Boolean): String {
+        val f = if (alt) (if (liveFormat == "ts") "m3u8" else "ts") else liveFormat
+        return repo.liveUrl(config!!, ch, f)
+    }
+
+    /** Vrai si cette chaîne a déjà eu besoin de l'autre format pour démarrer. */
+    fun prefersAltFormat(ch: Channel): Boolean = ch.key in altFormats
+
+    fun rememberWorkingFormat(ch: Channel, alt: Boolean) {
+        val n = if (alt) altFormats + ch.key else altFormats - ch.key
+        if (n != altFormats) {
+            altFormats = n
+            prefs.altFormatChannels = n
+        }
+    }
+
+    fun userAgent(): String = config?.userAgent?.ifBlank { null } ?: com.razhalpox.iptvtablette.data.DEFAULT_USER_AGENT
+
+    fun playChannel(list: List<Channel>, index: Int) {
+        if (list.isEmpty()) return
+        markRecent(list[index])
+        navigate(Screen.Player(PlayRequest.Live(list, index)))
+    }
+
+    fun markRecent(ch: Channel) {
+        recents = (listOf(ch.key) + recents.filter { it != ch.key }).take(30)
+        prefs.recents = recents
+    }
+
+    fun playMovie(m: Movie) {
+        val c = config ?: return
+        val img = heroInfo[m.key]?.backdrop ?: trendBackdrops[m.key] ?: m.poster
+        navigate(Screen.Player(PlayRequest.Vod(m.name, "", repo.movieUrl(c, m), m.key, img, m.key)))
+    }
+
+    fun playEpisode(s: Series, e: Episode) {
+        val c = config ?: return
+        val sub = "Saison ${e.season} · Épisode ${e.number}" + if (e.title.isNotBlank()) " · ${e.title}" else ""
+        navigate(Screen.Player(PlayRequest.Vod(s.name, sub, repo.episodeUrl(c, e), "ep:${e.id}", e.image ?: s.cover, s.key)))
+    }
+
+    fun playCatchup(ch: Channel, p: Programme) {
+        val c = config ?: return
+        val url = repo.catchupUrl(c, ch, p, account?.serverTimezone ?: "")
+        navigate(Screen.Player(PlayRequest.Vod(ch.name, "Replay · ${p.title} · ${formatTime(p.start)}", url, "")))
+    }
+
+    // ---------- Reprendre la lecture ----------
+
+    var continueItems by mutableStateOf(prefs.continueList)
+        private set
+
+    /** Appelé régulièrement par le lecteur : position de reprise + rangée « Reprendre la lecture ». */
+    fun recordProgress(v: PlayRequest.Vod, position: Long, duration: Long) {
+        if (v.resumeKey.isEmpty()) return
+        prefs.setResume(v.resumeKey, position, duration)
+        if (duration <= 0) return
+        val finished = position > duration - 120_000
+        val started = position >= 60_000
+        val list = continueItems.filter { it.key != v.resumeKey }.toMutableList()
+        if (started && !finished) {
+            list.add(
+                0,
+                ContinueItem(
+                    v.resumeKey, config?.cacheId() ?: "", v.title, v.subtitle, v.image, v.url, v.parentKey,
+                    position, duration, System.currentTimeMillis(),
+                )
+            )
+        }
+        val n = list.take(30)
+        if (n != continueItems) {
+            continueItems = n
+            prefs.continueList = n
+        }
+    }
+
+    fun continueForCurrent(): List<ContinueItem> {
+        val id = config?.cacheId() ?: return emptyList()
+        return continueItems.filter { it.playlistId == id }
+    }
+
+    fun resume(item: ContinueItem) {
+        navigate(Screen.Player(PlayRequest.Vod(item.title, item.subtitle, item.url, item.key, item.image, item.parentKey)))
+    }
+
+    fun removeContinue(key: String) {
+        continueItems = continueItems.filter { it.key != key }
+        prefs.continueList = continueItems
+        prefs.setResume(key, 0, 0)
+    }
+
+    fun movieByKey(key: String): Movie? = movieByKeyMap[key]
+    fun seriesByKey(key: String): Series? = seriesByKeyMap[key]
+
+    // ---------- Tendances (TMDB) ----------
+
+    var tmdbKey by mutableStateOf(prefs.tmdbKey)
+        private set
+    var trendMovies by mutableStateOf<List<Pair<TrendItem, Movie>>>(emptyList())
+        private set
+    var trendSeries by mutableStateOf<List<Pair<TrendItem, Series>>>(emptyList())
+        private set
+    var trendStatus by mutableStateOf("")
+        private set
+    private var trendRaw: Pair<List<TrendItem>, List<TrendItem>>? = null
+    private var trendFetchedAt = 0L
+    private var movieTitleIndex: Map<String, List<Movie>> = emptyMap()
+    private var seriesTitleIndex: Map<String, List<Series>> = emptyMap()
+    private var movieTmdbIndex: Map<Int, Movie> = emptyMap()
+    private var seriesTmdbIndex: Map<Int, Series> = emptyMap()
+    /** Image de fond TMDB d'un film du catalogue (pour « Reprendre la lecture »). */
+    private val trendBackdrops = HashMap<String, String>()
+
+    fun setTmdbKeyPref(k: String) {
+        tmdbKey = k.trim()
+        prefs.tmdbKey = tmdbKey
+        trendRaw = null
+        loadTrending()
+    }
+
+    fun loadTrending() {
+        val key = tmdbKey
+        val cat = catalog ?: return
+        if (key.isEmpty()) {
+            trendMovies = emptyList(); trendSeries = emptyList(); trendStatus = ""
+            return
+        }
+        viewModelScope.launch {
+            try {
+                val raw = trendRaw?.takeIf { System.currentTimeMillis() - trendFetchedAt < 6 * 3600_000L }
+                    ?: (Tmdb.trending(key, tv = false) to Tmdb.trending(key, tv = true)).also {
+                        trendRaw = it
+                        trendFetchedAt = System.currentTimeMillis()
+                    }
+                val (mv, tv) = withContext(Dispatchers.Default) {
+                    val m = raw.first.mapNotNull { t -> matchMovie(t)?.let { t to it } }.distinctBy { it.second.key }
+                    val s = raw.second.mapNotNull { t -> matchSeries(t)?.let { t to it } }.distinctBy { it.second.key }
+                    m to s
+                }
+                if (catalog !== cat) return@launch
+                mv.forEach { (t, m) -> t.backdrop?.let { trendBackdrops[m.key] = it } }
+                trendMovies = mv
+                trendSeries = tv
+                trendStatus = "Tendances : ${mv.size} films et ${tv.size} séries trouvés dans ton catalogue " +
+                    "(sur ${raw.first.size} films et ${raw.second.size} séries tendance)."
+            } catch (e: Exception) {
+                trendStatus = e.message ?: "Tendances indisponibles."
+            }
+        }
+    }
+
+    private fun yearOk(t: TrendItem, name: String): Boolean {
+        val y = Tmdb.yearOf(name) ?: return true
+        val ty = t.year.toIntOrNull() ?: return true
+        return kotlin.math.abs(ty - y.toInt()) <= 1
+    }
+
+    private fun matchMovie(t: TrendItem): Movie? {
+        movieTmdbIndex[t.tmdbId]?.let { return it }
+        for (title in listOf(t.title, t.originalTitle)) {
+            val n = Tmdb.norm(title)
+            if (n.length < 2) continue
+            movieTitleIndex[n]?.firstOrNull { yearOk(t, it.name) }?.let { return it }
+        }
+        return null
+    }
+
+    private fun matchSeries(t: TrendItem): Series? {
+        seriesTmdbIndex[t.tmdbId]?.let { return it }
+        for (title in listOf(t.title, t.originalTitle)) {
+            val n = Tmdb.norm(title)
+            if (n.length < 2) continue
+            seriesTitleIndex[n]?.firstOrNull { yearOk(t, it.name) }?.let { return it }
+        }
+        return null
+    }
+
+    /** Tendances visibles (sans les catégories masquées ou verrouillées). */
+    fun visibleTrendMovies(): List<Pair<TrendItem, Movie>> {
+        val h = effectiveHidden(TYPE_MOVIE)
+        return if (h.isEmpty()) trendMovies else trendMovies.filter { it.second.categoryId !in h }
+    }
+
+    fun visibleTrendSeries(): List<Pair<TrendItem, Series>> {
+        val h = effectiveHidden(TYPE_SERIES)
+        return if (h.isEmpty()) trendSeries else trendSeries.filter { it.second.categoryId !in h }
+    }
+
+    // ---------- Accueil ----------
+
+    /** Fiches détaillées (image de fond, résumé) des films mis à la une. */
+    val heroInfo = androidx.compose.runtime.mutableStateMapOf<String, MovieInfo>()
+    private val heroLoading = HashSet<String>()
+
+    fun ensureHeroInfo(m: Movie) {
+        val c = config ?: return
+        if (!c.isXtream || m.key in heroInfo || !heroLoading.add(m.key)) return
+        viewModelScope.launch {
+            try {
+                heroInfo[m.key] = repo.movieInfo(c, m)
+            } catch (e: Exception) {
+                heroLoading.remove(m.key)
+            }
+        }
+    }
+
+    /** Films à la une : récents et plutôt bien notés, avec une affiche. */
+    fun heroMovies(): List<Movie> {
+        val recent = moviesFor(CAT_NEW).ifEmpty { moviesFor(CAT_ALL).take(400) }
+        val good = recent.filter { !it.poster.isNullOrBlank() && (ratingValue(it.rating) ?: 0.0) >= 6.5 }
+        return (good.ifEmpty { recent.filter { !it.poster.isNullOrBlank() } }).take(6)
+    }
+
+    fun topRatedMovies(): List<Movie> {
+        val pool = moviesFor(CAT_NEW).ifEmpty { moviesFor(CAT_ALL) }
+        return pool.mapNotNull { m -> ratingValue(m.rating)?.takeIf { it in 7.0..9.6 }?.let { m to it } }
+            .sortedByDescending { it.second }.take(30).map { it.first }
+    }
+
+    // ---------- Réglages ----------
+
+    fun setLiveFormatPref(f: String) {
+        liveFormat = f
+        prefs.liveFormat = f
+    }
+
+    fun saveLiveCategory(id: String) {
+        liveCategory = id
+        prefs.lastLiveCategory = id
+    }
+
+    fun updateUserAgentAndEpg(userAgent: String, epgUrl: String) {
+        val c = config ?: return
+        val n = c.copy(userAgent = userAgent.trim(), epgUrl = epgUrl.trim())
+        val list = playlists.toMutableList()
+        if (activeIndex in list.indices) list[activeIndex] = n
+        playlists = list
+        prefs.playlists = list
+        config = n
+    }
+
+    // ---------- Recherche ----------
+
+    suspend fun search(query: String): SearchResults = withContext(Dispatchers.Default) {
+        val q = normalize(query)
+        val cat = catalog
+        if (q.length < 2 || cat == null) return@withContext SearchResults(emptyList(), emptyList(), emptyList())
+        val lc = lockedNow(TYPE_LIVE)
+        val lm = lockedNow(TYPE_MOVIE)
+        val ls = lockedNow(TYPE_SERIES)
+        SearchResults(
+            cat.channels.asSequence().filter { it.categoryId !in lc && normalize(it.name).contains(q) }.take(100).toList(),
+            cat.movies.asSequence().filter { it.categoryId !in lm && normalize(it.name).contains(q) }.take(100).toList(),
+            cat.series.asSequence().filter { it.categoryId !in ls && normalize(it.name).contains(q) }.take(100).toList(),
+        )
+    }
+
+    private val accents = Regex("\\p{Mn}+")
+
+    private fun normalize(s: String): String =
+        Normalizer.normalize(s.lowercase(), Normalizer.Form.NFD).replace(accents, "")
+
+    // Démarrage : placé en dernier pour que toutes les propriétés ci-dessus soient déjà initialisées
+    init {
+        applyRepoSettings()
+        // anciens fichiers de mise à jour déjà installés
+        try { java.io.File(app.cacheDir, "maj").listFiles()?.forEach { it.delete() } } catch (e: Exception) { }
+        applyAccent(accentIndex)
+        checkForUpdate(manual = false)
+        if (config == null) stack.add(Screen.Setup()) else {
+            stack.add(Screen.Main)
+            refresh(force = false)
+        }
+        viewModelScope.launch {
+            while (true) {
+                delay(30_000)
+                now = System.currentTimeMillis()
+            }
+        }
+    }
+}

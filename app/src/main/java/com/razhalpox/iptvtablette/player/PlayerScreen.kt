@@ -1,0 +1,990 @@
+package com.razhalpox.iptvtablette.player
+
+import android.app.Activity
+import android.content.Context
+import android.content.ContextWrapper
+import android.view.WindowManager
+import android.media.AudioManager
+import android.provider.Settings
+import androidx.compose.material.icons.automirrored.filled.VolumeOff
+import androidx.compose.material.icons.automirrored.filled.VolumeUp
+import androidx.compose.material.icons.filled.BrightnessMedium
+import kotlin.math.roundToInt
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.detectVerticalDragGestures
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.ui.window.DialogProperties
+import com.razhalpox.iptvtablette.ui.SubtitleStyleControls
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.List
+import androidx.compose.material.icons.filled.AspectRatio
+import androidx.compose.material.icons.filled.Forward10
+import androidx.compose.material.icons.filled.Info
+import androidx.compose.material.icons.filled.History
+import com.razhalpox.iptvtablette.ui.Screen
+import androidx.compose.material.icons.filled.Tune
+import androidx.compose.runtime.key
+import androidx.compose.material.icons.filled.Pause
+import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.Replay10
+import androidx.compose.material.icons.filled.SkipNext
+import androidx.compose.material.icons.filled.SkipPrevious
+import androidx.compose.material.icons.filled.Star
+import androidx.compose.material.icons.filled.StarBorder
+import androidx.compose.material.icons.filled.Subtitles
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.RadioButton
+import androidx.compose.material3.SegmentedButton
+import androidx.compose.material3.SegmentedButtonDefaults
+import androidx.compose.material3.SingleChoiceSegmentedButtonRow
+import androidx.compose.material3.Slider
+import androidx.compose.material3.SliderDefaults
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.viewinterop.AndroidView
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.WindowInsetsControllerCompat
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
+import androidx.media3.common.C
+import androidx.media3.common.MediaItem
+import androidx.media3.common.PlaybackException
+import androidx.media3.common.Player
+import androidx.media3.common.VideoSize
+import androidx.media3.ui.AspectRatioFrameLayout
+import androidx.media3.ui.PlayerView
+import com.razhalpox.iptvtablette.data.Channel
+import com.razhalpox.iptvtablette.data.PlayRequest
+import com.razhalpox.iptvtablette.ui.Accent
+import com.razhalpox.iptvtablette.ui.AppViewModel
+import com.razhalpox.iptvtablette.ui.ChannelLogo
+import com.razhalpox.iptvtablette.ui.LiveRed
+import com.razhalpox.iptvtablette.ui.Surface1
+import com.razhalpox.iptvtablette.ui.Surface2
+import com.razhalpox.iptvtablette.ui.Surface3
+import com.razhalpox.iptvtablette.ui.TextDim
+import com.razhalpox.iptvtablette.ui.formatDuration
+import com.razhalpox.iptvtablette.ui.formatTime
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+
+private val RESIZE_MODES = listOf(
+    AspectRatioFrameLayout.RESIZE_MODE_FIT to "Adapter",
+    AspectRatioFrameLayout.RESIZE_MODE_FILL to "Étirer",
+    AspectRatioFrameLayout.RESIZE_MODE_ZOOM to "Zoom",
+)
+
+private fun Context.findActivity(): Activity? {
+    var c: Context? = this
+    while (c is ContextWrapper) {
+        if (c is Activity) return c
+        c = c.baseContext
+    }
+    return null
+}
+
+@Composable
+fun PlayerScreen(vm: AppViewModel, request: PlayRequest) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+
+    val live = request as? PlayRequest.Live
+    val vod = request as? PlayRequest.Vod
+    val channels = live?.channels ?: emptyList()
+    var liveIndex by remember(request) { mutableIntStateOf(vm.liveIndexMemory[request] ?: live?.index ?: 0) }
+    val channel: Channel? = channels.getOrNull(liveIndex)
+
+    var controlsVisible by remember { mutableStateOf(true) }
+    var interaction by remember { mutableLongStateOf(0L) }
+    var resizeIdx by remember { mutableIntStateOf(vm.defaultResize.coerceIn(0, RESIZE_MODES.lastIndex)) }
+    var resizeToast by remember { mutableStateOf<String?>(null) }
+    var isPlaying by remember { mutableStateOf(false) }
+    var buffering by remember { mutableStateOf(true) }
+    var errorText by remember { mutableStateOf<String?>(null) }
+    var position by remember { mutableLongStateOf(0L) }
+    var duration by remember { mutableLongStateOf(0L) }
+    var showTracks by remember { mutableStateOf(false) }
+    var showList by remember { mutableStateOf(false) }
+    var showSubStyle by remember { mutableStateOf(false) }
+    var showPicture by remember { mutableStateOf(false) }
+    // Jauge affichée pendant le geste : 1 = volume, 2 = luminosité
+    var gaugeType by remember { mutableIntStateOf(0) }
+    var gaugeValue by remember { mutableFloatStateOf(0f) }
+    var gaugeTick by remember { mutableIntStateOf(0) }
+    val audio = remember { context.getSystemService(Context.AUDIO_SERVICE) as AudioManager }
+    val maxVolume = remember { audio.getStreamMaxVolume(AudioManager.STREAM_MUSIC).coerceAtLeast(1) }
+    val window = remember { context.findActivity()?.window }
+
+    fun currentBrightness(): Float {
+        val w = window ?: return 0.5f
+        val b = w.attributes.screenBrightness
+        if (b >= 0f) return b
+        return try {
+            (Settings.System.getInt(context.contentResolver, Settings.System.SCREEN_BRIGHTNESS) / 255f).coerceIn(0.02f, 1f)
+        } catch (e: Exception) {
+            0.5f
+        }
+    }
+
+    fun setBrightness(v: Float) {
+        val w = window ?: return
+        val lp = w.attributes
+        lp.screenBrightness = v.coerceIn(0.02f, 1f)
+        w.attributes = lp
+    }
+
+    fun setVolume(fraction: Float) {
+        val target = (fraction.coerceIn(0f, 1f) * maxVolume).roundToInt()
+        if (target != audio.getStreamVolume(AudioManager.STREAM_MUSIC)) {
+            audio.setStreamVolume(AudioManager.STREAM_MUSIC, target, 0)
+        }
+    }
+    var videoInfo by remember { mutableStateOf("") }
+    var retries by remember { mutableIntStateOf(0) }
+    var dragging by remember { mutableStateOf(false) }
+    var dragValue by remember { mutableFloatStateOf(0f) }
+    // Le flux a-t-il réellement démarré ? (sert à détecter les chaînes qui chargent sans fin)
+    var readySeen by remember { mutableStateOf(false) }
+    var useAlt by remember(liveIndex) { mutableStateOf(channel?.let { vm.prefersAltFormat(it) } ?: false) }
+    var switched by remember(liveIndex) { mutableStateOf(false) }
+
+    // Choix du moteur : ExoPlayer ou VLC (en automatique, VLC prend le relais si une chaîne ne démarre pas)
+    val autoEngine = vm.liveEngine == "auto"
+    var useVlc by remember(liveIndex) {
+        mutableStateOf(
+            if (live != null) vm.liveEngine == "vlc" || (autoEngine && channel != null && vm.channelNeedsVlc(channel))
+            else vm.vodEngine == "vlc"
+        )
+    }
+    var triedVlc by remember(liveIndex) { mutableStateOf(false) }
+    // Mode performance de VLC : pas de filtre, image envoyée directement à l'écran (HEVC, 4K, tablette qui décroche)
+    var vlcPerf by remember(liveIndex) { mutableStateOf(channel != null && vm.channelNeedsVlcPerf(channel)) }
+    // Position à reprendre quand on change de moteur en cours de film
+    var resumeAt by remember { mutableLongStateOf(-1L) }
+    var infoToast by remember { mutableStateOf<String?>(null) }
+    // Les films et séries ne sont jamais entrelacés : pas de désentrelacement pour eux
+    val deinterlace = if (live == null || vlcPerf) 0 else vm.deinterlaceMode
+    val engine: Engine = remember(useVlc, deinterlace) {
+        if (useVlc) VlcEngine(context, vm.userAgent(), vm.subtitleStyle, vm.bufferSize, vm.vlcHardware, deinterlace, 0)
+        else ExoEngine(context, vm.userAgent(), vm.bufferSize)
+    }
+    var tracksVersion by remember { mutableIntStateOf(0) }
+    var showInfo by remember { mutableStateOf(false) }
+    var techInfo by remember { mutableStateOf("") }
+    var stoppedInBackground by remember { mutableStateOf(false) }
+
+    fun poke() {
+        controlsVisible = true
+        interaction = System.currentTimeMillis()
+    }
+
+    fun zap(delta: Int) {
+        if (channels.isEmpty()) return
+        liveIndex = (liveIndex + delta + channels.size) % channels.size
+        vm.liveIndexMemory[request] = liveIndex
+        poke()
+    }
+
+    fun seekBy(ms: Long) {
+        val d = engine.durationMs
+        var target = engine.positionMs + ms
+        if (d > 0) target = target.coerceAtMost(d - 1000)
+        engine.seekTo(target.coerceAtLeast(0))
+        poke()
+    }
+
+    // Luminosité : celle choisie la dernière fois dans le lecteur, et celle du système en sortant
+    DisposableEffect(Unit) {
+        val saved = vm.prefs.playerBrightness
+        if (saved > 0f) setBrightness(saved)
+        onDispose {
+            val w = window
+            if (w != null) {
+                val lp = w.attributes
+                lp.screenBrightness = WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE
+                w.attributes = lp
+            }
+        }
+    }
+    LaunchedEffect(gaugeTick) {
+        if (gaugeType != 0) {
+            delay(900)
+            gaugeType = 0
+        }
+    }
+
+    // Écran plein, sans barres système, et qui ne s'éteint pas
+    DisposableEffect(Unit) {
+        val window = context.findActivity()?.window
+        val ctl = window?.let { WindowCompat.getInsetsController(it, it.decorView) }
+        ctl?.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+        ctl?.hide(WindowInsetsCompat.Type.systemBars())
+        window?.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        onDispose {
+            ctl?.show(WindowInsetsCompat.Type.systemBars())
+            window?.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        }
+    }
+
+    // Écoute du moteur + libération à la sortie (ou au changement de moteur)
+    DisposableEffect(engine) {
+        val cb = engine.callbacks
+        cb.onPlayingChanged = { isPlaying = it }
+        cb.onBuffering = { buffering = it }
+        cb.onReady = {
+            errorText = null
+            retries = 0
+            readySeen = true
+            buffering = false
+        }
+        cb.onEnded = { if (live != null) engine.restart() }
+        cb.onError = { msg ->
+            if (live != null && retries < 3) {
+                retries++
+                errorText = "Reconnexion… ($retries/3)"
+                scope.launch {
+                    delay(1500L * retries)
+                    engine.restart()
+                }
+            } else {
+                errorText = msg
+                buffering = false
+            }
+        }
+        cb.onVideoHeight = { h ->
+            videoInfo = when {
+                h >= 2000 -> "4K"
+                h >= 1000 -> "FHD"
+                h >= 700 -> "HD"
+                h > 0 -> "SD"
+                else -> ""
+            }
+        }
+        cb.onTracksChanged = { tracksVersion++ }
+        onDispose {
+            if (vod != null) {
+                resumeAt = engine.positionMs
+                if (engine.durationMs > 0) vm.recordProgress(vod, engine.positionMs, engine.durationMs)
+            }
+            engine.release()
+        }
+    }
+
+    // Chargement du flux (et à chaque changement de chaîne)
+    LaunchedEffect(liveIndex, useAlt, engine) {
+        errorText = null
+        retries = 0
+        buffering = true
+        readySeen = false
+        videoInfo = ""
+        if (live != null && channel != null) {
+            vm.markRecent(channel)
+            engine.load(vm.liveUrl(channel, useAlt), 0L)
+            // Pas d'image au bout de 10 s : autre format (TS <-> HLS), puis VLC en automatique, puis abandon
+            delay(if (useVlc) 14_000 else 10_000)
+            if (!readySeen) {
+                if (!useVlc && !switched && channel.url.isEmpty()) {
+                    switched = true
+                    useAlt = !useAlt
+                } else if (autoEngine && !useVlc && !triedVlc) {
+                    triedVlc = true
+                    useAlt = vm.prefersAltFormat(channel)
+                    useVlc = true
+                } else {
+                    engine.stopStream()
+                    buffering = false
+                    errorText = "Cette chaîne ne répond pas. Elle est peut-être en panne chez ton fournisseur."
+                }
+            }
+        } else if (vod != null) {
+            val start = when {
+                resumeAt > 0 -> resumeAt
+                vod.resumeKey.isNotEmpty() -> vm.prefs.getResume(vod.resumeKey)
+                else -> 0L
+            }
+            engine.load(vod.url, start)
+        }
+    }
+
+    // VLC qui décroche : HEVC (jamais entrelacé) ou trop d'images perdues -> mode performance
+    LaunchedEffect(engine, readySeen) {
+        if (!useVlc || vlcPerf || !readySeen || deinterlace == 0) return@LaunchedEffect
+        delay(1500)
+        val codec = engine.videoCodec().lowercase()
+        if ("hevc" in codec || "265" in codec) {
+            infoToast = "Vidéo HEVC : passage de VLC en mode performance"
+            channel?.let { vm.rememberVlcPerf(it) }
+            vlcPerf = true
+            return@LaunchedEffect
+        }
+        while (true) {
+            delay(2000)
+            val (shown, lost) = engine.frameStats()
+            if (lost > 40 && lost * 2 > shown) {
+                infoToast = "La tablette ne suit pas : passage de VLC en mode performance"
+                channel?.let { vm.rememberVlcPerf(it) }
+                vlcPerf = true
+                return@LaunchedEffect
+            }
+        }
+    }
+    LaunchedEffect(infoToast) {
+        if (infoToast != null) {
+            delay(3500)
+            infoToast = null
+        }
+    }
+
+    // Si un autre format a fonctionné, on le retient pour cette chaîne
+    LaunchedEffect(readySeen) {
+        if (readySeen && live != null && channel != null) {
+            vm.rememberWorkingFormat(channel, useAlt)
+            if (autoEngine) vm.rememberVlcChannel(channel, useVlc)
+        }
+    }
+
+    // Direct bloqué en chargement plus de 15 s alors qu'il marchait : on relance le flux
+    LaunchedEffect(buffering, readySeen) {
+        if (buffering && readySeen && live != null) {
+            delay(15_000)
+            if (buffering) engine.restart()
+        }
+    }
+
+    // Position de lecture (films / séries) + sauvegarde régulière pour la reprise
+    LaunchedEffect(engine) {
+        var tick = 0
+        while (true) {
+            tick++
+            position = engine.positionMs
+            duration = engine.durationMs
+            if (showInfo) techInfo = engine.techInfo()
+            if (videoInfo.isEmpty() && tick % 4 == 0) {
+                val h = engine.videoHeight
+                if (h > 0) videoInfo = when {
+                    h >= 2000 -> "4K"
+                    h >= 1000 -> "FHD"
+                    h >= 700 -> "HD"
+                    else -> "SD"
+                }
+            }
+            if (vod != null && vod.resumeKey.isNotEmpty() && tick % 20 == 0 && duration > 0) {
+                vm.recordProgress(vod, position, duration)
+            }
+            delay(500)
+        }
+    }
+
+    // Masquage automatique des commandes
+    LaunchedEffect(controlsVisible, interaction, showTracks, showList, showSubStyle, showPicture, isPlaying) {
+        if (controlsVisible && !showTracks && !showList && !showSubStyle && !showPicture && isPlaying) {
+            delay(5000)
+            controlsVisible = false
+        }
+    }
+    LaunchedEffect(resizeToast) {
+        if (resizeToast != null) {
+            delay(1500)
+            resizeToast = null
+        }
+    }
+
+    // Mise en arrière-plan : on coupe le direct (libère la connexion), on met en pause un film
+    LifecycleEventEffect(Lifecycle.Event.ON_STOP) {
+        if (live != null) {
+            engine.stopStream()
+            stoppedInBackground = true
+        } else engine.pause()
+    }
+    LifecycleEventEffect(Lifecycle.Event.ON_START) {
+        if (live != null && stoppedInBackground) {
+            stoppedInBackground = false
+            engine.restart()
+        }
+    }
+
+    Box(
+        Modifier
+            .fillMaxSize()
+            .background(Color.Black)
+    ) {
+        key(engine) {
+            AndroidView(
+                factory = { ctx -> engine.createView(ctx) },
+                update = { engine.configureView(it, resizeIdx, vm.subtitleStyle) },
+                onRelease = { engine.releaseView(it) },
+                modifier = Modifier.fillMaxSize(),
+            )
+        }
+
+        // Couche des gestes : appui = afficher/masquer, double appui = ±10 s, glisser = changer de chaîne
+        Box(
+            Modifier
+                .fillMaxSize()
+                .pointerInput(live != null) {
+                    detectTapGestures(
+                        onTap = {
+                            if (controlsVisible) controlsVisible = false else poke()
+                        },
+                        onDoubleTap = { off ->
+                            if (live == null) {
+                                val step = vm.seekStepSeconds * 1000L
+                                if (off.x < size.width / 2) seekBy(-step) else seekBy(step)
+                            }
+                        },
+                    )
+                }
+                .pointerInput(Unit) {
+                    var total = 0f
+                    var rightSide = true
+                    var start = 0f
+                    detectVerticalDragGestures(
+                        onDragStart = { off ->
+                            total = 0f
+                            rightSide = off.x > size.width / 2
+                            if (vm.swipeMode == 0) {
+                                start = if (rightSide) {
+                                    audio.getStreamVolume(AudioManager.STREAM_MUSIC).toFloat() / maxVolume
+                                } else {
+                                    currentBrightness()
+                                }
+                                gaugeType = if (rightSide) 1 else 2
+                                gaugeValue = start
+                            }
+                        },
+                        onDragEnd = {
+                            if (vm.swipeMode == 1) {
+                                if (live != null) {
+                                    val dir = if (vm.swipeInverted) -1 else 1
+                                    if (total < -120f) zap(dir) else if (total > 120f) zap(-dir)
+                                }
+                            } else {
+                                if (!rightSide) vm.prefs.playerBrightness = gaugeValue
+                                gaugeTick++
+                            }
+                        },
+                        onDragCancel = { gaugeTick++ },
+                        onVerticalDrag = { change, dy ->
+                            total += dy
+                            if (vm.swipeMode == 0) {
+                                change.consume()
+                                // une course de 60 % de la hauteur de l'écran = de 0 à 100 %
+                                val v = (start - total / (size.height * 0.6f)).coerceIn(0f, 1f)
+                                gaugeValue = v
+                                if (rightSide) setVolume(v) else setBrightness(v)
+                            }
+                        },
+                    )
+                }
+        )
+
+        if (gaugeType != 0) {
+            Row(
+                Modifier
+                    .align(Alignment.TopCenter)
+                    .padding(top = 90.dp)
+                    .clip(RoundedCornerShape(30.dp))
+                    .background(Color.Black.copy(alpha = 0.7f))
+                    .padding(horizontal = 20.dp, vertical = 12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Icon(
+                    when {
+                        gaugeType == 2 -> Icons.Filled.BrightnessMedium
+                        gaugeValue <= 0f -> Icons.AutoMirrored.Filled.VolumeOff
+                        else -> Icons.AutoMirrored.Filled.VolumeUp
+                    },
+                    contentDescription = null, tint = Color.White, modifier = Modifier.size(26.dp),
+                )
+                Spacer(Modifier.width(14.dp))
+                LinearProgressIndicator(
+                    progress = { gaugeValue },
+                    modifier = Modifier
+                        .width(220.dp)
+                        .height(6.dp),
+                    color = Accent, trackColor = Surface3, drawStopIndicator = {},
+                )
+                Spacer(Modifier.width(14.dp))
+                Text("${(gaugeValue * 100).roundToInt()} %", color = Color.White, fontSize = 16.sp, modifier = Modifier.width(52.dp))
+            }
+        }
+
+        if (buffering && errorText == null) {
+            CircularProgressIndicator(color = Accent, modifier = Modifier
+                .align(Alignment.Center)
+                .size(56.dp))
+        }
+        errorText?.let {
+            Column(
+                Modifier
+                    .align(Alignment.Center)
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(Color.Black.copy(alpha = 0.75f))
+                    .padding(24.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                Text(it, color = Color.White, fontSize = 17.sp)
+                if (retries >= 3 || live == null || !buffering) {
+                    Row {
+                        TextButton(onClick = {
+                            retries = 0
+                            errorText = null
+                            buffering = true
+                            engine.restart()
+                        }) { Text("Réessayer") }
+                        TextButton(onClick = {
+                            triedVlc = true
+                            useVlc = !useVlc
+                            if (live != null && channel != null && autoEngine) vm.rememberVlcChannel(channel, useVlc)
+                        }) { Text(if (useVlc) "Essayer avec ExoPlayer" else "Essayer avec VLC") }
+                    }
+                }
+            }
+        }
+        infoToast?.let {
+            Text(
+                it, color = Color.White, fontSize = 16.sp,
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .padding(bottom = 120.dp)
+                    .clip(RoundedCornerShape(10.dp))
+                    .background(Color.Black.copy(alpha = 0.75f))
+                    .padding(horizontal = 20.dp, vertical = 12.dp),
+            )
+        }
+        resizeToast?.let {
+            Text(
+                "Format : $it", color = Color.White, fontSize = 18.sp,
+                modifier = Modifier
+                    .align(Alignment.Center)
+                    .clip(RoundedCornerShape(10.dp))
+                    .background(Color.Black.copy(alpha = 0.7f))
+                    .padding(horizontal = 20.dp, vertical = 12.dp),
+            )
+        }
+
+        AnimatedVisibility(
+            visible = controlsVisible,
+            enter = fadeIn(),
+            exit = fadeOut(),
+            modifier = Modifier.fillMaxSize(),
+        ) {
+            Box(Modifier.fillMaxSize()) {
+                // ---- Bandeau du haut ----
+                Row(
+                    Modifier
+                        .fillMaxWidth()
+                        .align(Alignment.TopCenter)
+                        .background(Brush.verticalGradient(listOf(Color.Black.copy(alpha = 0.85f), Color.Transparent)))
+                        .padding(horizontal = 16.dp, vertical = 14.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    IconButton(onClick = { vm.back() }) {
+                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Retour", tint = Color.White, modifier = Modifier.size(30.dp))
+                    }
+                    Spacer(Modifier.width(8.dp))
+                    if (channel != null) {
+                        ChannelLogo(channel.logo, channel.name, 52.dp)
+                        Spacer(Modifier.width(14.dp))
+                        Column(Modifier.weight(1f)) {
+                            Text("${channel.num}  ${channel.name}", color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            val p = vm.nowProgramme(channel)
+                            if (p != null) {
+                                Text("${formatTime(p.start)} – ${formatTime(p.stop)}  ${p.title}", color = Color(0xFFDDE3EA), fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                val f = ((vm.now - p.start).toFloat() / (p.stop - p.start).toFloat()).coerceIn(0f, 1f)
+                                LinearProgressIndicator(
+                                    progress = { f },
+                                    modifier = Modifier
+                                        .width(320.dp)
+                                        .padding(vertical = 5.dp)
+                                        .height(3.dp),
+                                    color = Accent, trackColor = Surface3, drawStopIndicator = {},
+                                )
+                            }
+                            vm.nextProgramme(channel)?.let { n ->
+                                Text("Ensuite : ${formatTime(n.start)}  ${n.title}", color = TextDim, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            }
+                        }
+                    } else if (vod != null) {
+                        Column(Modifier.weight(1f)) {
+                            Text(vod.title, color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            if (vod.subtitle.isNotBlank()) Text(vod.subtitle, color = TextDim, fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        }
+                    }
+                    if (videoInfo.isNotEmpty()) {
+                        Text(
+                            videoInfo, color = Color.Black, fontSize = 12.sp, fontWeight = FontWeight.Bold,
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(4.dp))
+                                .background(Color.White)
+                                .padding(horizontal = 6.dp, vertical = 2.dp),
+                        )
+                        Spacer(Modifier.width(14.dp))
+                    }
+                    Text(formatTime(vm.now), color = Color.White, fontSize = 18.sp)
+                }
+
+                // ---- Boutons centraux (films / séries) ----
+                if (vod != null) {
+                    Row(
+                        Modifier.align(Alignment.Center),
+                        horizontalArrangement = Arrangement.spacedBy(48.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        RoundButton(Icons.Filled.Replay10, "Reculer", 64) { seekBy(-vm.seekStepSeconds * 1000L) }
+                        RoundButton(if (isPlaying) Icons.Filled.Pause else Icons.Filled.PlayArrow, "Lecture/Pause", 84) {
+                            if (engine.isPlaying) engine.pause() else engine.play()
+                            poke()
+                        }
+                        RoundButton(Icons.Filled.Forward10, "Avancer", 64) { seekBy(vm.seekStepSeconds * 1000L) }
+                    }
+                }
+
+                // ---- Bandeau du bas ----
+                Column(
+                    Modifier
+                        .fillMaxWidth()
+                        .align(Alignment.BottomCenter)
+                        .background(Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = 0.85f))))
+                        .padding(horizontal = 24.dp, vertical = 12.dp),
+                ) {
+                    if (vod != null) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            val shown = if (dragging) (dragValue * duration).toLong() else position
+                            Text(formatDuration(shown), color = Color.White, fontSize = 14.sp)
+                            Slider(
+                                value = if (dragging) dragValue else if (duration > 0) (position.toFloat() / duration).coerceIn(0f, 1f) else 0f,
+                                onValueChange = {
+                                    dragging = true
+                                    dragValue = it
+                                    poke()
+                                },
+                                onValueChangeFinished = {
+                                    if (duration > 0) engine.seekTo((dragValue * duration).toLong())
+                                    dragging = false
+                                },
+                                enabled = duration > 0,
+                                colors = SliderDefaults.colors(thumbColor = Accent, activeTrackColor = Accent, inactiveTrackColor = Surface3),
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .padding(horizontal = 16.dp),
+                            )
+                            Text(if (duration > 0) formatDuration(duration) else "--:--", color = Color.White, fontSize = 14.sp)
+                        }
+                    }
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        if (live != null) {
+                            BarButton(Icons.Filled.SkipPrevious, "Chaîne précédente") { zap(-1) }
+                            BarButton(Icons.Filled.SkipNext, "Chaîne suivante") { zap(+1) }
+                            BarButton(Icons.AutoMirrored.Filled.List, "Liste des chaînes") { showList = true; poke() }
+                            if (channel != null && vm.canReplay(channel)) {
+                                BarButton(Icons.Filled.History, "Replay de la chaîne") { vm.navigate(Screen.Replay(channel)) }
+                            }
+                            if (channel != null) {
+                                val fav = vm.isFavorite(channel.key)
+                                BarButton(if (fav) Icons.Filled.Star else Icons.Filled.StarBorder, "Favori", if (fav) Color(0xFFFFC94D) else Color.White) {
+                                    vm.toggleFavorite(channel.key); poke()
+                                }
+                            }
+                        }
+                        Spacer(Modifier.weight(1f))
+                        Text(
+                            if (vm.swipeMode == 0) "Glisser à droite : volume · à gauche : luminosité"
+                            else if (live != null) "Glisse vers le haut ou le bas pour changer de chaîne" else "",
+                            color = TextDim, fontSize = 12.sp,
+                        )
+                        Spacer(Modifier.width(16.dp))
+                        // Bascule ExoPlayer <-> VLC
+                        Text(
+                            if (useVlc) "VLC" else "EXO",
+                            color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Bold,
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(6.dp))
+                                .background(if (useVlc) Color(0xFFFF8800) else Surface3)
+                                .clickable {
+                                    triedVlc = true
+                                    useVlc = !useVlc
+                                    if (live != null && channel != null && autoEngine) vm.rememberVlcChannel(channel, useVlc)
+                                    poke()
+                                }
+                                .padding(horizontal = 10.dp, vertical = 8.dp),
+                        )
+                        Spacer(Modifier.width(6.dp))
+                        if (useVlc) BarButton(Icons.Filled.Tune, "Réglages de l'image") { showPicture = true; poke() }
+                        BarButton(Icons.Filled.Info, "Infos techniques") { showInfo = !showInfo; techInfo = engine.techInfo(); poke() }
+                        BarButton(Icons.Filled.Subtitles, "Audio et sous-titres") { showTracks = true; poke() }
+                        BarButton(Icons.Filled.AspectRatio, "Format de l'image") {
+                            resizeIdx = (resizeIdx + 1) % RESIZE_MODES.size
+                            vm.setDefaultResizePref(resizeIdx)
+                            resizeToast = RESIZE_MODES[resizeIdx].second
+                            poke()
+                        }
+                    }
+                }
+            }
+        }
+
+        if (showInfo && techInfo.isNotEmpty()) {
+            Text(
+                techInfo, color = Color.White, fontSize = 13.sp, lineHeight = 18.sp,
+                modifier = Modifier
+                    .align(Alignment.TopEnd)
+                    .padding(top = 100.dp, end = 20.dp)
+                    .clip(RoundedCornerShape(8.dp))
+                    .background(Color.Black.copy(alpha = 0.7f))
+                    .padding(12.dp),
+            )
+        }
+
+        if (showList && live != null) {
+            ChannelPanel(
+                vm = vm, channels = channels, current = liveIndex,
+                onPick = { liveIndex = it; vm.liveIndexMemory[request] = it; showList = false; poke() },
+                onClose = { showList = false },
+                modifier = Modifier.align(Alignment.CenterEnd),
+            )
+        }
+    }
+
+    if (showTracks) {
+        TracksDialog(engine, tracksVersion, onStyle = { showTracks = false; showSubStyle = true }) { showTracks = false; poke() }
+    }
+    if (showPicture) {
+        AlertDialog(
+            onDismissRequest = { showPicture = false; poke() },
+            properties = DialogProperties(usePlatformDefaultWidth = false),
+            modifier = Modifier
+                .widthIn(max = 640.dp)
+                .padding(24.dp),
+            containerColor = Surface2.copy(alpha = 0.94f),
+            title = { Text("Réglages de l'image (VLC)") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                    PictureChoice(
+                        "Désentrelacement", listOf("Désactivé", "Standard", "Fluide (50 i/s)"), vm.deinterlaceMode,
+                    ) { vm.setDeinterlacePref(it) }
+                    Text(
+                        "« Fluide » est conseillé pour le sport et les chaînes FHD. La chaîne redémarre à chaque changement.\n" +
+                            "Si des images se perdent (panneau ⓘ), passe sur « Standard ».",
+                        color = TextDim, fontSize = 13.sp,
+                    )
+                }
+            },
+            confirmButton = { TextButton(onClick = { showPicture = false; poke() }) { Text("Fermer") } },
+        )
+    }
+    if (showSubStyle) {
+        AlertDialog(
+            onDismissRequest = { showSubStyle = false; poke() },
+            properties = DialogProperties(usePlatformDefaultWidth = false),
+            modifier = Modifier
+                .widthIn(max = 760.dp)
+                .padding(24.dp),
+            containerColor = Surface2.copy(alpha = 0.94f),
+            title = { Text("Style des sous-titres") },
+            text = { SubtitleStyleControls(vm, showPreview = false) },
+            confirmButton = { TextButton(onClick = { showSubStyle = false; poke() }) { Text("Fermer") } },
+        )
+    }
+}
+
+@OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
+@Composable
+private fun PictureChoice(label: String, options: List<String>, selected: Int, onSelect: (Int) -> Unit) {
+    Column {
+        Text(label, color = Color.White, fontSize = 15.sp, modifier = Modifier.padding(bottom = 6.dp))
+        SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
+            options.forEachIndexed { i, o ->
+                SegmentedButton(
+                    selected = i == selected, onClick = { onSelect(i) },
+                    shape = SegmentedButtonDefaults.itemShape(i, options.size),
+                ) { Text(o, fontSize = 13.sp, maxLines = 1) }
+            }
+        }
+    }
+}
+
+@Composable
+private fun RoundButton(icon: ImageVector, desc: String, sizeDp: Int, onClick: () -> Unit) {
+    Box(
+        Modifier
+            .size(sizeDp.dp)
+            .clip(CircleShape)
+            .background(Color.Black.copy(alpha = 0.45f))
+            .clickable(onClick = onClick),
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(icon, contentDescription = desc, tint = Color.White, modifier = Modifier.size((sizeDp * 0.6f).dp))
+    }
+}
+
+@Composable
+private fun BarButton(icon: ImageVector, desc: String, tint: Color = Color.White, onClick: () -> Unit) {
+    IconButton(onClick = onClick, modifier = Modifier.size(56.dp)) {
+        Icon(icon, contentDescription = desc, tint = tint, modifier = Modifier.size(30.dp))
+    }
+}
+
+@Composable
+private fun ChannelPanel(
+    vm: AppViewModel,
+    channels: List<Channel>,
+    current: Int,
+    onPick: (Int) -> Unit,
+    onClose: () -> Unit,
+    modifier: Modifier,
+) {
+    val state = rememberLazyListState(initialFirstVisibleItemIndex = (current - 3).coerceAtLeast(0))
+    Box(Modifier.fillMaxSize()) {
+        // zone transparente à gauche : appui = fermer
+        Box(
+            Modifier
+                .fillMaxSize()
+                .clickable(onClick = onClose)
+        )
+        Column(
+            modifier
+                .width(400.dp)
+                .fillMaxHeight()
+                .align(Alignment.CenterEnd)
+                .background(Surface1.copy(alpha = 0.96f))
+        ) {
+            Text("Chaînes", fontSize = 20.sp, fontWeight = FontWeight.Bold, color = Color.White, modifier = Modifier.padding(16.dp))
+            LazyColumn(state = state) {
+                itemsIndexed(channels) { i, ch ->
+                    val p = vm.nowProgramme(ch)
+                    Row(
+                        Modifier
+                            .fillMaxWidth()
+                            .background(if (i == current) Accent.copy(alpha = 0.22f) else Color.Transparent)
+                            .clickable { onPick(i) }
+                            .padding(horizontal = 14.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(ch.num.toString(), color = TextDim, fontSize = 13.sp, modifier = Modifier.width(40.dp))
+                        ChannelLogo(ch.logo, ch.name, 40.dp)
+                        Spacer(Modifier.width(10.dp))
+                        Column(Modifier.weight(1f)) {
+                            Text(ch.name, color = if (i == current) Accent else Color.White, fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            if (p != null) Text(p.title, color = TextDim, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        }
+                        if (i == current) {
+                            Box(
+                                Modifier
+                                    .size(8.dp)
+                                    .clip(CircleShape)
+                                    .background(LiveRed)
+                            )
+                        }
+                    }
+                    HorizontalDivider(color = Surface2)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun TracksDialog(engine: Engine, version: Int, onStyle: () -> Unit, onDismiss: () -> Unit) {
+    var local by remember { mutableIntStateOf(0) }
+    val audio = remember(version, local) { engine.audioTracks() }
+    val text = remember(version, local) { engine.textTracks() }
+    val textOff = remember(version, local) { engine.isTextDisabled() }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = Surface2,
+        title = { Text("Audio et sous-titres") },
+        text = {
+            Row(horizontalArrangement = Arrangement.spacedBy(24.dp)) {
+                Column(Modifier.weight(1f)) {
+                    Text("Audio", color = Accent, fontWeight = FontWeight.Bold)
+                    if (audio.isEmpty()) Text("Aucune piste", color = TextDim)
+                    audio.forEach { o ->
+                        TrackLine(o.label, o.selected) { engine.select(o); local++ }
+                    }
+                }
+                Column(Modifier.weight(1f)) {
+                    Text("Sous-titres", color = Accent, fontWeight = FontWeight.Bold)
+                    TrackLine("Désactivés", textOff || text.none { it.selected }) { engine.disableText(); local++ }
+                    text.forEach { o ->
+                        TrackLine(o.label, o.selected && !textOff) { engine.select(o); local++ }
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            Row {
+                TextButton(onClick = onStyle) { Text("Style des sous-titres") }
+                TextButton(onClick = onDismiss) { Text("Fermer") }
+            }
+        },
+    )
+}
+
+@Composable
+private fun TrackLine(label: String, selected: Boolean, onClick: () -> Unit) {
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onClick)
+            .padding(vertical = 2.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        RadioButton(selected = selected, onClick = onClick)
+        Text(label, fontSize = 15.sp, color = Color.White)
+    }
+}

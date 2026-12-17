@@ -1,0 +1,353 @@
+package com.razhalpox.iptvtablette.data
+
+import android.content.Context
+import android.net.Uri
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import org.json.JSONArray
+import org.json.JSONObject
+import java.io.File
+import java.io.IOException
+import java.net.URLEncoder
+import java.time.Instant
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
+
+class Catalog(
+    val liveCategories: List<Category>,
+    val channels: List<Channel>,
+    val movieCategories: List<Category>,
+    val movies: List<Movie>,
+    val seriesCategories: List<Category>,
+    val series: List<Series>,
+    val m3uEpgUrl: String,
+)
+
+class Repository(context: Context) {
+    private val dir = File(context.filesDir, "cache").apply { mkdirs() }
+
+    var catalogMaxAgeMs = 12 * 60 * 60 * 1000L
+    var epgMaxAgeMs = 12 * 60 * 60 * 1000L
+    var epgPastDays = 3
+
+    // ---------- Préparation de la configuration ----------
+
+    fun normalize(c: PlaylistConfig): PlaylistConfig {
+        // Un lien M3U « get.php?username=...&password=... » est en fait un compte Xtream :
+        // on le convertit pour profiter des films, séries et du guide TV.
+        if (!c.isXtream && "get.php" in c.m3uUrl) {
+            try {
+                val uri = Uri.parse(c.m3uUrl.trim())
+                val u = uri.getQueryParameter("username")
+                val p = uri.getQueryParameter("password")
+                if (!u.isNullOrBlank() && !p.isNullOrBlank()) {
+                    return c.copy(type = "xtream", server = cleanServer(c.m3uUrl), user = u, pass = p)
+                }
+            } catch (e: Exception) {
+                // lien inhabituel : on le garde tel quel en M3U
+            }
+        }
+        return if (c.isXtream) c.copy(server = cleanServer(c.server), user = c.user.trim(), pass = c.pass.trim())
+        else c.copy(m3uUrl = c.m3uUrl.trim())
+    }
+
+    private fun cleanServer(s: String): String {
+        var u = s.trim()
+        if (!u.startsWith("http://", true) && !u.startsWith("https://", true)) u = "http://$u"
+        u = u.substringBefore("/player_api.php").substringBefore("/get.php").substringBefore("/xmltv.php")
+        return u.trimEnd('/')
+    }
+
+    private fun ua(c: PlaylistConfig) = c.userAgent.ifBlank { DEFAULT_USER_AGENT }
+
+    private fun enc(s: String) = URLEncoder.encode(s, "UTF-8")
+
+    private fun api(c: PlaylistConfig) = "${c.server}/player_api.php?username=${enc(c.user)}&password=${enc(c.pass)}"
+
+    // ---------- Compte ----------
+
+    suspend fun checkAccount(c: PlaylistConfig): AccountInfo {
+        val text = Net.getText(api(c), ua(c))
+        val root = try {
+            JSONObject(text)
+        } catch (e: Exception) {
+            throw IOException("Ce serveur ne répond pas comme un serveur Xtream. Vérifie l'adresse.")
+        }
+        val ui = root.optJSONObject("user_info") ?: throw IOException("Réponse du serveur incomplète.")
+        val auth = ui.str("auth")
+        if (auth == "0" || auth == "false") throw IOException("Identifiant ou mot de passe refusé.")
+        val si = root.optJSONObject("server_info")
+        return AccountInfo(
+            status = ui.str("status"),
+            expiration = (ui.str("exp_date").toLongOrNull() ?: 0L) * 1000L,
+            maxConnections = ui.str("max_connections"),
+            activeConnections = ui.str("active_cons"),
+            serverTimezone = si?.str("timezone") ?: "",
+        )
+    }
+
+    // ---------- Catalogue ----------
+
+    private suspend fun cached(
+        name: String, url: String, userAgent: String, force: Boolean,
+        maxAge: Long = catalogMaxAgeMs,
+    ): File {
+        val f = File(dir, name)
+        val fresh = f.exists() && f.length() > 0 && System.currentTimeMillis() - f.lastModified() < maxAge
+        if (fresh && !force) return f
+        try {
+            Net.download(url, userAgent, f)
+        } catch (e: Exception) {
+            // Pas de réseau : on garde l'ancienne liste si on en a une
+            if (!f.exists() || f.length() == 0L) throw e
+        }
+        return f
+    }
+
+    suspend fun loadCatalog(c: PlaylistConfig, force: Boolean, progress: (String) -> Unit): Catalog =
+        if (c.isXtream) loadXtream(c, force, progress) else loadM3u(c, force, progress)
+
+    private suspend fun loadM3u(c: PlaylistConfig, force: Boolean, progress: (String) -> Unit): Catalog {
+        progress("Téléchargement de la playlist…")
+        val f = cached("m3u_${c.cacheId()}.m3u", c.m3uUrl, ua(c), force)
+        progress("Lecture de la playlist…")
+        val r = withContext(Dispatchers.Default) { M3uParser.parse(f) }
+        return Catalog(r.liveCategories, r.channels, r.movieCategories, r.movies, emptyList(), emptyList(), r.epgUrl)
+    }
+
+    private suspend fun loadXtream(c: PlaylistConfig, force: Boolean, progress: (String) -> Unit): Catalog {
+        val id = c.cacheId()
+        val ua = ua(c)
+        val base = api(c)
+        val catKeys = setOf("category_id", "category_name")
+
+        progress("Chargement des chaînes…")
+        val liveCatF = cached("${id}_live_cat.json", "$base&action=get_live_categories", ua, force)
+        val liveF = cached("${id}_live.json", "$base&action=get_live_streams", ua, force)
+        progress("Chargement des films…")
+        val vodCatF = cached("${id}_vod_cat.json", "$base&action=get_vod_categories", ua, force)
+        val vodF = cached("${id}_vod.json", "$base&action=get_vod_streams", ua, force)
+        progress("Chargement des séries…")
+        val serCatF = cached("${id}_ser_cat.json", "$base&action=get_series_categories", ua, force)
+        val serF = cached("${id}_ser.json", "$base&action=get_series", ua, force)
+
+        progress("Préparation…")
+        return withContext(Dispatchers.Default) {
+            fun cats(f: File): List<Category> {
+                val out = ArrayList<Category>()
+                JsonStream.readList(f, catKeys) { m ->
+                    val cid = m["category_id"] ?: return@readList
+                    out.add(Category(cid, m["category_name"] ?: cid))
+                }
+                return out
+            }
+
+            val channels = ArrayList<Channel>()
+            JsonStream.readList(
+                liveF,
+                setOf("num", "name", "stream_id", "stream_icon", "epg_channel_id", "category_id", "tv_archive", "tv_archive_duration")
+            ) { m ->
+                val sid = m["stream_id"] ?: return@readList
+                channels.add(
+                    Channel(
+                        key = "live:x:$sid", streamId = sid,
+                        num = m["num"]?.toIntOrNull() ?: (channels.size + 1),
+                        name = m["name"]?.trim() ?: "Chaîne $sid",
+                        logo = m["stream_icon"]?.ifBlank { null },
+                        categoryId = m["category_id"] ?: "",
+                        epgId = (m["epg_channel_id"] ?: "").trim(),
+                        url = "",
+                        hasArchive = m["tv_archive"] == "1",
+                        archiveDays = m["tv_archive_duration"]?.toIntOrNull() ?: 0,
+                    )
+                )
+            }
+
+            val movies = ArrayList<Movie>()
+            JsonStream.readList(
+                vodF,
+                setOf("name", "stream_id", "stream_icon", "rating", "category_id", "container_extension", "added", "tmdb", "tmdb_id")
+            ) { m ->
+                val sid = m["stream_id"] ?: return@readList
+                movies.add(
+                    Movie(
+                        key = "movie:x:$sid", streamId = sid, name = m["name"]?.trim() ?: "Film $sid",
+                        poster = m["stream_icon"]?.ifBlank { null }, categoryId = m["category_id"] ?: "",
+                        rating = m["rating"] ?: "", ext = m["container_extension"] ?: "mp4", url = "",
+                        added = m["added"]?.toLongOrNull() ?: 0L,
+                        tmdbId = (m["tmdb"] ?: m["tmdb_id"])?.trim()?.toIntOrNull() ?: 0,
+                    )
+                )
+            }
+
+            val series = ArrayList<Series>()
+            JsonStream.readList(serF, setOf("name", "series_id", "cover", "rating", "category_id", "plot", "tmdb", "tmdb_id")) { m ->
+                val sid = m["series_id"] ?: return@readList
+                series.add(
+                    Series(
+                        key = "series:x:$sid", seriesId = sid, name = m["name"]?.trim() ?: "Série $sid",
+                        cover = m["cover"]?.ifBlank { null }, categoryId = m["category_id"] ?: "",
+                        rating = m["rating"] ?: "", plot = m["plot"] ?: "",
+                        tmdbId = (m["tmdb"] ?: m["tmdb_id"])?.trim()?.toIntOrNull() ?: 0,
+                    )
+                )
+            }
+
+            Catalog(cats(liveCatF), channels, cats(vodCatF), movies, cats(serCatF), series, "")
+        }
+    }
+
+    // ---------- Adresses de lecture ----------
+
+    fun liveUrl(c: PlaylistConfig, ch: Channel, format: String): String =
+        ch.url.ifEmpty { "${c.server}/live/${c.user}/${c.pass}/${ch.streamId}.$format" }
+
+    fun movieUrl(c: PlaylistConfig, m: Movie): String =
+        m.url.ifEmpty { "${c.server}/movie/${c.user}/${c.pass}/${m.streamId}.${m.ext.ifBlank { "mp4" }}" }
+
+    fun episodeUrl(c: PlaylistConfig, e: Episode): String =
+        "${c.server}/series/${c.user}/${c.pass}/${e.id}.${e.ext.ifBlank { "mp4" }}"
+
+    fun catchupUrl(c: PlaylistConfig, ch: Channel, p: Programme, serverTz: String): String {
+        val zone = try {
+            if (serverTz.isBlank()) ZoneId.systemDefault() else ZoneId.of(serverTz)
+        } catch (e: Exception) {
+            ZoneId.systemDefault()
+        }
+        val start = Instant.ofEpochMilli(p.start).atZone(zone).format(DateTimeFormatter.ofPattern("yyyy-MM-dd:HH-mm"))
+        val minutes = ((p.stop - p.start) / 60_000L).coerceAtLeast(1)
+        return "${c.server}/timeshift/${c.user}/${c.pass}/$minutes/$start/${ch.streamId}.ts"
+    }
+
+    // ---------- Fiches détaillées ----------
+
+    suspend fun movieInfo(c: PlaylistConfig, m: Movie): MovieInfo {
+        if (!c.isXtream) return MovieInfo(poster = m.poster)
+        val root = JSONObject(Net.getText("${api(c)}&action=get_vod_info&vod_id=${m.streamId}", ua(c)))
+        val i = root.optJSONObject("info") ?: return MovieInfo(poster = m.poster)
+        return MovieInfo(
+            plot = i.str("plot").ifBlank { i.str("description") },
+            genre = i.str("genre"),
+            director = i.str("director"),
+            cast = i.str("cast").ifBlank { i.str("actors") },
+            releaseDate = i.str("releasedate").ifBlank { i.str("release_date") },
+            duration = i.str("duration"),
+            rating = i.str("rating"),
+            poster = i.str("movie_image").ifBlank { i.str("cover_big") }.ifBlank { m.poster ?: "" }.ifBlank { null },
+            backdrop = firstImage(i.opt("backdrop_path")),
+        )
+    }
+
+    suspend fun seriesInfo(c: PlaylistConfig, s: Series): SeriesInfo {
+        val root = JSONObject(Net.getText("${api(c)}&action=get_series_info&series_id=${s.seriesId}", ua(c)))
+        val i = root.optJSONObject("info") ?: JSONObject()
+        val seasons = sortedMapOf<Int, MutableList<Episode>>()
+
+        fun addEpisodes(arr: JSONArray, seasonHint: Int) {
+            for (k in 0 until arr.length()) {
+                val e = arr.optJSONObject(k) ?: continue
+                val info = e.optJSONObject("info")
+                val season = e.str("season").toIntOrNull() ?: seasonHint
+                val ep = Episode(
+                    id = e.str("id"),
+                    season = season,
+                    number = e.str("episode_num").toIntOrNull() ?: (k + 1),
+                    title = e.str("title"),
+                    ext = e.str("container_extension"),
+                    plot = info?.str("plot") ?: "",
+                    image = info?.str("movie_image")?.ifBlank { null },
+                    duration = info?.str("duration") ?: "",
+                )
+                if (ep.id.isNotBlank()) seasons.getOrPut(season) { mutableListOf() }.add(ep)
+            }
+        }
+
+        when (val eps = root.opt("episodes")) {
+            is JSONObject -> eps.keys().forEach { key ->
+                eps.optJSONArray(key)?.let { addEpisodes(it, key.toIntOrNull() ?: 1) }
+            }
+            is JSONArray -> for (k in 0 until eps.length()) {
+                eps.optJSONArray(k)?.let { addEpisodes(it, k + 1) }
+            }
+        }
+        seasons.values.forEach { list -> list.sortBy { it.number } }
+
+        return SeriesInfo(
+            plot = i.str("plot").ifBlank { s.plot },
+            genre = i.str("genre"),
+            cast = i.str("cast"),
+            releaseDate = i.str("releaseDate").ifBlank { i.str("releasedate") },
+            rating = i.str("rating").ifBlank { s.rating },
+            cover = i.str("cover").ifBlank { s.cover ?: "" }.ifBlank { null },
+            backdrop = firstImage(i.opt("backdrop_path")),
+            seasons = seasons,
+        )
+    }
+
+    /**
+     * Programmes passés et à venir d'une chaîne, fournis par le serveur Xtream pour le replay
+     * (couvre toute la durée d'archive, souvent 7 jours, contrairement au guide XMLTV).
+     */
+    suspend fun channelArchive(c: PlaylistConfig, ch: Channel): List<Programme> {
+        if (!c.isXtream) return emptyList()
+        val text = Net.getText("${api(c)}&action=get_simple_data_table&stream_id=${ch.streamId}", ua(c))
+        val root = try { JSONObject(text) } catch (e: Exception) { return emptyList() }
+        val arr = root.optJSONArray("epg_listings") ?: return emptyList()
+        val out = ArrayList<Programme>(arr.length())
+        for (i in 0 until arr.length()) {
+            val o = arr.optJSONObject(i) ?: continue
+            val start = o.str("start_timestamp").toLongOrNull()?.times(1000) ?: continue
+            val stop = o.str("stop_timestamp").toLongOrNull()?.times(1000) ?: continue
+            if (stop <= start) continue
+            out.add(Programme(start, stop, b64(o.str("title")), b64(o.str("description"))))
+        }
+        return out.sortedBy { it.start }.distinctBy { it.start }
+    }
+
+    /** Les titres Xtream sont souvent encodés en base64 (mais pas toujours). */
+    private fun b64(s: String): String {
+        if (s.isEmpty()) return s
+        return try {
+            val d = String(android.util.Base64.decode(s, android.util.Base64.DEFAULT), Charsets.UTF_8)
+            if (d.isNotBlank() && d.none { it == '\uFFFD' || (it.isISOControl() && it != '\n' && it != '\r' && it != '\t') }) d.trim() else s
+        } catch (e: Exception) {
+            s
+        }
+    }
+
+    private fun firstImage(v: Any?): String? = when (v) {
+        is JSONArray -> if (v.length() > 0) v.optString(0).ifBlank { null } else null
+        is String -> v.ifBlank { null }
+        else -> null
+    }
+
+    // ---------- Guide TV ----------
+
+    suspend fun loadEpg(c: PlaylistConfig, m3uEpgUrl: String, force: Boolean): EpgParser.Result? {
+        val url = c.epgUrl.trim().ifBlank {
+            if (c.isXtream) "${c.server}/xmltv.php?username=${enc(c.user)}&password=${enc(c.pass)}" else m3uEpgUrl
+        }
+        if (url.isBlank()) return null
+        val f = cached("epg_${c.cacheId()}.xml", url, ua(c), force, epgMaxAgeMs)
+        val now = System.currentTimeMillis()
+        val day = 24 * 3600 * 1000L
+        return withContext(Dispatchers.Default) { EpgParser.parse(f, now - epgPastDays * day, now + 3 * day) }
+    }
+
+    /** Date du fichier de guide TV en cache (0 si aucun). */
+    fun epgFileTime(c: PlaylistConfig): Long = File(dir, "epg_${c.cacheId()}.xml").let { if (it.exists()) it.lastModified() else 0L }
+
+    fun clearEpg(c: PlaylistConfig) {
+        File(dir, "epg_${c.cacheId()}.xml").delete()
+    }
+
+    fun clearCache() {
+        dir.listFiles()?.forEach { it.delete() }
+    }
+}
+
+/** optString renvoie "null" pour une valeur JSON nulle : on corrige ça. */
+fun JSONObject.str(key: String): String {
+    val v = opt(key)
+    return if (v == null || v == JSONObject.NULL) "" else v.toString().trim()
+}

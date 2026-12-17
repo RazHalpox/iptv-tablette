@@ -1,0 +1,641 @@
+@file:OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
+
+package com.razhalpox.iptvtablette.ui
+
+import android.os.Build
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material.icons.automirrored.filled.List
+import androidx.compose.material.icons.filled.Build
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.DateRange
+import androidx.compose.material.icons.filled.Info
+import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material.icons.filled.LockOpen
+import androidx.compose.material.icons.filled.Palette
+import androidx.compose.material.icons.filled.PlayCircle
+import androidx.compose.material.icons.filled.RadioButtonUnchecked
+import androidx.compose.material.icons.filled.TouchApp
+import androidx.compose.material.icons.filled.Tune
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.SegmentedButton
+import androidx.compose.material3.SegmentedButtonDefaults
+import androidx.compose.material3.SingleChoiceSegmentedButtonRow
+import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.razhalpox.iptvtablette.R
+import java.text.Normalizer
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+
+private enum class Section(val title: String, val icon: ImageVector) {
+    GENERAL("Général", Icons.Filled.Tune),
+    PLAYLISTS("Listes de lecture", Icons.AutoMirrored.Filled.List),
+    EPG("Guide TV (EPG)", Icons.Filled.DateRange),
+    APPEARANCE("Apparence", Icons.Filled.Palette),
+    PLAYER("Lecteur", Icons.Filled.PlayCircle),
+    TOUCH("Commandes tactiles", Icons.Filled.TouchApp),
+    PARENTAL("Contrôle parental", Icons.Filled.Lock),
+    ADVANCED("Paramètres avancés", Icons.Filled.Build),
+    ABOUT("À propos", Icons.Filled.Info),
+}
+
+private val HOURS = listOf(6, 12, 24, 48)
+private val PAST_DAYS = listOf(1, 2, 3, 5, 7)
+private val SEEK_STEPS = listOf(10, 15, 30, 60)
+private val fullDate = SimpleDateFormat("dd/MM/yyyy 'à' HH:mm", Locale.FRANCE)
+
+@Composable
+fun SettingsScreen(vm: AppViewModel) {
+    var section by rememberSaveable { mutableStateOf(Section.GENERAL) }
+    Row(Modifier.fillMaxSize()) {
+        // Rubriques
+        LazyColumn(
+            Modifier
+                .width(280.dp)
+                .fillMaxHeight()
+                .background(Surface1)
+        ) {
+            item {
+                Text("Réglages", fontSize = 26.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(20.dp))
+            }
+            items(Section.entries) { s ->
+                val sel = s == section
+                Row(
+                    Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 10.dp, vertical = 2.dp)
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(if (sel) Accent.copy(alpha = 0.2f) else Color.Transparent)
+                        .clickable { section = s }
+                        .padding(horizontal = 14.dp, vertical = 14.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Icon(s.icon, contentDescription = null, tint = if (sel) Accent else TextDim, modifier = Modifier.size(22.dp))
+                    Spacer(Modifier.width(14.dp))
+                    Text(
+                        s.title, fontSize = 16.sp, modifier = Modifier.weight(1f),
+                        color = if (sel) Accent else Color.White,
+                        fontWeight = if (sel) FontWeight.SemiBold else FontWeight.Normal,
+                    )
+                }
+            }
+        }
+        // Contenu de la rubrique
+        Column(
+            Modifier
+                .weight(1f)
+                .fillMaxHeight()
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 32.dp, vertical = 24.dp)
+                .widthIn(max = 820.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            Text(section.title, fontSize = 26.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(bottom = 10.dp))
+            when (section) {
+                Section.GENERAL -> GeneralSection(vm)
+                Section.PLAYLISTS -> PlaylistsSection(vm)
+                Section.EPG -> EpgSection(vm)
+                Section.APPEARANCE -> AppearanceSection(vm)
+                Section.PLAYER -> PlayerSection(vm)
+                Section.TOUCH -> TouchSection(vm)
+                Section.PARENTAL -> ParentalSection(vm)
+                Section.ADVANCED -> AdvancedSection(vm)
+                Section.ABOUT -> AboutSection(vm)
+            }
+            Spacer(Modifier.height(40.dp))
+        }
+    }
+}
+
+// ======================= Briques communes =======================
+
+@Composable
+private fun Group(title: String) {
+    Text(
+        title, color = Accent, fontSize = 15.sp, fontWeight = FontWeight.SemiBold,
+        modifier = Modifier.padding(top = 18.dp, bottom = 4.dp),
+    )
+}
+
+@Composable
+private fun Hint(text: String) {
+    Text(text, color = TextDim, fontSize = 13.sp, lineHeight = 18.sp)
+}
+
+@Composable
+private fun SetSwitch(title: String, subtitle: String?, checked: Boolean, onChange: (Boolean) -> Unit) {
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(10.dp))
+            .clickable { onChange(!checked) }
+            .background(Surface1)
+            .padding(horizontal = 18.dp, vertical = 14.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(Modifier.weight(1f)) {
+            Text(title, fontSize = 16.sp)
+            if (subtitle != null) Text(subtitle, color = TextDim, fontSize = 13.sp)
+        }
+        Switch(
+            checked = checked, onCheckedChange = onChange,
+            colors = SwitchDefaults.colors(checkedTrackColor = Accent, checkedThumbColor = Color.White),
+        )
+    }
+}
+
+@Composable
+private fun SetChoice(title: String, subtitle: String?, options: List<String>, selected: Int, onSelect: (Int) -> Unit) {
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(10.dp))
+            .background(Surface1)
+            .padding(horizontal = 18.dp, vertical = 14.dp)
+    ) {
+        Text(title, fontSize = 16.sp)
+        if (subtitle != null) Text(subtitle, color = TextDim, fontSize = 13.sp)
+        Spacer(Modifier.height(8.dp))
+        SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
+            options.forEachIndexed { i, o ->
+                SegmentedButton(
+                    selected = i == selected, onClick = { onSelect(i) },
+                    shape = SegmentedButtonDefaults.itemShape(i, options.size),
+                ) { Text(o, fontSize = 13.sp, maxLines = 1) }
+            }
+        }
+    }
+}
+
+@Composable
+private fun SetAction(title: String, subtitle: String? = null, danger: Boolean = false, onClick: () -> Unit) {
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(10.dp))
+            .background(Surface1)
+            .clickable(onClick = onClick)
+            .padding(horizontal = 18.dp, vertical = 16.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(Modifier.weight(1f)) {
+            Text(title, fontSize = 16.sp, color = if (danger) LiveRed else Color.White)
+            if (subtitle != null) Text(subtitle, color = TextDim, fontSize = 13.sp)
+        }
+        Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null, tint = TextDim)
+    }
+}
+
+@Composable
+private fun SetInfo(label: String, value: String) {
+    Row(Modifier.padding(vertical = 3.dp)) {
+        Text(label, color = TextDim, fontSize = 15.sp, modifier = Modifier.width(170.dp))
+        Text(value, fontSize = 15.sp)
+    }
+}
+
+@Composable
+private fun ConfirmDialog(title: String, text: String, confirm: String, onConfirm: () -> Unit, onDismiss: () -> Unit) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = Surface2,
+        title = { Text(title) },
+        text = { Text(text) },
+        confirmButton = { TextButton(onClick = { onConfirm(); onDismiss() }) { Text(confirm, color = LiveRed) } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Annuler") } },
+    )
+}
+
+// ======================= Rubriques =======================
+
+@Composable
+private fun GeneralSection(vm: AppViewModel) {
+    SetSwitch(
+        "Démarrer sur la dernière chaîne regardée",
+        "Au lancement de Nexora, la dernière chaîne s'ouvre directement.",
+        vm.startOnLastChannel,
+    ) { vm.setStartOnLastChannelPref(it) }
+    SetChoice(
+        "Mise à jour automatique de la playlist",
+        "La liste des chaînes, films et séries est retéléchargée après ce délai.",
+        HOURS.map { "$it h" }, HOURS.indexOf(vm.playlistUpdateHours).coerceAtLeast(0),
+    ) { vm.setPlaylistUpdateHoursPref(HOURS[it]) }
+    SetAction("Mettre à jour la playlist maintenant") { vm.refresh(force = true) }
+
+    Group("Tendances de l'accueil (TMDB)")
+    var key by rememberSaveable { mutableStateOf(vm.tmdbKey) }
+    OutlinedTextField(
+        value = key, onValueChange = { key = it.trim() },
+        label = { Text("Clé API TMDB") },
+        singleLine = true, modifier = Modifier.fillMaxWidth(),
+    )
+    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        Button(onClick = { vm.setTmdbKeyPref(key) }) { Text("Enregistrer") }
+        if (vm.tmdbKey.isNotEmpty()) OutlinedButton(onClick = { key = ""; vm.setTmdbKeyPref("") }) { Text("Retirer") }
+    }
+    if (vm.trendStatus.isNotBlank()) Hint(vm.trendStatus)
+    Hint(
+        "Avec une clé TMDB, l'accueil affiche les films et séries en tendance dans le monde cette semaine " +
+            "qui sont disponibles chez ton fournisseur (« À la une » et « Top 10 »). " +
+            "Clé gratuite sur themoviedb.org → ton profil → Paramètres → API (la « Clé d'API » ou le « Jeton d'accès en lecture »)."
+    )
+}
+
+@Composable
+private fun PlaylistsSection(vm: AppViewModel) {
+    var toDelete by remember { mutableStateOf(-1) }
+    vm.playlists.forEachIndexed { i, p ->
+        val active = i == vm.activeIndex
+        val cat = vm.catalog
+        Column(
+            Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(12.dp))
+                .background(if (active) Accent.copy(alpha = 0.14f) else Surface1)
+                .border(1.dp, if (active) Accent else Color.Transparent, RoundedCornerShape(12.dp))
+                .padding(16.dp)
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(
+                    if (active) Icons.Filled.CheckCircle else Icons.Filled.RadioButtonUnchecked,
+                    contentDescription = null, tint = if (active) Accent else TextDim,
+                )
+                Spacer(Modifier.width(12.dp))
+                Column(Modifier.weight(1f)) {
+                    Text(p.displayName(), fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
+                    Text(
+                        if (active && cat != null) "Chaînes : ${cat.channels.size}, films : ${cat.movies.size}, séries : ${cat.series.size}"
+                        else if (p.isXtream) "Xtream Codes · ${p.user}" else "Lien M3U",
+                        color = TextDim, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            }
+            if (active) {
+                vm.account?.let { a ->
+                    Spacer(Modifier.height(8.dp))
+                    if (a.status.isNotBlank()) SetInfo("Statut", a.status)
+                    SetInfo("Expiration", if (a.expiration > 0) SimpleDateFormat("d MMMM yyyy", Locale.FRANCE).format(Date(a.expiration)) else "Illimitée")
+                    if (a.maxConnections.isNotBlank()) SetInfo("Connexions", "${a.activeConnections.ifBlank { "0" }} / ${a.maxConnections}")
+                }
+            }
+            Spacer(Modifier.height(10.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                if (!active) Button(onClick = { vm.setActivePlaylist(i) }) { Text("Activer") }
+                if (active) Button(onClick = { vm.refresh(force = true) }, enabled = vm.loadingMessage == null) { Text("Mettre à jour") }
+                OutlinedButton(onClick = { vm.error = null; vm.navigate(Screen.Setup(i)) }) { Text("Modifier") }
+                TextButton(onClick = { toDelete = i }) { Text("Supprimer", color = LiveRed) }
+            }
+        }
+        Spacer(Modifier.height(4.dp))
+    }
+    SetAction("Ajouter une liste de lecture", "Xtream Codes ou lien M3U") { vm.error = null; vm.navigate(Screen.Setup(-1)) }
+
+    if (toDelete >= 0) {
+        val name = vm.playlists.getOrNull(toDelete)?.displayName() ?: ""
+        ConfirmDialog(
+            "Supprimer « $name » ?", "La playlist sera retirée de Nexora. Tes favoris restent enregistrés.", "Supprimer",
+            onConfirm = { vm.deletePlaylist(toDelete) }, onDismiss = { toDelete = -1 },
+        )
+    }
+}
+
+@Composable
+private fun EpgSection(vm: AppViewModel) {
+    val c = vm.config
+    Group("Statut")
+    Hint(
+        when {
+            vm.epgLoading -> "Mise à jour du guide en cours…"
+            vm.epgUpdatedAt > 0 -> "Guide à jour pour ${vm.epg.size} chaînes, téléchargé le ${fullDate.format(Date(vm.epgUpdatedAt))}."
+            else -> "Aucun guide chargé pour le moment."
+        }
+    )
+    Group("Source")
+    var epg by rememberSaveable(vm.config) { mutableStateOf(c?.epgUrl ?: "") }
+    OutlinedTextField(
+        value = epg, onValueChange = { epg = it },
+        label = { Text("Lien du guide TV (vide = celui du fournisseur)") },
+        singleLine = true, modifier = Modifier.fillMaxWidth(),
+    )
+    Button(onClick = { vm.updateUserAgentAndEpg(c?.userAgent ?: "", epg); vm.refreshEpg() }) { Text("Enregistrer la source") }
+    Group("Conservation et mise à jour")
+    SetChoice(
+        "Jours passés à garder",
+        "Pour revoir les programmes passés (replay). Plus de jours = plus de mémoire utilisée.",
+        PAST_DAYS.map { if (it == 1) "1 jour" else "$it jours" }, PAST_DAYS.indexOf(vm.epgPastDays).coerceAtLeast(0),
+    ) { vm.setEpgPastDaysPref(PAST_DAYS[it]) }
+    SetChoice(
+        "Mise à jour automatique du guide", null,
+        HOURS.map { "$it h" }, HOURS.indexOf(vm.epgUpdateHours).coerceAtLeast(0),
+    ) { vm.setEpgUpdateHoursPref(HOURS[it]) }
+    SetAction("Mettre à jour le guide maintenant") { vm.refreshEpg() }
+    SetAction("Effacer le guide", "Supprime le guide enregistré sur la tablette", danger = true) { vm.clearEpgCache() }
+}
+
+@Composable
+private fun AppearanceSection(vm: AppViewModel) {
+    SetChoice(
+        "Taille du texte", null,
+        listOf("Petite", "Moyenne", "Grande", "Très grande"), vm.textScale,
+    ) { vm.setTextScalePref(it) }
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(10.dp))
+            .background(Surface1)
+            .padding(horizontal = 18.dp, vertical = 14.dp)
+    ) {
+        Text("Couleur du thème", fontSize = 16.sp)
+        Spacer(Modifier.height(10.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+            ACCENTS.forEachIndexed { i, (name, color) ->
+                Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.clickable { vm.setAccentPref(i) }) {
+                    Box(
+                        Modifier
+                            .size(46.dp)
+                            .clip(CircleShape)
+                            .background(color)
+                            .border(3.dp, if (vm.accentIndex == i) Color.White else Color.Transparent, CircleShape),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        if (vm.accentIndex == i) Icon(Icons.Filled.Check, contentDescription = null, tint = Color.Black)
+                    }
+                    Text(name, fontSize = 12.sp, color = TextDim, modifier = Modifier.padding(top = 4.dp))
+                }
+            }
+        }
+    }
+    Group("Listes de chaînes")
+    SetSwitch("Afficher les numéros de chaîne", null, vm.showChannelNumbers) { vm.setShowChannelNumbersPref(it) }
+    SetSwitch("Afficher le programme suivant", "Sous le programme en cours, dans la liste des chaînes", vm.showNextProgramme) {
+        vm.setShowNextProgrammePref(it)
+    }
+}
+
+@Composable
+private fun PlayerSection(vm: AppViewModel) {
+    Group("Moteur de lecture")
+    SetChoice(
+        "Chaînes en direct",
+        "En automatique, VLC prend le relais quand une chaîne ne démarre pas, et l'appli s'en souvient.",
+        listOf("Automatique", "ExoPlayer", "VLC"), listOf("auto", "exo", "vlc").indexOf(vm.liveEngine).coerceAtLeast(0),
+    ) { vm.setLiveEnginePref(listOf("auto", "exo", "vlc")[it]) }
+    SetChoice(
+        "Films et séries", null,
+        listOf("ExoPlayer", "VLC"), if (vm.vodEngine == "vlc") 1 else 0,
+    ) { vm.setVodEnginePref(if (it == 1) "vlc" else "exo") }
+    Hint("ExoPlayer démarre plus vite. VLC lit presque tout et corrige les images entrelacées (1080i) des chaînes FHD.")
+    SetChoice(
+        "Désentrelacement (VLC)",
+        "« Fluide » donne 50 images par seconde : bien plus net en mouvement, idéal pour le sport.",
+        listOf("Désactivé", "Standard", "Fluide (50 i/s)"), vm.deinterlaceMode,
+    ) { vm.setDeinterlacePref(it) }
+    SetSwitch(
+        "Décodage matériel avec VLC",
+        "À désactiver seulement si l'image reste noire ou saccade avec VLC (utilise plus la batterie).",
+        vm.vlcHardware,
+    ) { vm.setVlcHardwarePref(it) }
+
+    Group("Flux")
+    SetChoice(
+        "Format des chaînes (Xtream)", "Si une chaîne ne démarre pas, l'appli essaie aussi l'autre format.",
+        listOf("MPEG-TS (conseillé)", "HLS"), if (vm.liveFormat == "m3u8") 1 else 0,
+    ) { vm.setLiveFormatPref(if (it == 1) "m3u8" else "ts") }
+    SetChoice(
+        "Mémoire tampon",
+        "Plus grande = moins de coupures sur un Wi-Fi faible, mais le zapping est un peu plus lent.",
+        listOf("Petite", "Moyenne", "Grande"), vm.bufferSize,
+    ) { vm.setBufferSizePref(it) }
+    SetChoice(
+        "Format d'image par défaut", null,
+        listOf("Adapter", "Étirer", "Zoom"), vm.defaultResize.coerceIn(0, 2),
+    ) { vm.setDefaultResizePref(it) }
+
+    Group("Sous-titres")
+    SubtitleStyleControls(vm, showPreview = true)
+}
+
+@Composable
+private fun TouchSection(vm: AppViewModel) {
+    SetChoice(
+        "Glisser vers le haut ou le bas sur l'image",
+        if (vm.swipeMode == 0) "Côté droit : volume · côté gauche : luminosité" else "Change de chaîne (en direct)",
+        listOf("Volume et luminosité", "Changer de chaîne"), vm.swipeMode,
+    ) { vm.setSwipeModePref(it) }
+    if (vm.swipeMode == 1) {
+        SetSwitch(
+            "Inverser le sens du glissement",
+            if (vm.swipeInverted) "Glisser vers le bas = chaîne suivante" else "Glisser vers le haut = chaîne suivante",
+            vm.swipeInverted,
+        ) { vm.setSwipeInvertedPref(it) }
+    }
+    SetChoice(
+        "Saut avant / arrière (double appui)", "Pour les films, séries et replays : double appui à droite ou à gauche de l'image.",
+        SEEK_STEPS.map { "$it s" }, SEEK_STEPS.indexOf(vm.seekStepSeconds).coerceAtLeast(0),
+    ) { vm.setSeekStepPref(SEEK_STEPS[it]) }
+    Group("Rappel des gestes")
+    Hint(
+        "• Un appui : afficher ou masquer les commandes\n" +
+            (if (vm.swipeMode == 0) "• Glisser à droite de l'image : volume · à gauche : luminosité\n"
+            else "• Glisser vers le haut ou le bas : changer de chaîne\n") +
+            "• Boutons ⏮ ⏭ ou liste des chaînes : changer de chaîne\n" +
+            "• Double appui à gauche / à droite : reculer / avancer\n" +
+            "• Appui long sur une chaîne de la liste : ajouter aux favoris"
+    )
+}
+
+@Composable
+private fun ParentalSection(vm: AppViewModel) {
+    // 0 = rien, 1 = créer, 2 = vérifier avant changement, 3 = nouveau code, 4 = vérifier avant suppression, 5 = déverrouiller
+    var step by remember { mutableIntStateOf(0) }
+    val hasPin = vm.parentalPin.isNotEmpty()
+
+    Hint(
+        "Les catégories verrouillées disparaissent des listes, du guide, des favoris et de la recherche. " +
+            "Pour les afficher, appuie sur le cadenas en bas du menu de gauche et entre le code."
+    )
+    Spacer(Modifier.height(6.dp))
+    if (!hasPin) {
+        SetAction("Créer un code parental", "Code à 4 chiffres") { step = 1 }
+    } else {
+        SetAction("Changer le code") { step = 2 }
+        SetAction("Supprimer le code", "Toutes les catégories redeviennent visibles", danger = true) { step = 4 }
+
+        Group("Catégories verrouillées")
+        if (!vm.parentalUnlocked) {
+            SetAction("Déverrouiller pour modifier", "Entre le code pour choisir les catégories") { step = 5 }
+        } else {
+            var type by rememberSaveable { mutableIntStateOf(0) }
+            var filter by rememberSaveable { mutableStateOf("") }
+            val types = listOf(TYPE_LIVE, TYPE_MOVIE, TYPE_SERIES)
+            SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
+                listOf("Chaînes", "Films", "Séries").forEachIndexed { i, l ->
+                    SegmentedButton(
+                        selected = type == i, onClick = { type = i },
+                        shape = SegmentedButtonDefaults.itemShape(i, 3),
+                    ) { Text(l) }
+                }
+            }
+            OutlinedTextField(
+                value = filter, onValueChange = { filter = it },
+                placeholder = { Text("Filtrer (ex. Adulte, XXX…)") },
+                singleLine = true, modifier = Modifier.fillMaxWidth(),
+            )
+            val t = types[type]
+            val locked = vm.catLocked[t].orEmpty()
+            val q = plainText(filter.trim())
+            val cats = remember(vm.catalog, vm.catOrders, t, q) {
+                vm.orderedCategories(t, includeHidden = true).filter { q.isEmpty() || plainText(it.name).contains(q) }
+            }
+            Hint("${locked.size} catégorie(s) verrouillée(s).")
+            LazyColumn(
+                Modifier
+                    .fillMaxWidth()
+                    .height(440.dp)
+                    .clip(RoundedCornerShape(10.dp))
+                    .background(Surface1)
+            ) {
+                items(cats) { c ->
+                    val isLocked = c.id in locked
+                    Row(
+                        Modifier
+                            .fillMaxWidth()
+                            .clickable { vm.setCategoryLocked(t, c.id, !isLocked) }
+                            .padding(horizontal = 16.dp, vertical = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Icon(
+                            if (isLocked) Icons.Filled.Lock else Icons.Filled.LockOpen, contentDescription = null,
+                            tint = if (isLocked) LiveRed else TextDim, modifier = Modifier.size(20.dp),
+                        )
+                        Spacer(Modifier.width(12.dp))
+                        Text(c.name, fontSize = 15.sp, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Switch(
+                            checked = isLocked, onCheckedChange = { vm.setCategoryLocked(t, c.id, it) },
+                            colors = SwitchDefaults.colors(checkedTrackColor = LiveRed),
+                        )
+                    }
+                    HorizontalDivider(color = Bg)
+                }
+            }
+        }
+    }
+
+    when (step) {
+        1 -> PinDialog("Créer un code parental", { step = 0 }, { pin -> vm.setPin(pin); vm.unlockParental(pin); step = 0; true }, "Choisis un code à 4 chiffres.")
+        2 -> PinDialog("Changer le code", { step = 0 }, { pin -> vm.checkPin(pin).also { if (it) step = 3 } }, "Entre d'abord le code actuel.")
+        3 -> PinDialog("Nouveau code", { step = 0 }, { pin -> vm.setPin(pin); vm.unlockParental(pin); step = 0; true }, "Choisis le nouveau code à 4 chiffres.")
+        4 -> PinDialog("Supprimer le code", { step = 0 }, { pin -> vm.checkPin(pin).also { if (it) { vm.setPin(""); step = 0 } } })
+        5 -> PinDialog("Déverrouiller", { step = 0 }, { pin -> vm.unlockParental(pin).also { if (it) step = 0 } })
+    }
+}
+
+private val marks = Regex("\\p{Mn}+")
+private fun plainText(s: String) = Normalizer.normalize(s.lowercase(), Normalizer.Form.NFD).replace(marks, "")
+
+@Composable
+private fun AdvancedSection(vm: AppViewModel) {
+    val c = vm.config
+    var ua by rememberSaveable(vm.config) { mutableStateOf(c?.userAgent ?: "") }
+    var confirmClear by remember { mutableStateOf(false) }
+    Group("Connexion")
+    OutlinedTextField(
+        value = ua, onValueChange = { ua = it },
+        label = { Text("User-Agent (vide = par défaut)") },
+        singleLine = true, modifier = Modifier.fillMaxWidth(),
+    )
+    Hint("À remplir seulement si ton fournisseur exige un User-Agent particulier.")
+    Button(onClick = { vm.updateUserAgentAndEpg(ua, c?.epgUrl ?: "") }) { Text("Enregistrer") }
+    Group("Mémoire de l'appli")
+    SetAction(
+        "Oublier les réglages retenus par chaîne",
+        "Format TS/HLS et passage sur VLC mémorisés automatiquement pour certaines chaînes",
+    ) { vm.resetChannelMemory() }
+    SetAction("Vider le cache et tout recharger", "Retélécharge la playlist et le guide TV", danger = true) { confirmClear = true }
+    if (confirmClear) {
+        ConfirmDialog(
+            "Vider le cache ?", "La playlist et le guide TV seront retéléchargés. Tes favoris et réglages sont conservés.", "Vider",
+            onConfirm = { vm.clearAllCache() }, onDismiss = { confirmClear = false },
+        )
+    }
+}
+
+@Composable
+private fun AboutSection(vm: AppViewModel) {
+    val context = LocalContext.current
+    val version = remember {
+        try {
+            context.packageManager.getPackageInfo(context.packageName, 0).versionName ?: ""
+        } catch (e: Exception) {
+            ""
+        }
+    }
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Image(painterResource(R.drawable.logo_nexora), contentDescription = "Nexora", modifier = Modifier.size(140.dp))
+        Spacer(Modifier.width(20.dp))
+        Column {
+            Text("Nexora", fontSize = 28.sp, fontWeight = FontWeight.Bold)
+            Text("Version $version", color = Accent, fontSize = 16.sp)
+            Text("Lecteur IPTV personnel pour tablette", color = TextDim, fontSize = 14.sp)
+        }
+    }
+    Group("Mises à jour")
+    UpdateSettings(vm)
+    Group("Informations")
+    SetInfo("Appareil", "${Build.MANUFACTURER} ${Build.MODEL}")
+    SetInfo("Android", Build.VERSION.RELEASE)
+    SetInfo("Lecteurs", "ExoPlayer (Media3) et VLC (libVLC)")
+    Spacer(Modifier.height(8.dp))
+    Hint("Nexora ne fournit aucune chaîne ni aucun contenu : l'appli lit uniquement la playlist de ton fournisseur.")
+}
