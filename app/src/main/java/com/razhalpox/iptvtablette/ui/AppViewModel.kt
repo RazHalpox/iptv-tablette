@@ -28,6 +28,8 @@ import com.razhalpox.iptvtablette.data.TrendItem
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.withContext
 import java.text.Normalizer
 
@@ -538,18 +540,14 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     private suspend fun setCatalog(cat: Catalog) {
         withContext(Dispatchers.Default) {
-            channelsByCat = cat.channels.groupBy { it.categoryId }
-            moviesByCat = cat.movies.groupBy { it.categoryId }
-            seriesByCat = cat.series.groupBy { it.categoryId }
-            channelByKey = cat.channels.associateBy { it.key }
-            movieByKeyMap = cat.movies.associateBy { it.key }
-            seriesByKeyMap = cat.series.associateBy { it.key }
-            newestMovies = cat.movies.filter { it.added > 0 }.sortedByDescending { it.added }.take(300)
-            // Index pour retrouver les films et séries tendance dans le catalogue
-            movieTitleIndex = cat.movies.groupBy { Tmdb.norm(it.name) }
-            seriesTitleIndex = cat.series.groupBy { Tmdb.norm(it.name) }
-            movieTmdbIndex = cat.movies.filter { it.tmdbId > 0 }.associateBy { it.tmdbId }
-            seriesTmdbIndex = cat.series.filter { it.tmdbId > 0 }.associateBy { it.tmdbId }
+            // Construites en parallèle ; les index des tendances TMDB viennent plus tard (loadTrending),
+            // pour afficher le catalogue sans attendre
+            coroutineScope {
+                launch { channelsByCat = cat.channels.groupBy { it.categoryId }; channelByKey = cat.channels.associateBy { it.key } }
+                launch { moviesByCat = cat.movies.groupBy { it.categoryId }; movieByKeyMap = cat.movies.associateBy { it.key } }
+                launch { seriesByCat = cat.series.groupBy { it.categoryId }; seriesByKeyMap = cat.series.associateBy { it.key } }
+                launch { newestMovies = cat.movies.filter { it.added > 0 }.sortedByDescending { it.added }.take(300) }
+            }
         }
         catalog = cat
         loadTrending()
@@ -827,6 +825,19 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         private set
     private var trendRaw: Pair<List<TrendItem>, List<TrendItem>>? = null
     private var trendFetchedAt = 0L
+    private var indexedCatalog: Catalog? = null
+
+    /** Index pour retrouver les films et séries tendance dans le catalogue (calculés une fois par catalogue). */
+    private suspend fun ensureTitleIndexes(cat: Catalog) = coroutineScope {
+        if (indexedCatalog === cat) return@coroutineScope
+        val m = async { cat.movies.groupBy { Tmdb.norm(it.name) } }
+        val s = async { cat.series.groupBy { Tmdb.norm(it.name) } }
+        val mt = async { cat.movies.filter { it.tmdbId > 0 }.associateBy { it.tmdbId } }
+        val st = async { cat.series.filter { it.tmdbId > 0 }.associateBy { it.tmdbId } }
+        movieTitleIndex = m.await(); seriesTitleIndex = s.await(); movieTmdbIndex = mt.await(); seriesTmdbIndex = st.await()
+        indexedCatalog = cat
+    }
+
     private var movieTitleIndex: Map<String, List<Movie>> = emptyMap()
     private var seriesTitleIndex: Map<String, List<Series>> = emptyMap()
     private var movieTmdbIndex: Map<Int, Movie> = emptyMap()
@@ -856,6 +867,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                         trendFetchedAt = System.currentTimeMillis()
                     }
                 val (mv, tv) = withContext(Dispatchers.Default) {
+                    ensureTitleIndexes(cat)
                     val m = raw.first.mapNotNull { t -> matchMovie(t)?.let { t to it } }.distinctBy { it.second.key }
                     val s = raw.second.mapNotNull { t -> matchSeries(t)?.let { t to it } }.distinctBy { it.second.key }
                     m to s

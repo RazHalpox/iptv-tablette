@@ -3,6 +3,7 @@ package com.razhalpox.iptvtablette.data
 import android.content.Context
 import android.net.Uri
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
@@ -131,8 +132,13 @@ class Repository(context: Context) {
         val serCatF = cached("${id}_ser_cat.json", "$base&action=get_series_categories", ua, force)
         val serF = cached("${id}_ser.json", "$base&action=get_series", ua, force)
 
+        // Listes inchangées depuis le dernier démarrage : on relit directement le catalogue déjà décodé
+        val sources = listOf(liveCatF, liveF, vodCatF, vodF, serCatF, serF)
+        val store = File(dir, "${id}_catalog.bin")
         progress("Préparation…")
-        return withContext(Dispatchers.Default) {
+        withContext(Dispatchers.IO) { CatalogStore.readIfFresh(store, sources) }?.let { return it }
+
+        val decoded = withContext(Dispatchers.Default) {
             fun cats(f: File): List<Category> {
                 val out = ArrayList<Category>()
                 JsonStream.readList(f, catKeys) { m ->
@@ -142,7 +148,8 @@ class Repository(context: Context) {
                 return out
             }
 
-            val channels = ArrayList<Channel>()
+            // Les trois grandes listes sont décodées en même temps (un cœur du processeur chacune)
+            val channelsJob = async { val channels = ArrayList<Channel>()
             JsonStream.readList(
                 liveF,
                 setOf("num", "name", "stream_id", "stream_icon", "epg_channel_id", "category_id", "tv_archive", "tv_archive_duration")
@@ -163,7 +170,8 @@ class Repository(context: Context) {
                 )
             }
 
-            val movies = ArrayList<Movie>()
+            channels }
+            val moviesJob = async { val movies = ArrayList<Movie>()
             JsonStream.readList(
                 vodF,
                 setOf("name", "stream_id", "stream_icon", "rating", "category_id", "container_extension", "added", "tmdb", "tmdb_id")
@@ -180,7 +188,8 @@ class Repository(context: Context) {
                 )
             }
 
-            val series = ArrayList<Series>()
+            movies }
+            val seriesJob = async { val series = ArrayList<Series>()
             JsonStream.readList(serF, setOf("name", "series_id", "cover", "rating", "category_id", "plot", "tmdb", "tmdb_id")) { m ->
                 val sid = m["series_id"] ?: return@readList
                 series.add(
@@ -193,8 +202,11 @@ class Repository(context: Context) {
                 )
             }
 
-            Catalog(cats(liveCatF), channels, cats(vodCatF), movies, cats(serCatF), series, "")
+            series }
+            Catalog(cats(liveCatF), channelsJob.await(), cats(vodCatF), moviesJob.await(), cats(serCatF), seriesJob.await(), "")
         }
+        withContext(Dispatchers.IO) { CatalogStore.write(store, decoded) }
+        return decoded
     }
 
     // ---------- Adresses de lecture ----------
