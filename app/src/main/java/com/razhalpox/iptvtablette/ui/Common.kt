@@ -1,6 +1,7 @@
 package com.razhalpox.iptvtablette.ui
 
 import androidx.compose.foundation.background
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.foundation.border
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.foundation.clickable
@@ -172,8 +173,9 @@ fun CategoryColumn(
     onSelect: (String) -> Unit,
     modifier: Modifier = Modifier,
     onEdit: (() -> Unit)? = null,
+    selectedFocus: androidx.compose.ui.focus.FocusRequester? = null,
 ) {
-    val state = rememberLazyListState()
+    val state = rememberLazyListState(initialFirstVisibleItemIndex = categories.indexOfFirst { it.id == selected }.coerceAtLeast(0))
     Column(
         modifier
             .padding(start = 12.dp, top = 12.dp, bottom = 12.dp)
@@ -209,6 +211,7 @@ fun CategoryColumn(
                     Modifier
                         .padding(horizontal = 12.dp, vertical = 3.dp)
                         .fillMaxWidth()
+                        .then(if (isSel && selectedFocus != null) Modifier.focusRequester(selectedFocus) else Modifier)
                         .then(if (isSel) Modifier.selection(14.dp, 12.dp) else Modifier.clip(RoundedCornerShape(14.dp)))
                         .clickable { onSelect(c.id) }
                         .padding(horizontal = 14.dp, vertical = 13.dp),

@@ -91,6 +91,9 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         private set
     var epgLoading by mutableStateOf(false)
         private set
+    /** Augmente quand on valide une rubrique du menu à la télécommande : l'écran place alors la sélection dans son contenu. */
+    var focusContent by androidx.compose.runtime.mutableIntStateOf(0)
+
     var favorites by mutableStateOf(prefs.favorites)
         private set
     var recents by mutableStateOf(prefs.recents)
@@ -134,7 +137,15 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         prefs.vodEngine = e
     }
 
-    fun channelNeedsVlc(ch: Channel): Boolean = ch.key in vlcChannels
+    fun channelNeedsVlc(ch: Channel): Boolean = ch.key in vlcChannels && ch.key !in vlcBlocked
+
+    /** VLC a fait planter l'appli sur cette chaîne : on ne bascule plus vers lui automatiquement. */
+    var vlcBlocked by mutableStateOf(prefs.vlcBlocked)
+        private set
+    fun vlcBlockedFor(ch: Channel) = ch.key in vlcBlocked
+
+    /** Message affiché au démarrage si l'appli s'est fermée brutalement la dernière fois. */
+    var crashMessage by mutableStateOf<String?>(null)
 
     /** Chaînes pour lesquelles VLC a dû passer en mode performance (pour cette session). */
     private val vlcPerfChannels = HashSet<String>()
@@ -1005,6 +1016,20 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         // anciens fichiers de mise à jour déjà installés
         try { java.io.File(app.cacheDir, "maj").listFiles()?.forEach { it.delete() } } catch (e: Exception) { }
         applyAccent(accentIndex)
+        com.razhalpox.iptvtablette.data.CrashGuard.takeReport(app)?.let { r ->
+            val parts = ArrayList<String>()
+            if (r.vlcChannelKey != null) {
+                vlcBlocked = vlcBlocked + r.vlcChannelKey
+                prefs.vlcBlocked = vlcBlocked
+                if (r.vlcChannelKey in vlcChannels) { vlcChannels = vlcChannels - r.vlcChannelKey; prefs.vlcChannels = vlcChannels }
+                parts.add(
+                    "Nexora s'est fermée pendant que VLC lisait « ${r.vlcChannelName} ». " +
+                        "Cette chaîne restera désormais sur ExoPlayer (tu peux encore essayer VLC avec le bouton EXO/VLC)."
+                )
+            }
+            if (r.errorText != null) parts.add("Détail de l'erreur (une photo de cet écran m'aidera à corriger) :\n\n" + r.errorText)
+            crashMessage = parts.joinToString("\n\n")
+        }
         checkForUpdate(manual = false)
         if (config == null) stack.add(Screen.Setup()) else {
             stack.add(Screen.Main)

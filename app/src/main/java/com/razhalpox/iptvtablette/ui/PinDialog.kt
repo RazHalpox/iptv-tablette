@@ -36,6 +36,7 @@ fun PinDialog(
             Column {
                 Text(message, color = TextDim, fontSize = 14.sp)
                 OutlinedTextField(
+                    modifier = Modifier.okShowsKeyboard(),
                     value = pin,
                     onValueChange = { v ->
                         pin = v.filter { it.isDigit() }.take(4)
@@ -43,7 +44,7 @@ fun PinDialog(
                     },
                     singleLine = true,
                     visualTransformation = PasswordVisualTransformation(),
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
+                    keyboardOptions = (KeyboardOptions(keyboardType = KeyboardType.NumberPassword)).tvKeyboard(),
                     isError = wrong,
                     label = { Text("Code") },
                 )

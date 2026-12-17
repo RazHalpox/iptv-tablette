@@ -12,6 +12,7 @@ import com.razhalpox.iptvtablette.ui.AppViewModel
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        com.razhalpox.iptvtablette.data.CrashGuard.install(this)
         enableEdgeToEdge()
         com.razhalpox.iptvtablette.data.Images.install(this)
         setContent {

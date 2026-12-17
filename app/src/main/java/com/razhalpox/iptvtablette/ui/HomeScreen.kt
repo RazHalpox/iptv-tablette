@@ -6,6 +6,8 @@ import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -228,11 +230,16 @@ private fun buildHero(vm: AppViewModel, trendM: List<Pair<com.razhalpox.iptvtabl
 
 @Composable
 private fun HeroBanner(vm: AppViewModel, hero: List<HeroItem>) {
+    val heroFocus = remember { androidx.compose.ui.focus.FocusRequester() }
+    FocusContentOnOk(vm, heroFocus)
     var idx by rememberSaveable { mutableIntStateOf(0) }
     val i = idx.coerceIn(0, hero.lastIndex)
     LaunchedEffect(hero.size) { hero.forEach { h -> if (h.backdrop == null) h.movie?.let { vm.ensureHeroInfo(it) } } }
     val ctx = androidx.compose.ui.platform.LocalContext.current
-    LaunchedEffect(i, hero.size) {
+    // À la télécommande, le bandeau ne tourne pas pendant qu'un de ses boutons est sélectionné
+    var heroHasFocus by remember { mutableStateOf(false) }
+    LaunchedEffect(i, hero.size, heroHasFocus) {
+        if (heroHasFocus) return@LaunchedEffect
         // on précharge l'image suivante pendant que celle-ci s'affiche
         val next = hero[(i + 1) % hero.size]
         (next.backdrop ?: next.poster)?.let {
@@ -245,6 +252,7 @@ private fun HeroBanner(vm: AppViewModel, hero: List<HeroItem>) {
         Modifier
             .fillMaxWidth()
             .height(HERO_H)
+            .onFocusChanged { heroHasFocus = it.hasFocus }
     ) {
         Crossfade(targetState = hero[i], animationSpec = tween(800), label = "une") { h ->
             Box(Modifier.fillMaxSize()) {
@@ -314,6 +322,7 @@ private fun HeroBanner(vm: AppViewModel, hero: List<HeroItem>) {
                             label,
                             { if (m != null) vm.playMovie(m) else if (se != null) vm.navigate(Screen.SeriesDetail(se)) },
                             icon = Icons.Filled.PlayArrow, height = 56.dp,
+                            modifier = Modifier.focusRequester(heroFocus),
                         )
                         GhostButton(
                             "Plus d'infos",

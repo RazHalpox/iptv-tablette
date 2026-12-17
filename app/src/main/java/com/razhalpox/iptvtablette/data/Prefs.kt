@@ -4,6 +4,8 @@ import android.content.Context
 
 /** Tout ce qui est mémorisé sur la tablette (playlist, favoris, reprises de lecture, réglages). */
 class Prefs(context: Context) {
+    /** Boîtier TV (Formuler…) plutôt que tablette. */
+    private val isTv = com.razhalpox.iptvtablette.ui.isTvDevice(context)
     private val sp = context.getSharedPreferences("reglages", Context.MODE_PRIVATE)
     private val resume = context.getSharedPreferences("reprises", Context.MODE_PRIVATE)
 
@@ -77,7 +79,7 @@ class Prefs(context: Context) {
 
     /** Désentrelacement VLC : 0 désactivé, 1 standard (yadif, 25 i/s), 2 fluide (yadif2x, 50 i/s) */
     var deinterlaceMode: Int
-        get() = sp.getInt("desentrelacement", 2)
+        get() = sp.getInt("desentrelacement", if (isTv) 0 else 2)
         set(value) = sp.edit().putInt("desentrelacement", value).apply()
 
     /** Netteté VLC : 0 désactivée, 1 légère, 2 forte */
@@ -183,6 +185,11 @@ class Prefs(context: Context) {
     var vodEngine: String
         get() = sp.getString("moteur_vod", "exo") ?: "exo"
         set(value) = sp.edit().putString("moteur_vod", value).apply()
+
+    /** Chaînes sur lesquelles VLC a fait planter l'appli : plus de bascule automatique vers VLC. */
+    var vlcBlocked: Set<String>
+        get() = sp.getStringSet("chaines_vlc_bloquees", emptySet())?.toSet() ?: emptySet()
+        set(value) = sp.edit().putStringSet("chaines_vlc_bloquees", value).apply()
 
     /** Chaînes qui ont besoin de VLC (mode automatique). */
     var vlcChannels: Set<String>

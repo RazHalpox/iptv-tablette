@@ -54,7 +54,9 @@ fun LiveScreen(vm: AppViewModel) {
 
     Row(Modifier.fillMaxSize()) {
         var editing by rememberSaveable { mutableStateOf(false) }
-        CategoryColumn(categories, cat, { vm.channelCount(it) }, { vm.saveLiveCategory(it) }, onEdit = { editing = true })
+        val catFocus = remember { androidx.compose.ui.focus.FocusRequester() }
+        FocusContentOnOk(vm, catFocus)
+        CategoryColumn(categories, cat, { vm.channelCount(it) }, { vm.saveLiveCategory(it) }, onEdit = { editing = true }, selectedFocus = catFocus)
         if (editing) {
             CategoryEditor(vm, TYPE_LIVE, "Chaînes", { vm.channelCount(it) }) {
                 editing = false

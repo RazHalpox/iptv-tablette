@@ -5,6 +5,7 @@ package com.razhalpox.iptvtablette.ui
 import android.os.Build
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -100,6 +101,8 @@ fun SettingsScreen(vm: AppViewModel) {
     var section by rememberSaveable { mutableStateOf(Section.GENERAL) }
     Row(Modifier.fillMaxSize()) {
         // Rubriques
+        val sectionFocus = remember { androidx.compose.ui.focus.FocusRequester() }
+        FocusContentOnOk(vm, sectionFocus)
         LazyColumn(
             Modifier
                 .padding(start = 12.dp, top = 12.dp, bottom = 12.dp)
@@ -117,6 +120,7 @@ fun SettingsScreen(vm: AppViewModel) {
                     Modifier
                         .padding(horizontal = 12.dp, vertical = 3.dp)
                         .fillMaxWidth()
+                        .then(if (sel) Modifier.focusRequester(sectionFocus) else Modifier)
                         .then(if (sel) Modifier.selection(14.dp, 12.dp) else Modifier.clip(RoundedCornerShape(14.dp)))
                         .clickable { section = s }
                         .padding(horizontal = 16.dp, vertical = 15.dp),
@@ -281,9 +285,10 @@ private fun GeneralSection(vm: AppViewModel) {
     Group("Tendances de l'accueil (TMDB)")
     var key by rememberSaveable { mutableStateOf(vm.tmdbKey) }
     OutlinedTextField(
+        keyboardOptions = androidx.compose.foundation.text.KeyboardOptions.Default.tvKeyboard(),
         value = key, onValueChange = { key = it.trim() },
         label = { Text("Clé API TMDB") },
-        singleLine = true, modifier = Modifier.fillMaxWidth(),
+        singleLine = true, modifier = Modifier.okShowsKeyboard().fillMaxWidth(),
     )
     Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
         Button(onClick = { vm.setTmdbKeyPref(key) }) { Text("Enregistrer") }
@@ -369,9 +374,10 @@ private fun EpgSection(vm: AppViewModel) {
     Group("Source")
     var epg by rememberSaveable(vm.config) { mutableStateOf(c?.epgUrl ?: "") }
     OutlinedTextField(
+        keyboardOptions = androidx.compose.foundation.text.KeyboardOptions.Default.tvKeyboard(),
         value = epg, onValueChange = { epg = it },
         label = { Text("Lien du guide TV (vide = celui du fournisseur)") },
-        singleLine = true, modifier = Modifier.fillMaxWidth(),
+        singleLine = true, modifier = Modifier.okShowsKeyboard().fillMaxWidth(),
     )
     Button(onClick = { vm.updateUserAgentAndEpg(c?.userAgent ?: "", epg); vm.refreshEpg() }) { Text("Enregistrer la source") }
     Group("Conservation et mise à jour")
@@ -534,9 +540,10 @@ private fun ParentalSection(vm: AppViewModel) {
                 }
             }
             OutlinedTextField(
+                keyboardOptions = androidx.compose.foundation.text.KeyboardOptions.Default.tvKeyboard(),
                 value = filter, onValueChange = { filter = it },
                 placeholder = { Text("Filtrer (ex. Adulte, XXX…)") },
-                singleLine = true, modifier = Modifier.fillMaxWidth(),
+                singleLine = true, modifier = Modifier.okShowsKeyboard().fillMaxWidth(),
             )
             val t = types[type]
             val locked = vm.catLocked[t].orEmpty()
@@ -597,9 +604,10 @@ private fun AdvancedSection(vm: AppViewModel) {
     var confirmClear by remember { mutableStateOf(false) }
     Group("Connexion")
     OutlinedTextField(
+        keyboardOptions = androidx.compose.foundation.text.KeyboardOptions.Default.tvKeyboard(),
         value = ua, onValueChange = { ua = it },
         label = { Text("User-Agent (vide = par défaut)") },
-        singleLine = true, modifier = Modifier.fillMaxWidth(),
+        singleLine = true, modifier = Modifier.okShowsKeyboard().fillMaxWidth(),
     )
     Hint("À remplir seulement si ton fournisseur exige un User-Agent particulier.")
     Button(onClick = { vm.updateUserAgentAndEpg(ua, c?.epgUrl ?: "") }) { Text("Enregistrer") }

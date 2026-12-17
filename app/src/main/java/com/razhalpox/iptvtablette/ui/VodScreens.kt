@@ -88,7 +88,9 @@ fun MoviesScreen(vm: AppViewModel) {
     val movies = remember(vm.catalog, cat, vm.favorites, vm.catHidden, vm.catLocked, vm.parentalUnlocked, vm.parentalPin) { vm.moviesFor(cat) }
     Row(Modifier.fillMaxSize()) {
         var editing by rememberSaveable { mutableStateOf(false) }
-        CategoryColumn(categories, cat, { vm.moviesFor(it).size }, { vm.movieCategory = it }, onEdit = { editing = true })
+        val catFocus = remember { androidx.compose.ui.focus.FocusRequester() }
+        FocusContentOnOk(vm, catFocus)
+        CategoryColumn(categories, cat, { vm.moviesFor(it).size }, { vm.movieCategory = it }, onEdit = { editing = true }, selectedFocus = catFocus)
         if (editing) {
             CategoryEditor(vm, TYPE_MOVIE, "Films", { vm.moviesFor(it).size }) {
                 editing = false
@@ -270,7 +272,9 @@ fun SeriesScreen(vm: AppViewModel) {
     val list = remember(vm.catalog, cat, vm.favorites, vm.catHidden, vm.catLocked, vm.parentalUnlocked, vm.parentalPin) { vm.seriesFor(cat) }
     Row(Modifier.fillMaxSize()) {
         var editing by rememberSaveable { mutableStateOf(false) }
-        CategoryColumn(categories, cat, { vm.seriesFor(it).size }, { vm.seriesCategory = it }, onEdit = { editing = true })
+        val catFocus = remember { androidx.compose.ui.focus.FocusRequester() }
+        FocusContentOnOk(vm, catFocus)
+        CategoryColumn(categories, cat, { vm.seriesFor(it).size }, { vm.seriesCategory = it }, onEdit = { editing = true }, selectedFocus = catFocus)
         if (editing) {
             CategoryEditor(vm, TYPE_SERIES, "Séries", { vm.seriesFor(it).size }) {
                 editing = false

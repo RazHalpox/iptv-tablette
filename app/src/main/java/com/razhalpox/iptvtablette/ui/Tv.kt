@@ -20,6 +20,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.composed
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.focus.onFocusEvent
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -134,4 +136,60 @@ fun Modifier.focusRing(corner: Dp = 24.dp): Modifier = composed {
             drawContent()
             if (has) drawFocusRing(this, corner)
         }
+}
+
+// ---------- Zones de texte : clavier seulement sur OK ----------
+
+private val OK_KEYS = setOf(
+    android.view.KeyEvent.KEYCODE_DPAD_CENTER,
+    android.view.KeyEvent.KEYCODE_ENTER,
+    android.view.KeyEvent.KEYCODE_NUMPAD_ENTER,
+)
+
+/** Sur boîtier TV : le clavier ne s'ouvre pas au simple survol d'une zone de texte. */
+@Composable
+fun androidx.compose.foundation.text.KeyboardOptions.tvKeyboard(): androidx.compose.foundation.text.KeyboardOptions =
+    if (LocalIsTv.current) copy(showKeyboardOnFocus = false) else this
+
+/**
+ * Sur boîtier TV : la zone de texte peut être survolée à la télécommande sans ouvrir le clavier ;
+ * le clavier s'ouvre quand on appuie sur OK. Sur la tablette : ne change rien.
+ */
+fun Modifier.okShowsKeyboard(): Modifier = composed {
+    if (!LocalIsTv.current) return@composed this
+    val kb = androidx.compose.ui.platform.LocalSoftwareKeyboardController.current
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
+    var armed by remember { mutableStateOf(false) }
+    this
+        .onFocusChanged { s ->
+            if (s.hasFocus || s.isFocused) {
+                // simple survol : on referme le clavier si le système l'a ouvert quand même
+                if (!armed) scope.launch { kotlinx.coroutines.delay(40); kb?.hide() }
+            } else {
+                armed = false
+            }
+        }
+        .onPreviewKeyEvent { e ->
+            if (e.nativeKeyEvent.keyCode in OK_KEYS) {
+                if (e.nativeKeyEvent.action == android.view.KeyEvent.ACTION_DOWN) {
+                    armed = true
+                    kb?.show()
+                }
+                true
+            } else false
+        }
+}
+
+/**
+ * Sur boîtier TV : quand on valide une rubrique du menu (OK), la sélection passe dans le contenu de l'écran,
+ * sur l'élément tenu par [requester] (rubrique des réglages, catégorie en cours, bouton Lecture…).
+ */
+@Composable
+fun FocusContentOnOk(vm: AppViewModel, requester: androidx.compose.ui.focus.FocusRequester) {
+    val isTv = LocalIsTv.current
+    androidx.compose.runtime.LaunchedEffect(vm.focusContent) {
+        if (!isTv || vm.focusContent == 0) return@LaunchedEffect
+        kotlinx.coroutines.delay(80)
+        try { requester.requestFocus() } catch (_: IllegalStateException) { }
+    }
 }

@@ -108,11 +108,12 @@ fun SetupScreen(vm: AppViewModel, editIndex: Int = -1) {
             }
 
             OutlinedTextField(
+                keyboardOptions = androidx.compose.foundation.text.KeyboardOptions.Default.tvKeyboard(),
                 value = name, onValueChange = { name = it },
                 label = { Text("Nom de la playlist (facultatif)") },
                 placeholder = { Text("ex. Mon abonnement") },
                 singleLine = true,
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier.okShowsKeyboard().fillMaxWidth(),
             )
 
             if (xtream) {
@@ -121,19 +122,20 @@ fun SetupScreen(vm: AppViewModel, editIndex: Int = -1) {
                     label = { Text("Adresse du serveur") },
                     placeholder = { Text("http://exemple.com:8080") },
                     singleLine = true,
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
-                    modifier = Modifier.fillMaxWidth(),
+                    keyboardOptions = (KeyboardOptions(keyboardType = KeyboardType.Uri)).tvKeyboard(),
+                    modifier = Modifier.okShowsKeyboard().fillMaxWidth(),
                 )
                 OutlinedTextField(
+                    keyboardOptions = androidx.compose.foundation.text.KeyboardOptions.Default.tvKeyboard(),
                     value = user, onValueChange = { user = it },
                     label = { Text("Nom d'utilisateur") }, singleLine = true,
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier.okShowsKeyboard().fillMaxWidth(),
                 )
                 OutlinedTextField(
                     value = pass, onValueChange = { pass = it },
                     label = { Text("Mot de passe") }, singleLine = true,
                     visualTransformation = if (showPass) VisualTransformation.None else PasswordVisualTransformation(),
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
+                    keyboardOptions = (KeyboardOptions(keyboardType = KeyboardType.Password)).tvKeyboard(),
                     trailingIcon = {
                         IconButton(onClick = { showPass = !showPass }) {
                             Icon(
@@ -142,15 +144,15 @@ fun SetupScreen(vm: AppViewModel, editIndex: Int = -1) {
                             )
                         }
                     },
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier.okShowsKeyboard().fillMaxWidth(),
                 )
             } else {
                 OutlinedTextField(
                     value = m3u, onValueChange = { m3u = it },
                     label = { Text("Lien de la playlist M3U") },
                     placeholder = { Text("http://…/get.php?username=…&password=…&type=m3u_plus") },
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
-                    modifier = Modifier.fillMaxWidth(),
+                    keyboardOptions = (KeyboardOptions(keyboardType = KeyboardType.Uri)).tvKeyboard(),
+                    modifier = Modifier.okShowsKeyboard().fillMaxWidth(),
                 )
                 Text(
                     "Astuce : si ton lien contient « get.php?username=…&password=… », l'appli le convertit " +
@@ -168,15 +170,16 @@ fun SetupScreen(vm: AppViewModel, editIndex: Int = -1) {
                     label = { Text("Lien du guide TV (facultatif)") },
                     placeholder = { Text("Laisse vide pour utiliser celui du fournisseur") },
                     singleLine = true,
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
-                    modifier = Modifier.fillMaxWidth(),
+                    keyboardOptions = (KeyboardOptions(keyboardType = KeyboardType.Uri)).tvKeyboard(),
+                    modifier = Modifier.okShowsKeyboard().fillMaxWidth(),
                 )
                 OutlinedTextField(
+                    keyboardOptions = androidx.compose.foundation.text.KeyboardOptions.Default.tvKeyboard(),
                     value = ua, onValueChange = { ua = it },
                     label = { Text("User-Agent (facultatif)") },
                     placeholder = { Text("À remplir seulement si ton fournisseur l'exige") },
                     singleLine = true,
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier.okShowsKeyboard().fillMaxWidth(),
                 )
             }
 

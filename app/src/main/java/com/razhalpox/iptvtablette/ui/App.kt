@@ -5,6 +5,7 @@ import androidx.compose.foundation.Image
 import androidx.compose.ui.res.painterResource
 import com.razhalpox.iptvtablette.R
 import androidx.compose.foundation.background
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.runtime.LaunchedEffect
@@ -114,6 +115,23 @@ fun AppRoot(vm: AppViewModel) {
                 is Screen.Replay -> Box(Modifier.safeDrawingPadding()) { ReplayScreen(vm, screen.channel) }
             }
         }
+        vm.crashMessage?.let { msg ->
+            androidx.compose.material3.AlertDialog(
+                onDismissRequest = { vm.crashMessage = null },
+                containerColor = Surface2,
+                title = { Text("Nexora s'est fermée de façon inattendue") },
+                text = {
+                    androidx.compose.foundation.layout.Column(
+                        Modifier
+                            .height(380.dp)
+                            .verticalScroll(androidx.compose.foundation.rememberScrollState())
+                    ) { Text(msg, fontSize = 13.sp, lineHeight = 18.sp) }
+                },
+                confirmButton = {
+                    androidx.compose.material3.TextButton(onClick = { vm.crashMessage = null }, modifier = Modifier.focusRing(20.dp)) { Text("Fermer") }
+                },
+            )
+        }
     }
     }
     }
@@ -219,7 +237,10 @@ private fun SideRail(vm: AppViewModel) {
                         .fillMaxWidth()
                         .then(if (sel) Modifier.focusRequester(tabFocus) else Modifier)
                         .then(if (sel) Modifier.selection(14.dp) else Modifier.clip(shape))
-                        .clickable { vm.tab = t }
+                        .clickable {
+                            vm.tab = t
+                            if (isTv) vm.focusContent++
+                        }
                         .padding(horizontal = 12.dp, vertical = 13.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {

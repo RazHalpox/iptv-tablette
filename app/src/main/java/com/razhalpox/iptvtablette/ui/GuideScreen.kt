@@ -1,6 +1,7 @@
 package com.razhalpox.iptvtablette.ui
 
 import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.unit.IntOffset
 import kotlin.math.roundToInt
 
@@ -119,6 +120,8 @@ fun GuideScreen(vm: AppViewModel) {
     }
 
     var selected by remember { mutableStateOf<Pair<Int, Programme>?>(null) }
+    val nowFocus = remember { androidx.compose.ui.focus.FocusRequester() }
+    FocusContentOnOk(vm, nowFocus)
 
     Column(Modifier.fillMaxSize()) {
         // Jours et catégories
@@ -128,7 +131,7 @@ fun GuideScreen(vm: AppViewModel) {
             horizontalArrangement = Arrangement.spacedBy(8.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            item { NxChip("Maintenant", { scrollToNow(true) }, filled = true) }
+            item { NxChip("Maintenant", { scrollToNow(true) }, filled = true, modifier = Modifier.focusRequester(nowFocus)) }
             items((-pastDays..2).toList()) { off ->
                 NxChip(dayLabel(off), { scrollToDay(off) }, filled = off == viewDayOffset)
             }

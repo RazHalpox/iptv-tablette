@@ -124,6 +124,7 @@ fun UpdateSettings(vm: AppViewModel) {
     var show by remember { mutableStateOf(false) }
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
         OutlinedTextField(
+            keyboardOptions = androidx.compose.foundation.text.KeyboardOptions.Default.tvKeyboard(),
             value = token, onValueChange = { token = it.trim() },
             label = { Text("Jeton GitHub (facultatif)") },
             singleLine = true,
@@ -133,7 +134,7 @@ fun UpdateSettings(vm: AppViewModel) {
                     Icon(if (show) Icons.Filled.VisibilityOff else Icons.Filled.Visibility, contentDescription = "Afficher le jeton")
                 }
             },
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier.okShowsKeyboard().fillMaxWidth(),
         )
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             Button(onClick = { vm.checkForUpdate(manual = true) }) {

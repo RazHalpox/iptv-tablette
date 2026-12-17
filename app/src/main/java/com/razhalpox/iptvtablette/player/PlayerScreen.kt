@@ -8,6 +8,7 @@ import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import com.razhalpox.iptvtablette.ui.LocalIsTv
+import com.razhalpox.iptvtablette.data.CrashGuard
 import com.razhalpox.iptvtablette.ui.focusRing
 
 import android.app.Activity
@@ -224,7 +225,9 @@ fun PlayerScreen(vm: AppViewModel, request: PlayRequest) {
     var resumeAt by remember { mutableLongStateOf(-1L) }
     var infoToast by remember { mutableStateOf<String?>(null) }
     // Les films et séries ne sont jamais entrelacés : pas de désentrelacement pour eux
-    val deinterlace = if (live == null || vlcPerf) 0 else vm.deinterlaceMode
+    // Les chaînes UHD / 4K / HDR ne sont jamais entrelacées : pas de filtre (trop lourd en 4K, et source de plantage)
+    val uhd = channel != null && Regex("""(?i)\b(UHD|4K|2160P?|HDR)\b""").containsMatchIn(channel.name)
+    val deinterlace = if (live == null || vlcPerf || uhd) 0 else vm.deinterlaceMode
     val engine: Engine = remember(useVlc, deinterlace) {
         if (useVlc) VlcEngine(context, vm.userAgent(), vm.subtitleStyle, vm.bufferSize, vm.vlcHardware, deinterlace, 0)
         else ExoEngine(context, vm.userAgent(), vm.bufferSize)
@@ -437,14 +440,16 @@ fun PlayerScreen(vm: AppViewModel, request: PlayRequest) {
         videoInfo = ""
         if (live != null && channel != null) {
             vm.markRecent(channel)
+            if (useVlc) CrashGuard.vlcStart(context, channel.key, channel.name) else CrashGuard.vlcStop(context)
             engine.load(vm.liveUrl(channel, useAlt), 0L)
             // Pas d'image au bout de 10 s : autre format (TS <-> HLS), puis VLC en automatique, puis abandon
-            delay(if (useVlc) 14_000 else 10_000)
+            // (les flux 4K mettent plus longtemps à démarrer)
+            delay(if (useVlc) 14_000 else if (uhd) 20_000 else 10_000)
             if (!readySeen) {
                 if (!useVlc && !switched && channel.url.isEmpty()) {
                     switched = true
                     useAlt = !useAlt
-                } else if (autoEngine && !useVlc && !triedVlc) {
+                } else if (autoEngine && !useVlc && !triedVlc && !vm.vlcBlockedFor(channel)) {
                     triedVlc = true
                     useAlt = vm.prefersAltFormat(channel)
                     useVlc = true
@@ -463,6 +468,15 @@ fun PlayerScreen(vm: AppViewModel, request: PlayRequest) {
             engine.load(vod.url, start)
         }
     }
+
+    // VLC lit correctement depuis une minute : la trace de démarrage n'a plus lieu d'être
+    LaunchedEffect(engine, readySeen) {
+        if (useVlc && readySeen) {
+            delay(60_000)
+            CrashGuard.vlcStop(context)
+        }
+    }
+    DisposableEffect(engine) { onDispose { CrashGuard.vlcStop(context) } }
 
     // VLC qui décroche : HEVC (jamais entrelacé) ou trop d'images perdues -> mode performance
     LaunchedEffect(engine, readySeen) {

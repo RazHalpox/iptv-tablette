@@ -113,8 +113,8 @@ fun SearchScreen(vm: AppViewModel) {
                 if (query.isNotEmpty()) IconButton(onClick = { query = "" }) { Icon(Icons.Filled.Clear, contentDescription = "Effacer") }
             },
             singleLine = true,
-            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-            modifier = Modifier
+            keyboardOptions = (KeyboardOptions(imeAction = ImeAction.Search)).tvKeyboard(),
+            modifier = Modifier.okShowsKeyboard()
                 .fillMaxWidth()
                 .padding(16.dp),
         )

@@ -103,6 +103,7 @@ fun CategoryEditor(vm: AppViewModel, type: String, title: String, count: (String
                     }) { Text(if (q.isEmpty()) "Tout masquer" else "Masquer ces résultats") }
                 }
                 OutlinedTextField(
+                    keyboardOptions = androidx.compose.foundation.text.KeyboardOptions.Default.tvKeyboard(),
                     value = filter, onValueChange = { filter = it },
                     placeholder = { Text("Filtrer (ex. FR, Sport, 4K…)") },
                     leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
@@ -110,7 +111,7 @@ fun CategoryEditor(vm: AppViewModel, type: String, title: String, count: (String
                         if (filter.isNotEmpty()) IconButton(onClick = { filter = "" }) { Icon(Icons.Filled.Clear, contentDescription = "Effacer") }
                     },
                     singleLine = true,
-                    modifier = Modifier
+                    modifier = Modifier.okShowsKeyboard()
                         .fillMaxWidth()
                         .padding(vertical = 10.dp),
                 )
