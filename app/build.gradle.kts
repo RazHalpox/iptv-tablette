@@ -11,11 +11,11 @@ android {
     compileSdk = 36
 
     defaultConfig {
-        applicationId = "com.razhalpox.iptvtablette"
+        applicationId = "com.razhalpox.iptvtablette.bis"   // Nexora Bis : appli séparée, installée à côté de Nexora
         minSdk = 26
         targetSdk = 36
         versionCode = runNumber
-        versionName = "1.0.$runNumber"
+        versionName = "bis-1.0.$runNumber"
         ndk {
             // Appareils ARM 64 bits uniquement (la MagicPad 4 en fait partie) : APK bien plus léger
             abiFilters += listOf("arm64-v8a")
