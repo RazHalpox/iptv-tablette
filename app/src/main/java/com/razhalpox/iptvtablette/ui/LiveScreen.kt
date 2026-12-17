@@ -11,6 +11,8 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
@@ -101,8 +103,17 @@ fun ChannelRow(vm: AppViewModel, ch: Channel, onClick: () -> Unit) {
             .fillMaxWidth()
             .padding(horizontal = 6.dp, vertical = 5.dp)
             .card(16.dp)
+            .padding(end = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+    // Zone principale (lancer la chaîne) séparée des boutons replay et favori :
+    // à la télécommande, droite / gauche passe de l'une à l'autre
+    Row(
+        Modifier
+            .weight(1f)
+            .clip(RoundedCornerShape(16.dp))
             .combinedClickable(onClick = onClick, onLongClick = { vm.toggleFavorite(ch.key) })
-            .padding(horizontal = 14.dp, vertical = 12.dp),
+            .padding(start = 14.dp, top = 12.dp, bottom = 12.dp, end = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         if (vm.showChannelNumbers) {
@@ -144,12 +155,13 @@ fun ChannelRow(vm: AppViewModel, ch: Channel, onClick: () -> Unit) {
                 Text("Guide TV en cours de chargement…", color = TextDim, fontSize = 13.sp)
             }
         }
+    }
         if (vm.canReplay(ch)) {
-            IconButton(onClick = { vm.navigate(Screen.Replay(ch)) }) {
+            IconButton(onClick = { vm.navigate(Screen.Replay(ch)) }, modifier = Modifier.focusRing(24.dp)) {
                 Icon(Icons.Filled.History, contentDescription = "Replay de la chaîne", tint = AccentBright, modifier = Modifier.size(28.dp))
             }
         }
-        IconButton(onClick = { vm.toggleFavorite(ch.key) }) {
+        IconButton(onClick = { vm.toggleFavorite(ch.key) }, modifier = Modifier.focusRing(24.dp)) {
             Icon(
                 if (fav) Icons.Filled.Star else Icons.Filled.StarBorder,
                 contentDescription = if (fav) "Retirer des favoris" else "Ajouter aux favoris",

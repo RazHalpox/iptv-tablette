@@ -243,6 +243,11 @@ fun PlayerScreen(vm: AppViewModel, request: PlayRequest) {
     val isTv = LocalIsTv.current
     val rootFocus = remember { FocusRequester() }
     val playFocus = remember { FocusRequester() }
+    val barFocus = remember { FocusRequester() }
+    // Mode « navigation » : la télécommande se déplace dans les commandes au lieu de zapper (touche ☰)
+    var navMode by remember { mutableStateOf(false) }
+    // Fiche d'infos de la chaîne ou du film (touche Info)
+    var showEpgInfo by remember { mutableStateOf(false) }
     var numEntry by remember { mutableStateOf("") }
 
     fun zap(delta: Int) {
@@ -263,6 +268,11 @@ fun PlayerScreen(vm: AppViewModel, request: PlayRequest) {
     fun togglePlay() {
         if (engine.isPlaying) engine.pause() else engine.play()
         poke()
+    }
+
+    fun enterNav() {
+        poke()
+        navMode = true
     }
 
     /** Touches de la télécommande. Renvoie vrai si la touche a été utilisée. */
@@ -288,26 +298,39 @@ fun PlayerScreen(vm: AppViewModel, request: PlayRequest) {
             AndroidKey.KEYCODE_MEDIA_PLAY_PAUSE, AndroidKey.KEYCODE_MEDIA_PLAY, AndroidKey.KEYCODE_MEDIA_PAUSE -> { if (down) togglePlay(); return true }
             AndroidKey.KEYCODE_MEDIA_FAST_FORWARD -> { if (down && live == null) seekBy(step); return true }
             AndroidKey.KEYCODE_MEDIA_REWIND -> { if (down && live == null) seekBy(-step); return true }
-            AndroidKey.KEYCODE_INFO, AndroidKey.KEYCODE_GUIDE, AndroidKey.KEYCODE_MENU -> { if (down) poke(); return true }
+            AndroidKey.KEYCODE_INFO -> { if (down) showEpgInfo = !showEpgInfo; return true }
         }
-        if (!isTv) return false
+        if (!isTv) {
+            if (code == AndroidKey.KEYCODE_MENU) { if (down) poke(); return true }
+            return false
+        }
         // Une fenêtre est ouverte (liste des chaînes, pistes…) : la télécommande y navigue normalement
         if (showList || showTracks || showSubStyle || showPicture) return false
-        if (!controlsVisible) {
-            when (code) {
-                AndroidKey.KEYCODE_DPAD_UP -> { if (down && live != null) zap(+1); return live != null }
-                AndroidKey.KEYCODE_DPAD_DOWN -> { if (down && live != null) zap(-1); return live != null }
-                AndroidKey.KEYCODE_DPAD_LEFT -> { if (down) { if (live == null) seekBy(-step) else showList = true }; return true }
-                AndroidKey.KEYCODE_DPAD_RIGHT -> { if (down) { if (live == null) seekBy(step) else poke() }; return true }
-                AndroidKey.KEYCODE_DPAD_CENTER, AndroidKey.KEYCODE_ENTER, AndroidKey.KEYCODE_NUMPAD_ENTER -> {
-                    if (down) { if (live != null) showList = true else togglePlay() }
+        if (navMode) {
+            // Dans les commandes : les flèches et OK s'y déplacent ; Retour ou ☰ en sortent
+            if (code == AndroidKey.KEYCODE_BACK || code == AndroidKey.KEYCODE_MENU) {
+                if (down) { navMode = false; controlsVisible = false }
+                return true
+            }
+            return false
+        }
+        when (code) {
+            AndroidKey.KEYCODE_MENU -> { if (down) enterNav(); return true }
+            AndroidKey.KEYCODE_DPAD_UP -> { if (down) { if (live != null) zap(+1) else enterNav() }; return true }
+            AndroidKey.KEYCODE_DPAD_DOWN -> { if (down) { if (live != null) zap(-1) else enterNav() }; return true }
+            AndroidKey.KEYCODE_DPAD_LEFT -> { if (down) { if (live == null) seekBy(-step) else showList = true }; return true }
+            AndroidKey.KEYCODE_DPAD_RIGHT -> { if (down) { if (live == null) seekBy(step) else enterNav() }; return true }
+            AndroidKey.KEYCODE_DPAD_CENTER, AndroidKey.KEYCODE_ENTER, AndroidKey.KEYCODE_NUMPAD_ENTER -> {
+                if (down) { if (live != null) showList = true else togglePlay() }
+                return true
+            }
+            AndroidKey.KEYCODE_BACK -> {
+                // Retour ferme d'abord la fiche d'infos ou les commandes, puis quitte le lecteur
+                if (showEpgInfo || controlsVisible) {
+                    if (down) { showEpgInfo = false; controlsVisible = false }
                     return true
                 }
             }
-        } else if (code == AndroidKey.KEYCODE_BACK) {
-            // Retour masque d'abord les commandes
-            if (down) controlsVisible = false
-            return true
         }
         return false
     }
@@ -486,17 +509,24 @@ fun PlayerScreen(vm: AppViewModel, request: PlayRequest) {
         }
     }
 
-    LaunchedEffect(controlsVisible, showList, showTracks, showSubStyle, showPicture) {
-        if (!controlsVisible && !showList && !showTracks && !showSubStyle && !showPicture) {
+    LaunchedEffect(controlsVisible) { if (!controlsVisible) navMode = false }
+    // Hors mode navigation, la sélection reste sur le lecteur : les flèches zappent ou avancent
+    LaunchedEffect(navMode, showList, showTracks, showSubStyle, showPicture) {
+        if (!navMode && !showList && !showTracks && !showSubStyle && !showPicture) {
             try { rootFocus.requestFocus() } catch (_: IllegalStateException) { }
         }
     }
-    LaunchedEffect(Unit) { try { rootFocus.requestFocus() } catch (_: IllegalStateException) { } }
-    // À la télécommande, les commandes qui apparaissent placent la sélection sur Lecture/Pause (films et séries)
-    LaunchedEffect(controlsVisible) {
-        if (isTv && controlsVisible && live == null) {
+    // En mode navigation, la sélection va dans les commandes (barre du bas en direct, Lecture/Pause sinon)
+    LaunchedEffect(navMode) {
+        if (navMode) {
             delay(80)
-            try { playFocus.requestFocus() } catch (_: IllegalStateException) { }
+            try { (if (live != null) barFocus else playFocus).requestFocus() } catch (_: IllegalStateException) { }
+        }
+    }
+    LaunchedEffect(showEpgInfo) {
+        if (showEpgInfo) {
+            delay(15_000)
+            showEpgInfo = false
         }
     }
 
@@ -811,7 +841,7 @@ fun PlayerScreen(vm: AppViewModel, request: PlayRequest) {
                     }
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         if (live != null) {
-                            BarButton(Icons.Filled.SkipPrevious, "Chaîne précédente") { zap(-1) }
+                            BarButton(Icons.Filled.SkipPrevious, "Chaîne précédente", modifier = Modifier.focusRequester(barFocus)) { zap(-1) }
                             BarButton(Icons.Filled.SkipNext, "Chaîne suivante") { zap(+1) }
                             BarButton(Icons.AutoMirrored.Filled.List, "Liste des chaînes") { showList = true; poke() }
                             if (channel != null && vm.canReplay(channel)) {
@@ -826,8 +856,13 @@ fun PlayerScreen(vm: AppViewModel, request: PlayRequest) {
                         }
                         Spacer(Modifier.weight(1f))
                         Text(
-                            if (vm.swipeMode == 0) "Glisser à droite : volume · à gauche : luminosité"
-                            else if (live != null) "Glisse vers le haut ou le bas pour changer de chaîne" else "",
+                            when {
+                                isTv && live != null -> if (navMode) "Retour : quitter les commandes" else "OK : chaînes · ☰ : commandes · Info · Guide"
+                                isTv -> if (navMode) "Retour : quitter les commandes" else "OK : pause · ◀ ▶ : reculer / avancer · ☰ : commandes"
+                                vm.swipeMode == 0 -> "Glisser à droite : volume · à gauche : luminosité"
+                                live != null -> "Glisse vers le haut ou le bas pour changer de chaîne"
+                                else -> ""
+                            },
                             color = TextDim, fontSize = 12.sp,
                         )
                         Spacer(Modifier.width(16.dp))
@@ -871,6 +906,10 @@ fun PlayerScreen(vm: AppViewModel, request: PlayRequest) {
                     .background(Color.Black.copy(alpha = 0.7f))
                     .padding(12.dp),
             )
+        }
+
+        if (showEpgInfo) {
+            InfoPanel(vm, channel, vod, Modifier.align(Alignment.BottomStart))
         }
 
         if (numEntry.isNotEmpty()) {
@@ -968,8 +1007,8 @@ private fun RoundButton(icon: ImageVector, desc: String, sizeDp: Int, modifier: 
 }
 
 @Composable
-private fun BarButton(icon: ImageVector, desc: String, tint: Color = Color.White, onClick: () -> Unit) {
-    IconButton(onClick = onClick, modifier = Modifier.focusRing(28.dp).size(56.dp)) {
+private fun BarButton(icon: ImageVector, desc: String, tint: Color = Color.White, modifier: Modifier = Modifier, onClick: () -> Unit) {
+    IconButton(onClick = onClick, modifier = modifier.focusRing(28.dp).size(56.dp)) {
         Icon(icon, contentDescription = desc, tint = tint, modifier = Modifier.size(30.dp))
     }
 }
@@ -1126,3 +1165,71 @@ private fun SeekBar(
         Text(if (duration > 0) formatDuration(duration) else "--:--", color = Color.White, fontSize = 14.sp)
     }
 }
+
+/** Fiche d'infos (touche Info) : programme en cours et suivant pour une chaîne, résumé pour un film ou un épisode. */
+@Composable
+private fun InfoPanel(vm: AppViewModel, channel: Channel?, vod: PlayRequest.Vod?, modifier: Modifier) {
+    val plot by androidx.compose.runtime.produceState(initialValue = "", vod?.parentKey) {
+        val key = vod?.parentKey.orEmpty()
+        if (key.isEmpty()) return@produceState
+        val series = vm.seriesByKey(key)
+        if (series != null) {
+            value = series.plot
+            return@produceState
+        }
+        val movie = vm.movieByKey(key) ?: return@produceState
+        val c = vm.config ?: return@produceState
+        value = try {
+            vm.repo.movieInfo(c, movie).plot
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            ""
+        }
+    }
+    Column(
+        modifier
+            .padding(start = 32.dp, end = 32.dp, bottom = 120.dp)
+            .widthIn(max = 760.dp)
+            .clip(RoundedCornerShape(18.dp))
+            .background(Color(0xF0071923))
+            .padding(24.dp),
+    ) {
+        if (channel != null) {
+            val now = vm.now
+            val p = vm.nowProgramme(channel, now)
+            val n = vm.nextProgramme(channel, now)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                ChannelLogo(channel.logo, channel.name, 56.dp)
+                Spacer(Modifier.width(16.dp))
+                Text(channel.name, color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+            if (p == null) {
+                Text("Pas d'informations de programme pour cette chaîne.", color = TextDim, fontSize = 16.sp, modifier = Modifier.padding(top = 14.dp))
+            } else {
+                Text(
+                    "${formatTime(p.start)} – ${formatTime(p.stop)}   ${p.title}",
+                    color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 14.dp),
+                )
+                val f = ((now - p.start).toFloat() / (p.stop - p.start).toFloat()).coerceIn(0f, 1f)
+                com.razhalpox.iptvtablette.ui.GlowProgress(f, Modifier.fillMaxWidth().padding(vertical = 6.dp))
+                if (p.desc.isNotBlank()) Text(p.desc, color = Color(0xFFDDE3EA), fontSize = 16.sp, lineHeight = 23.sp, maxLines = 6, overflow = TextOverflow.Ellipsis)
+            }
+            if (n != null) {
+                Text(
+                    "Ensuite : ${formatTime(n.start)}   ${n.title}",
+                    color = TextDim, fontSize = 16.sp, modifier = Modifier.padding(top = 12.dp), maxLines = 1, overflow = TextOverflow.Ellipsis,
+                )
+            }
+        } else if (vod != null) {
+            Text(vod.title, color = Color.White, fontSize = 24.sp, fontWeight = FontWeight.Bold)
+            if (vod.subtitle.isNotBlank()) Text(vod.subtitle, color = AccentBrightColor, fontSize = 17.sp, modifier = Modifier.padding(top = 4.dp))
+            if (plot.isNotBlank()) {
+                Text(plot, color = Color(0xFFDDE3EA), fontSize = 16.sp, lineHeight = 23.sp, maxLines = 7, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 12.dp))
+            }
+        }
+        Text("Info ou Retour pour fermer", color = TextDim, fontSize = 13.sp, modifier = Modifier.padding(top = 14.dp))
+    }
+}
+
+private val AccentBrightColor: Color get() = com.razhalpox.iptvtablette.ui.AccentBright

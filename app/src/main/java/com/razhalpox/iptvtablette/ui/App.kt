@@ -5,6 +5,8 @@ import androidx.compose.foundation.Image
 import androidx.compose.ui.res.painterResource
 import com.razhalpox.iptvtablette.R
 import androidx.compose.foundation.background
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.foundation.clickable
@@ -88,7 +90,20 @@ fun AppRoot(vm: AppViewModel) {
     val density = LocalDensity.current
     val scaled = Density(density.density, density.fontScale * TEXT_SCALES.getOrElse(vm.textScale) { 1f })
     CompositionLocalProvider(LocalDensity provides scaled) {
-    Surface(color = Bg, contentColor = TextMain, modifier = Modifier.fillMaxSize()) {
+    Surface(
+        color = Bg, contentColor = TextMain,
+        modifier = Modifier
+            .fillMaxSize()
+            .onPreviewKeyEvent { e ->
+                // Touche « Guide » de la télécommande : guide TV, depuis n'importe quel écran (le lecteur s'arrête)
+                if (e.nativeKeyEvent.keyCode != android.view.KeyEvent.KEYCODE_GUIDE || vm.current is Screen.Setup) return@onPreviewKeyEvent false
+                if (e.type == androidx.compose.ui.input.key.KeyEventType.KeyDown) {
+                    while (vm.stack.size > 1) vm.back()
+                    vm.tab = Tab.GUIDE
+                }
+                true
+            },
+    ) {
         holder.SaveableStateProvider(key) {
             when (screen) {
                 is Screen.Setup -> Box(Modifier.safeDrawingPadding()) { SetupScreen(vm, screen.editIndex) }
