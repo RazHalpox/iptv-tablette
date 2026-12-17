@@ -1,5 +1,9 @@
 package com.razhalpox.iptvtablette.ui
 
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.unit.IntOffset
+import kotlin.math.roundToInt
+
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.PaddingValues
@@ -151,6 +155,8 @@ fun GuideScreen(vm: AppViewModel) {
             )
         }
 
+        Box(Modifier.fillMaxSize()) {
+        Column(Modifier.fillMaxSize()) {
         // Règle des heures
         Row(
             Modifier
@@ -187,17 +193,6 @@ fun GuideScreen(vm: AppViewModel) {
                         )
                         t += HALF_HOUR
                     }
-                    NowLine(xOf(vm.now))
-                    // pastille au-dessus de la ligne « maintenant »
-                    Box(
-                        Modifier
-                            .offset(x = xOf(vm.now) - 2.dp)
-                            .align(Alignment.BottomStart)
-                            .size(12.dp)
-                            .glow(Accent, 6.dp, 6.dp, 0.5f)
-                            .clip(androidx.compose.foundation.shape.CircleShape)
-                            .background(AccentBright)
-                    )
                 }
             }
         }
@@ -251,7 +246,7 @@ fun GuideScreen(vm: AppViewModel) {
                                     Text(
                                         "Pas d'informations — appuie pour regarder", color = TextDim, fontSize = 13.sp,
                                         modifier = Modifier
-                                            .offset(x = xOf(maxOf(gridStart, gridStart + viewHour * 60 * MIN)))
+                                            .offset { IntOffset(hScroll.value, 0) }
                                             .padding(start = 12.dp),
                                     )
                                 }
@@ -264,6 +259,9 @@ fun GuideScreen(vm: AppViewModel) {
                                         p = p,
                                         now = vm.now,
                                         catchup = vm.canCatchup(ch, p),
+                                        startPx = with(density) { xOf(s).toPx() },
+                                        widthPx = with(density) { (DP_PER_MIN * ((e - s).toFloat() / MIN)).toPx() },
+                                        scroll = hScroll,
                                         modifier = Modifier
                                             .offset(x = xOf(s))
                                             .width(DP_PER_MIN * ((e - s).toFloat() / MIN)),
@@ -271,11 +269,45 @@ fun GuideScreen(vm: AppViewModel) {
                                     )
                                 }
                             }
-                            NowLine(xOf(vm.now))
                         }
                     }
                 }
             }
+        }
+        }
+
+        // Ligne « maintenant » : un seul trait rouge continu sur toute la grille, avec sa pastille
+        val nowPx = with(density) { xOf(vm.now).toPx() }
+        Box(
+            Modifier
+                .fillMaxSize()
+                .padding(start = 8.dp + CHANNEL_COL, end = 8.dp)
+                .clipToBounds()
+        ) {
+            val top = 34.dp
+            Box(
+                Modifier
+                    .offset { IntOffset((nowPx - hScroll.value - 5.dp.toPx()).roundToInt(), top.roundToPx()) }
+                    .width(10.dp)
+                    .fillMaxHeight()
+                    .background(LiveRed.copy(alpha = 0.16f))
+            )
+            Box(
+                Modifier
+                    .offset { IntOffset((nowPx - hScroll.value - 1.dp.toPx()).roundToInt(), top.roundToPx()) }
+                    .width(2.dp)
+                    .fillMaxHeight()
+                    .background(LiveRed)
+            )
+            Box(
+                Modifier
+                    .offset { IntOffset((nowPx - hScroll.value - 7.dp.toPx()).roundToInt(), (top - 7.dp).roundToPx()) }
+                    .size(14.dp)
+                    .glow(LiveRed, 8.dp, 7.dp, 0.5f)
+                    .clip(androidx.compose.foundation.shape.CircleShape)
+                    .background(LiveRed)
+            )
+        }
         }
     }
 
@@ -297,12 +329,16 @@ fun GuideScreen(vm: AppViewModel) {
 }
 
 @Composable
-private fun NowLine(x: androidx.compose.ui.unit.Dp) {
-    GlowLine(Modifier.offset(x = x - 4.dp))
-}
-
-@Composable
-private fun ProgrammeCell(p: Programme, now: Long, catchup: Boolean, modifier: Modifier, onClick: () -> Unit) {
+private fun ProgrammeCell(
+    p: Programme,
+    now: Long,
+    catchup: Boolean,
+    startPx: Float,
+    widthPx: Float,
+    scroll: androidx.compose.foundation.ScrollState,
+    modifier: Modifier,
+    onClick: () -> Unit,
+) {
     val isNow = p.start <= now && p.stop > now
     val isPast = p.stop <= now
     val shape = RoundedCornerShape(10.dp)
@@ -328,7 +364,13 @@ private fun ProgrammeCell(p: Programme, now: Long, catchup: Boolean, modifier: M
             .padding(horizontal = 10.dp, vertical = 6.dp),
         contentAlignment = Alignment.CenterStart,
     ) {
-        Column {
+        // Le titre suit le bord gauche de l'écran tant que le programme est visible
+        Column(
+            Modifier.offset {
+                val maxShift = (widthPx - 110.dp.toPx()).coerceAtLeast(0f)
+                IntOffset((scroll.value - startPx).coerceIn(0f, maxShift).roundToInt(), 0)
+            }
+        ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 if (catchup) {
                     Icon(Icons.Filled.History, contentDescription = null, tint = if (isNow) Color.White else AccentBright, modifier = Modifier.height(15.dp))
