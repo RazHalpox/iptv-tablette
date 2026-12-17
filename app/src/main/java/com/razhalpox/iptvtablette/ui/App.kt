@@ -5,6 +5,8 @@ import androidx.compose.foundation.Image
 import androidx.compose.ui.res.painterResource
 import com.razhalpox.iptvtablette.R
 import androidx.compose.foundation.background
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -82,6 +84,7 @@ fun AppRoot(vm: AppViewModel) {
         onDispose { }
     }
 
+    TvAdaptation {
     val density = LocalDensity.current
     val scaled = Density(density.density, density.fontScale * TEXT_SCALES.getOrElse(vm.textScale) { 1f })
     CompositionLocalProvider(LocalDensity provides scaled) {
@@ -96,6 +99,7 @@ fun AppRoot(vm: AppViewModel) {
                 is Screen.Replay -> Box(Modifier.safeDrawingPadding()) { ReplayScreen(vm, screen.channel) }
             }
         }
+    }
     }
     }
 }
@@ -186,6 +190,11 @@ private fun SideRail(vm: AppViewModel) {
                 modifier = Modifier.size(92.dp),
             )
             Spacer(Modifier.height(18.dp))
+            val isTv = LocalIsTv.current
+            val tabFocus = remember { androidx.compose.ui.focus.FocusRequester() }
+            LaunchedEffect(Unit) {
+                if (isTv) try { tabFocus.requestFocus() } catch (_: IllegalStateException) { }
+            }
             Tab.entries.forEach { t ->
                 val sel = vm.tab == t
                 val shape = RoundedCornerShape(14.dp)
@@ -193,6 +202,7 @@ private fun SideRail(vm: AppViewModel) {
                     Modifier
                         .padding(horizontal = 10.dp, vertical = 3.dp)
                         .fillMaxWidth()
+                        .then(if (sel) Modifier.focusRequester(tabFocus) else Modifier)
                         .then(if (sel) Modifier.selection(14.dp) else Modifier.clip(shape))
                         .clickable { vm.tab = t }
                         .padding(horizontal = 12.dp, vertical = 13.dp),

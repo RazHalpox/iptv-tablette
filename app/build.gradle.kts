@@ -18,7 +18,7 @@ android {
         versionName = "bis-1.0.$runNumber"
         ndk {
             // Appareils ARM 64 bits uniquement (la MagicPad 4 en fait partie) : APK bien plus léger
-            abiFilters += listOf("arm64-v8a")
+            abiFilters += listOf("arm64-v8a", "armeabi-v7a")   // 32 bits pour les boîtiers TV
         }
     }
 

@@ -1,5 +1,15 @@
 package com.razhalpox.iptvtablette.player
 
+import android.view.KeyEvent as AndroidKey
+import androidx.compose.foundation.focusable
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
+import com.razhalpox.iptvtablette.ui.LocalIsTv
+import com.razhalpox.iptvtablette.ui.focusRing
+
 import android.app.Activity
 import android.content.Context
 import android.content.ContextWrapper
@@ -229,6 +239,12 @@ fun PlayerScreen(vm: AppViewModel, request: PlayRequest) {
         interaction = System.currentTimeMillis()
     }
 
+    // ---- Télécommande (boîtier TV) ----
+    val isTv = LocalIsTv.current
+    val rootFocus = remember { FocusRequester() }
+    val playFocus = remember { FocusRequester() }
+    var numEntry by remember { mutableStateOf("") }
+
     fun zap(delta: Int) {
         if (channels.isEmpty()) return
         liveIndex = (liveIndex + delta + channels.size) % channels.size
@@ -242,6 +258,74 @@ fun PlayerScreen(vm: AppViewModel, request: PlayRequest) {
         if (d > 0) target = target.coerceAtMost(d - 1000)
         engine.seekTo(target.coerceAtLeast(0))
         poke()
+    }
+
+    fun togglePlay() {
+        if (engine.isPlaying) engine.pause() else engine.play()
+        poke()
+    }
+
+    /** Touches de la télécommande. Renvoie vrai si la touche a été utilisée. */
+    fun onRemoteKey(e: androidx.compose.ui.input.key.KeyEvent): Boolean {
+        val code = e.nativeKeyEvent.keyCode
+        val down = e.type == KeyEventType.KeyDown
+        // Toute action à la télécommande repousse le masquage automatique des commandes
+        if (down && controlsVisible) interaction = System.currentTimeMillis()
+        val step = vm.seekStepSeconds * 1000L
+        // Chiffres : saisie d'un numéro de chaîne
+        val digit = when (code) {
+            in AndroidKey.KEYCODE_0..AndroidKey.KEYCODE_9 -> code - AndroidKey.KEYCODE_0
+            in AndroidKey.KEYCODE_NUMPAD_0..AndroidKey.KEYCODE_NUMPAD_9 -> code - AndroidKey.KEYCODE_NUMPAD_0
+            else -> -1
+        }
+        if (digit >= 0 && live != null) {
+            if (down && numEntry.length < 4) numEntry += digit
+            return true
+        }
+        when (code) {
+            AndroidKey.KEYCODE_CHANNEL_UP, AndroidKey.KEYCODE_PAGE_UP -> { if (down && live != null) zap(+1); return live != null }
+            AndroidKey.KEYCODE_CHANNEL_DOWN, AndroidKey.KEYCODE_PAGE_DOWN -> { if (down && live != null) zap(-1); return live != null }
+            AndroidKey.KEYCODE_MEDIA_PLAY_PAUSE, AndroidKey.KEYCODE_MEDIA_PLAY, AndroidKey.KEYCODE_MEDIA_PAUSE -> { if (down) togglePlay(); return true }
+            AndroidKey.KEYCODE_MEDIA_FAST_FORWARD -> { if (down && live == null) seekBy(step); return true }
+            AndroidKey.KEYCODE_MEDIA_REWIND -> { if (down && live == null) seekBy(-step); return true }
+            AndroidKey.KEYCODE_INFO, AndroidKey.KEYCODE_GUIDE, AndroidKey.KEYCODE_MENU -> { if (down) poke(); return true }
+        }
+        if (!isTv) return false
+        // Une fenêtre est ouverte (liste des chaînes, pistes…) : la télécommande y navigue normalement
+        if (showList || showTracks || showSubStyle || showPicture) return false
+        if (!controlsVisible) {
+            when (code) {
+                AndroidKey.KEYCODE_DPAD_UP -> { if (down && live != null) zap(+1); return live != null }
+                AndroidKey.KEYCODE_DPAD_DOWN -> { if (down && live != null) zap(-1); return live != null }
+                AndroidKey.KEYCODE_DPAD_LEFT -> { if (down) { if (live == null) seekBy(-step) else showList = true }; return true }
+                AndroidKey.KEYCODE_DPAD_RIGHT -> { if (down) { if (live == null) seekBy(step) else poke() }; return true }
+                AndroidKey.KEYCODE_DPAD_CENTER, AndroidKey.KEYCODE_ENTER, AndroidKey.KEYCODE_NUMPAD_ENTER -> {
+                    if (down) { if (live != null) showList = true else togglePlay() }
+                    return true
+                }
+            }
+        } else if (code == AndroidKey.KEYCODE_BACK) {
+            // Retour masque d'abord les commandes
+            if (down) controlsVisible = false
+            return true
+        }
+        return false
+    }
+
+    // Saisie d'un numéro : on attend un court instant la fin de la frappe, puis on change de chaîne
+    LaunchedEffect(numEntry) {
+        if (numEntry.isEmpty()) return@LaunchedEffect
+        delay(1600)
+        val n = numEntry.toIntOrNull()
+        numEntry = ""
+        if (n != null && channels.isNotEmpty()) {
+            val idx = channels.indexOfFirst { it.num == n }.takeIf { it >= 0 } ?: (n - 1).takeIf { it in channels.indices }
+            if (idx != null && idx != liveIndex) {
+                liveIndex = idx
+                vm.liveIndexMemory[request] = idx
+                poke()
+            }
+        }
     }
 
     // Luminosité : celle choisie la dernière fois dans le lecteur, et celle du système en sortant
@@ -402,6 +486,20 @@ fun PlayerScreen(vm: AppViewModel, request: PlayRequest) {
         }
     }
 
+    LaunchedEffect(controlsVisible, showList, showTracks, showSubStyle, showPicture) {
+        if (!controlsVisible && !showList && !showTracks && !showSubStyle && !showPicture) {
+            try { rootFocus.requestFocus() } catch (_: IllegalStateException) { }
+        }
+    }
+    LaunchedEffect(Unit) { try { rootFocus.requestFocus() } catch (_: IllegalStateException) { } }
+    // À la télécommande, les commandes qui apparaissent placent la sélection sur Lecture/Pause (films et séries)
+    LaunchedEffect(controlsVisible) {
+        if (isTv && controlsVisible && live == null) {
+            delay(80)
+            try { playFocus.requestFocus() } catch (_: IllegalStateException) { }
+        }
+    }
+
     // Position de lecture (films / séries) + sauvegarde régulière pour la reprise
     LaunchedEffect(engine) {
         var tick = 0
@@ -458,6 +556,9 @@ fun PlayerScreen(vm: AppViewModel, request: PlayRequest) {
         Modifier
             .fillMaxSize()
             .background(Color.Black)
+            .onPreviewKeyEvent { onRemoteKey(it) }
+            .focusRequester(rootFocus)
+            .focusable()
     ) {
         key(engine) {
             AndroidView(
@@ -630,7 +731,7 @@ fun PlayerScreen(vm: AppViewModel, request: PlayRequest) {
                         .padding(horizontal = 16.dp, vertical = 14.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    IconButton(onClick = { vm.back() }) {
+                    IconButton(onClick = { vm.back() }, modifier = Modifier.focusRing(24.dp)) {
                         Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Retour", tint = Color.White, modifier = Modifier.size(30.dp))
                     }
                     Spacer(Modifier.width(8.dp))
@@ -683,7 +784,7 @@ fun PlayerScreen(vm: AppViewModel, request: PlayRequest) {
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         RoundButton(Icons.Filled.Replay10, "Reculer", 64) { seekBy(-vm.seekStepSeconds * 1000L) }
-                        RoundButton(if (isPlaying) Icons.Filled.Pause else Icons.Filled.PlayArrow, "Lecture/Pause", 84) {
+                        RoundButton(if (isPlaying) Icons.Filled.Pause else Icons.Filled.PlayArrow, "Lecture/Pause", 84, Modifier.focusRequester(playFocus)) {
                             if (engine.isPlaying) engine.pause() else engine.play()
                             poke()
                         }
@@ -772,6 +873,18 @@ fun PlayerScreen(vm: AppViewModel, request: PlayRequest) {
             )
         }
 
+        if (numEntry.isNotEmpty()) {
+            Text(
+                numEntry, color = Color.White, fontSize = 54.sp, fontWeight = FontWeight.Bold,
+                modifier = Modifier
+                    .align(Alignment.TopEnd)
+                    .padding(36.dp)
+                    .clip(RoundedCornerShape(16.dp))
+                    .background(Color.Black.copy(alpha = 0.7f))
+                    .padding(horizontal = 26.dp, vertical = 8.dp),
+            )
+        }
+
         if (showList && live != null) {
             ChannelPanel(
                 vm = vm, channels = channels, current = liveIndex,
@@ -841,9 +954,9 @@ private fun PictureChoice(label: String, options: List<String>, selected: Int, o
 }
 
 @Composable
-private fun RoundButton(icon: ImageVector, desc: String, sizeDp: Int, onClick: () -> Unit) {
+private fun RoundButton(icon: ImageVector, desc: String, sizeDp: Int, modifier: Modifier = Modifier, onClick: () -> Unit) {
     Box(
-        Modifier
+        modifier
             .size(sizeDp.dp)
             .clip(CircleShape)
             .background(Color.Black.copy(alpha = 0.45f))
@@ -856,7 +969,7 @@ private fun RoundButton(icon: ImageVector, desc: String, sizeDp: Int, onClick: (
 
 @Composable
 private fun BarButton(icon: ImageVector, desc: String, tint: Color = Color.White, onClick: () -> Unit) {
-    IconButton(onClick = onClick, modifier = Modifier.size(56.dp)) {
+    IconButton(onClick = onClick, modifier = Modifier.focusRing(28.dp).size(56.dp)) {
         Icon(icon, contentDescription = desc, tint = tint, modifier = Modifier.size(30.dp))
     }
 }
@@ -872,12 +985,14 @@ private fun ChannelPanel(
 ) {
     val state = rememberLazyListState(initialFirstVisibleItemIndex = (current - 3).coerceAtLeast(0))
     Box(Modifier.fillMaxSize()) {
-        // zone transparente à gauche : appui = fermer
+        // zone transparente à gauche : appui = fermer (pas sélectionnable à la télécommande)
         Box(
             Modifier
                 .fillMaxSize()
-                .clickable(onClick = onClose)
+                .pointerInput(Unit) { detectTapGestures { onClose() } }
         )
+        val currentFocus = remember { FocusRequester() }
+        LaunchedEffect(Unit) { try { currentFocus.requestFocus() } catch (_: IllegalStateException) { } }
         Column(
             modifier
                 .width(400.dp)
@@ -892,6 +1007,7 @@ private fun ChannelPanel(
                     Row(
                         Modifier
                             .fillMaxWidth()
+                            .then(if (i == current) Modifier.focusRequester(currentFocus) else Modifier)
                             .background(if (i == current) Accent.copy(alpha = 0.22f) else Color.Transparent)
                             .clickable { onPick(i) }
                             .padding(horizontal = 14.dp, vertical = 10.dp),
