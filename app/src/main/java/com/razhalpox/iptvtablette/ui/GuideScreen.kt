@@ -1,5 +1,12 @@
 package com.razhalpox.iptvtablette.ui
 
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.size
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
@@ -51,8 +58,8 @@ import com.razhalpox.iptvtablette.data.Programme
 import kotlinx.coroutines.launch
 
 private val DP_PER_MIN = 5.dp
-private val CHANNEL_COL = 210.dp
-private val ROW_H = 70.dp
+private val CHANNEL_COL = 230.dp
+private val ROW_H = 78.dp
 private const val MIN = 60_000L
 private const val HALF_HOUR = 30 * MIN
 private const val DAY = 24 * 60 * MIN
@@ -111,38 +118,28 @@ fun GuideScreen(vm: AppViewModel) {
     var selected by remember { mutableStateOf<Pair<Int, Programme>?>(null) }
 
     Column(Modifier.fillMaxSize()) {
-        // Catégories
+        // Jours et catégories
         LazyRow(
-            Modifier
-                .fillMaxWidth()
-                .background(Surface1)
-                .padding(vertical = 8.dp),
+            Modifier.fillMaxWidth(),
+            contentPadding = PaddingValues(horizontal = 14.dp, vertical = 12.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically,
         ) {
-            item { Spacer(Modifier.width(12.dp)) }
-            item {
-                FilterChip(
-                    selected = false, onClick = { scrollToNow(true) },
-                    label = { Text("Maintenant") },
-                    modifier = Modifier.padding(end = 8.dp),
-                    colors = FilterChipDefaults.filterChipColors(containerColor = LiveRed.copy(alpha = 0.25f)),
-                )
-            }
+            item { NxChip("Maintenant", { scrollToNow(true) }, filled = true) }
             items((-pastDays..2).toList()) { off ->
-                FilterChip(
-                    selected = off == viewDayOffset, onClick = { scrollToDay(off) },
-                    label = { Text(dayLabel(off)) },
-                    modifier = Modifier.padding(end = if (off == 2) 16.dp else 8.dp),
-                    colors = FilterChipDefaults.filterChipColors(selectedContainerColor = VIOLET_CHIP, selectedLabelColor = Color.White),
+                NxChip(dayLabel(off), { scrollToDay(off) }, filled = off == viewDayOffset)
+            }
+            item {
+                Box(
+                    Modifier
+                        .padding(horizontal = 6.dp)
+                        .width(1.dp)
+                        .height(28.dp)
+                        .background(Separator)
                 )
             }
             items(categories) { c ->
-                FilterChip(
-                    selected = c.id == cat,
-                    onClick = { vm.saveLiveCategory(c.id) },
-                    label = { Text(c.name, maxLines = 1) },
-                    modifier = Modifier.padding(end = 8.dp),
-                    colors = FilterChipDefaults.filterChipColors(selectedContainerColor = Accent, selectedLabelColor = Color.Black),
-                )
+                NxChip(c.name, { vm.saveLiveCategory(c.id) }, outlinedAccent = c.id == cat)
             }
         }
 
@@ -158,11 +155,11 @@ fun GuideScreen(vm: AppViewModel) {
         Row(
             Modifier
                 .fillMaxWidth()
-                .height(34.dp)
-                .background(Bg)
+                .padding(horizontal = 8.dp)
+                .height(40.dp)
         ) {
             Box(Modifier.width(CHANNEL_COL).fillMaxHeight(), contentAlignment = Alignment.CenterStart) {
-                Text(viewDay.replaceFirstChar { it.uppercase() }, color = Accent, fontWeight = FontWeight.Bold, modifier = Modifier.padding(start = 16.dp))
+                Text(viewDay.replaceFirstChar { it.uppercase() }, color = AccentBright, fontSize = 18.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(start = 12.dp))
             }
             Box(
                 Modifier
@@ -174,44 +171,64 @@ fun GuideScreen(vm: AppViewModel) {
                     while (t < minOf(gridEnd, visTo)) {
                         val label = if (formatTime(t) == "00:00") formatDay(t) else formatTime(t)
                         Text(
-                            label, color = TextDim, fontSize = 13.sp,
+                            label, color = TextMain, fontSize = 14.sp, fontWeight = FontWeight.Medium,
                             modifier = Modifier
                                 .offset(x = xOf(t))
                                 .align(Alignment.CenterStart)
-                                .padding(start = 6.dp),
+                                .padding(start = 6.dp, bottom = 8.dp),
+                        )
+                        Box(
+                            Modifier
+                                .offset(x = xOf(t))
+                                .align(Alignment.BottomStart)
+                                .width(1.dp)
+                                .height(6.dp)
+                                .background(TextDim.copy(alpha = 0.6f))
                         )
                         t += HALF_HOUR
                     }
                     NowLine(xOf(vm.now))
+                    // pastille au-dessus de la ligne « maintenant »
+                    Box(
+                        Modifier
+                            .offset(x = xOf(vm.now) - 2.dp)
+                            .align(Alignment.BottomStart)
+                            .size(12.dp)
+                            .glow(Accent, 6.dp, 6.dp, 0.5f)
+                            .clip(androidx.compose.foundation.shape.CircleShape)
+                            .background(AccentBright)
+                    )
                 }
             }
         }
-        HorizontalDivider(color = Surface3)
-
         if (channels.isEmpty()) {
             EmptyMessage("Aucune chaîne dans cette catégorie.")
             return@Column
         }
 
-        LazyColumn(Modifier.fillMaxSize()) {
+        LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 12.dp)) {
             itemsIndexed(channels) { index, ch ->
                 Row(
                     Modifier
                         .fillMaxWidth()
                         .height(ROW_H)
+                        .padding(horizontal = 8.dp, vertical = 3.dp)
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(Color(0xFF0C131B))
+                        .border(1.dp, Color(0xFF18202B), RoundedCornerShape(12.dp))
                 ) {
                     Row(
                         Modifier
                             .width(CHANNEL_COL)
                             .fillMaxHeight()
-                            .background(Surface1)
+                            .background(Brush.horizontalGradient(listOf(Color(0xFF111A24), Color(0xFF0C131B))))
                             .clickable { vm.playChannel(channels, index) }
                             .padding(horizontal = 10.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        ChannelLogo(ch.logo, ch.name, 44.dp)
-                        Spacer(Modifier.width(10.dp))
-                        Text(ch.name, fontSize = 14.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                        ChannelLogo(ch.logo, ch.name, 54.dp)
+                        Spacer(Modifier.width(12.dp))
+                        Text(ch.name, fontSize = 15.sp, fontWeight = FontWeight.Medium, maxLines = 2, overflow = TextOverflow.Ellipsis, lineHeight = 19.sp)
                     }
                     Box(
                         Modifier
@@ -226,8 +243,8 @@ fun GuideScreen(vm: AppViewModel) {
                                     Modifier
                                         .fillMaxSize()
                                         .padding(2.dp)
-                                        .clip(RoundedCornerShape(6.dp))
-                                        .background(Surface1)
+                                        .clip(RoundedCornerShape(10.dp))
+                                        .background(Color(0xFF0F1620))
                                         .clickable { vm.playChannel(channels, index) },
                                     contentAlignment = Alignment.CenterStart,
                                 ) {
@@ -258,7 +275,6 @@ fun GuideScreen(vm: AppViewModel) {
                         }
                     }
                 }
-                HorizontalDivider(color = Bg)
             }
         }
     }
@@ -282,46 +298,52 @@ fun GuideScreen(vm: AppViewModel) {
 
 @Composable
 private fun NowLine(x: androidx.compose.ui.unit.Dp) {
-    Box(
-        Modifier
-            .offset(x = x)
-            .width(2.dp)
-            .fillMaxHeight()
-            .background(LiveRed)
-    )
+    GlowLine(Modifier.offset(x = x - 4.dp))
 }
 
 @Composable
 private fun ProgrammeCell(p: Programme, now: Long, catchup: Boolean, modifier: Modifier, onClick: () -> Unit) {
     val isNow = p.start <= now && p.stop > now
     val isPast = p.stop <= now
-    val bg = when {
-        isNow -> Accent.copy(alpha = 0.28f)
-        isPast -> Surface1
-        else -> Surface2
+    val shape = RoundedCornerShape(10.dp)
+    val look = when {
+        isNow -> Modifier
+            .clip(shape)
+            .background(Brush.verticalGradient(listOf(Accent.copy(alpha = 0.92f), AccentDeep)))
+            .border(1.5.dp, AccentBright.copy(alpha = 0.9f), shape)
+        isPast -> Modifier
+            .clip(shape)
+            .background(Color(0xFF0F1620))
+        else -> Modifier
+            .clip(shape)
+            .background(Brush.verticalGradient(listOf(Color(0xFF17222F), Color(0xFF111A25))))
+            .border(1.dp, Separator, shape)
     }
     Box(
         modifier
             .fillMaxHeight()
-            .padding(2.dp)
-            .clip(RoundedCornerShape(6.dp))
-            .background(bg)
+            .padding(3.dp)
+            .then(look)
             .clickable(onClick = onClick)
-            .padding(horizontal = 8.dp, vertical = 6.dp),
+            .padding(horizontal = 10.dp, vertical = 6.dp),
+        contentAlignment = Alignment.CenterStart,
     ) {
         Column {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 if (catchup) {
-                    Icon(Icons.Filled.History, contentDescription = null, tint = Accent, modifier = Modifier.height(14.dp))
+                    Icon(Icons.Filled.History, contentDescription = null, tint = if (isNow) Color.White else AccentBright, modifier = Modifier.height(15.dp))
                     Spacer(Modifier.width(4.dp))
                 }
                 Text(
-                    p.title.ifBlank { "Sans titre" }, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                    fontWeight = if (isNow) FontWeight.Bold else FontWeight.Normal,
+                    p.title.ifBlank { "Sans titre" }, fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                    fontWeight = if (isNow) FontWeight.SemiBold else FontWeight.Medium,
                     color = if (isPast) TextDim else Color.White,
                 )
             }
-            Text("${formatTime(p.start)} – ${formatTime(p.stop)}", fontSize = 12.sp, color = TextDim, maxLines = 1)
+            Text(
+                "${formatTime(p.start)} – ${formatTime(p.stop)}", fontSize = 13.sp, maxLines = 1,
+                color = if (isNow) Color.White.copy(alpha = 0.85f) else TextDim,
+            )
         }
     }
 }

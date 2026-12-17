@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -78,10 +79,12 @@ fun LiveScreen(vm: AppViewModel) {
                 Modifier.weight(1f),
             )
         } else {
-            LazyColumn(state = state, modifier = Modifier.weight(1f)) {
+            LazyColumn(
+                state = state, modifier = Modifier.weight(1f),
+                contentPadding = androidx.compose.foundation.layout.PaddingValues(start = 6.dp, end = 12.dp, top = 8.dp, bottom = 12.dp),
+            ) {
                 itemsIndexed(channels) { index, ch ->
                     ChannelRow(vm, ch, onClick = { vm.playChannel(channels, index) })
-                    HorizontalDivider(color = Surface2)
                 }
             }
         }
@@ -97,8 +100,10 @@ fun ChannelRow(vm: AppViewModel, ch: Channel, onClick: () -> Unit) {
     Row(
         Modifier
             .fillMaxWidth()
+            .padding(horizontal = 6.dp, vertical = 5.dp)
+            .card(16.dp)
             .combinedClickable(onClick = onClick, onLongClick = { vm.toggleFavorite(ch.key) })
-            .padding(horizontal = 16.dp, vertical = 10.dp),
+            .padding(horizontal = 14.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         if (vm.showChannelNumbers) {
@@ -107,12 +112,12 @@ fun ChannelRow(vm: AppViewModel, ch: Channel, onClick: () -> Unit) {
                 modifier = Modifier.width(48.dp),
             )
         }
-        ChannelLogo(ch.logo, ch.name, 56.dp)
-        Spacer(Modifier.width(14.dp))
+        ChannelLogo(ch.logo, ch.name, 68.dp)
+        Spacer(Modifier.width(18.dp))
         Column(Modifier.weight(1f)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
-                    ch.name, fontSize = 17.sp, fontWeight = FontWeight.SemiBold, maxLines = 1,
+                    ch.name, fontSize = 18.sp, fontWeight = FontWeight.Bold, maxLines = 1,
                     overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false),
                 )
 
@@ -120,23 +125,20 @@ fun ChannelRow(vm: AppViewModel, ch: Channel, onClick: () -> Unit) {
             if (prog != null) {
                 Text(
                     "${formatTime(prog.start)} – ${formatTime(prog.stop)}  ${prog.title}",
-                    color = Color(0xFFCBD3DD), fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                    color = Color(0xFFE6EBF2), fontSize = 16.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.padding(top = 2.dp),
                 )
                 val f = ((now - prog.start).toFloat() / (prog.stop - prog.start).toFloat()).coerceIn(0f, 1f)
-                LinearProgressIndicator(
-                    progress = { f },
-                    modifier = Modifier
-                        .fillMaxWidth(0.6f)
-                        .padding(vertical = 4.dp)
-                        .height(3.dp),
-                    color = Accent,
-                    trackColor = Surface3,
-                    drawStopIndicator = {},
+                GlowProgress(
+                    f,
+                    Modifier
+                        .fillMaxWidth(0.62f)
+                        .padding(vertical = 3.dp),
                 )
                 if (next != null && vm.showNextProgramme) {
                     Text(
                         "Ensuite : ${formatTime(next.start)}  ${next.title}",
-                        color = TextDim, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                        color = TextDim, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
                     )
                 }
             } else if (vm.epgLoading) {
@@ -145,14 +147,15 @@ fun ChannelRow(vm: AppViewModel, ch: Channel, onClick: () -> Unit) {
         }
         if (vm.canReplay(ch)) {
             IconButton(onClick = { vm.navigate(Screen.Replay(ch)) }) {
-                Icon(Icons.Filled.History, contentDescription = "Replay de la chaîne", tint = Accent)
+                Icon(Icons.Filled.History, contentDescription = "Replay de la chaîne", tint = AccentBright, modifier = Modifier.size(28.dp))
             }
         }
         IconButton(onClick = { vm.toggleFavorite(ch.key) }) {
             Icon(
                 if (fav) Icons.Filled.Star else Icons.Filled.StarBorder,
                 contentDescription = if (fav) "Retirer des favoris" else "Ajouter aux favoris",
-                tint = if (fav) Color(0xFFFFC94D) else TextDim,
+                tint = if (fav) Color(0xFFFFC94D) else Color(0xFFDCE3EC),
+                modifier = Modifier.size(28.dp),
             )
         }
     }

@@ -5,6 +5,13 @@ import androidx.compose.foundation.Image
 import androidx.compose.ui.res.painterResource
 import com.razhalpox.iptvtablette.R
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -78,7 +85,7 @@ fun AppRoot(vm: AppViewModel) {
     val density = LocalDensity.current
     val scaled = Density(density.density, density.fontScale * TEXT_SCALES.getOrElse(vm.textScale) { 1f })
     CompositionLocalProvider(LocalDensity provides scaled) {
-    Surface(color = Bg, contentColor = Color.White, modifier = Modifier.fillMaxSize()) {
+    Surface(color = Bg, contentColor = TextMain, modifier = Modifier.fillMaxSize()) {
         holder.SaveableStateProvider(key) {
             when (screen) {
                 is Screen.Setup -> Box(Modifier.safeDrawingPadding()) { SetupScreen(vm, screen.editIndex) }
@@ -113,54 +120,7 @@ private fun iconFor(t: Tab): ImageVector = when (t) {
 fun MainScreen(vm: AppViewModel) {
     val tabHolder = rememberSaveableStateHolder()
     Row(Modifier.fillMaxSize()) {
-        NavigationRail(
-            containerColor = Surface1,
-            modifier = Modifier.fillMaxHeight(),
-            header = {
-                Image(
-                    painter = painterResource(R.drawable.logo_nexora),
-                    contentDescription = "Nexora",
-                    modifier = Modifier.size(60.dp),
-                )
-            },
-        ) {
-            Spacer(Modifier.height(8.dp))
-            Tab.entries.forEach { t ->
-                NavigationRailItem(
-                    selected = vm.tab == t,
-                    onClick = { vm.tab = t },
-                    icon = { Icon(iconFor(t), contentDescription = t.label, modifier = Modifier.size(26.dp)) },
-                    label = { Text(t.label, fontSize = 11.sp, textAlign = TextAlign.Center, maxLines = 2) },
-                    colors = NavigationRailItemDefaults.colors(
-                        selectedIconColor = Color.Black,
-                        selectedTextColor = Accent,
-                        indicatorColor = Accent,
-                        unselectedIconColor = TextDim,
-                        unselectedTextColor = TextDim,
-                    ),
-                    modifier = Modifier.padding(vertical = 2.dp),
-                )
-            }
-            if (vm.parentalPin.isNotEmpty()) {
-                Spacer(Modifier.weight(1f))
-                var askPin by remember { mutableStateOf(false) }
-                IconButton(onClick = { if (vm.parentalUnlocked) vm.relockParental() else askPin = true }) {
-                    Icon(
-                        if (vm.parentalUnlocked) Icons.Filled.LockOpen else Icons.Filled.Lock,
-                        contentDescription = if (vm.parentalUnlocked) "Reverrouiller" else "Déverrouiller le contrôle parental",
-                        tint = if (vm.parentalUnlocked) LiveRed else TextDim,
-                    )
-                }
-                Spacer(Modifier.height(12.dp))
-                if (askPin) {
-                    PinDialog(
-                        title = "Déverrouiller le contrôle parental",
-                        onDismiss = { askPin = false },
-                        onPin = { pin -> vm.unlockParental(pin).also { if (it) askPin = false } },
-                    )
-                }
-            }
-        }
+        SideRail(vm)
         Column(Modifier.weight(1f)) {
             val msg = vm.loadingMessage
             if (msg != null) {
@@ -193,6 +153,80 @@ fun MainScreen(vm: AppViewModel) {
                         Tab.SEARCH -> SearchScreen(vm)
                         Tab.SETTINGS -> SettingsScreen(vm)
                     }
+                }
+            }
+        }
+    }
+}
+
+/** Menu latéral : logo, rubriques en pastilles, arc lumineux en bas. */
+@Composable
+private fun SideRail(vm: AppViewModel) {
+    Box(
+        Modifier
+            .width(168.dp)
+            .fillMaxHeight()
+            .background(RailBg)
+            .clipToBounds()
+            .railArc()
+            .drawBehind {
+                // filet de séparation à droite
+                drawLine(Separator, androidx.compose.ui.geometry.Offset(size.width - 1f, 0f), androidx.compose.ui.geometry.Offset(size.width - 1f, size.height), 1.5f)
+            }
+    ) {
+        Column(
+            Modifier
+                .fillMaxSize()
+                .padding(vertical = 14.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            Image(
+                painter = painterResource(R.drawable.logo_nexora),
+                contentDescription = "Nexora",
+                modifier = Modifier.size(92.dp),
+            )
+            Spacer(Modifier.height(18.dp))
+            Tab.entries.forEach { t ->
+                val sel = vm.tab == t
+                val shape = RoundedCornerShape(14.dp)
+                Row(
+                    Modifier
+                        .padding(horizontal = 10.dp, vertical = 3.dp)
+                        .fillMaxWidth()
+                        .then(if (sel) Modifier.selection(14.dp) else Modifier.clip(shape))
+                        .clickable { vm.tab = t }
+                        .padding(horizontal = 12.dp, vertical = 13.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Icon(
+                        iconFor(t), contentDescription = null,
+                        tint = if (sel) Color.White else Color(0xFFDCE3EC),
+                        modifier = Modifier.size(24.dp),
+                    )
+                    Spacer(Modifier.width(12.dp))
+                    Text(
+                        t.label, fontSize = 14.sp, maxLines = 2, lineHeight = 17.sp,
+                        color = if (sel) Color.White else TextMain,
+                        fontWeight = if (sel) FontWeight.SemiBold else FontWeight.Medium,
+                    )
+                }
+            }
+            if (vm.parentalPin.isNotEmpty()) {
+                Spacer(Modifier.weight(1f))
+                var askPin by remember { mutableStateOf(false) }
+                IconButton(onClick = { if (vm.parentalUnlocked) vm.relockParental() else askPin = true }) {
+                    Icon(
+                        if (vm.parentalUnlocked) Icons.Filled.LockOpen else Icons.Filled.Lock,
+                        contentDescription = if (vm.parentalUnlocked) "Reverrouiller" else "Déverrouiller le contrôle parental",
+                        tint = if (vm.parentalUnlocked) LiveRed else TextDim,
+                    )
+                }
+                if (askPin) {
+                    PinDialog(
+                        title = "Déverrouiller le contrôle parental",
+                        onDismiss = { askPin = false },
+                        onPin = { pin -> vm.unlockParental(pin).also { if (it) askPin = false } },
+                    )
                 }
             }
         }

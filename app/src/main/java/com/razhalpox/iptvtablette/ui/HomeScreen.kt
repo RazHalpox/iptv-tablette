@@ -6,6 +6,7 @@ import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -287,49 +288,38 @@ private fun HeroBanner(vm: AppViewModel, hero: List<HeroItem>) {
                         .padding(start = 36.dp, bottom = 34.dp)
                         .widthIn(max = 600.dp),
                 ) {
-                    Text(h.label, color = Accent, fontSize = 13.sp, fontWeight = FontWeight.Bold, letterSpacing = 3.sp)
-                    Spacer(Modifier.height(6.dp))
-                    Text(h.title, fontSize = 40.sp, lineHeight = 44.sp, fontWeight = FontWeight.Black, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                    if (h.meta.isNotBlank()) Text(h.meta, color = Color(0xFFCBD3DD), fontSize = 15.sp, modifier = Modifier.padding(top = 6.dp))
+                    Text(h.label, color = AccentBright, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 3.sp)
+                    Spacer(Modifier.height(8.dp))
+                    Text(
+                        h.title, fontSize = 44.sp, lineHeight = 50.sp, fontWeight = FontWeight.ExtraBold, maxLines = 2,
+                        overflow = TextOverflow.Ellipsis, color = Color.White, letterSpacing = (-0.5).sp,
+                    )
+                    if (h.meta.isNotBlank()) Text(h.meta, color = Color(0xFFE6EBF2), fontSize = 18.sp, modifier = Modifier.padding(top = 8.dp))
                     if (h.plot.isNotBlank()) {
                         Text(
-                            h.plot, color = Color(0xFFDDE3EA), fontSize = 15.sp, lineHeight = 21.sp, maxLines = 3,
+                            h.plot, color = Color(0xFFDDE3EA), fontSize = 16.sp, lineHeight = 23.sp, maxLines = 3,
                             overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 10.dp),
                         )
                     }
-                    Spacer(Modifier.height(18.dp))
-                    Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Spacer(Modifier.height(22.dp))
+                    Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
                         val m = h.movie
                         val se = h.series
-                        Button(
-                            onClick = {
-                                if (m != null) vm.playMovie(m) else if (se != null) vm.navigate(Screen.SeriesDetail(se))
-                            },
-                            colors = ButtonDefaults.buttonColors(containerColor = Color.White, contentColor = Color.Black),
-                            shape = RoundedCornerShape(8.dp),
-                            modifier = Modifier.height(50.dp),
-                        ) {
-                            Icon(Icons.Filled.PlayArrow, contentDescription = null)
-                            Spacer(Modifier.width(6.dp))
-                            val label = when {
-                                se != null -> "Voir les épisodes"
-                                m != null && vm.prefs.getResume(m.key) > 0 -> "Reprendre"
-                                else -> "Lecture"
-                            }
-                            Text(label, fontSize = 17.sp, fontWeight = FontWeight.Bold)
+                        val label = when {
+                            se != null -> "Voir les épisodes"
+                            m != null && vm.prefs.getResume(m.key) > 0 -> "Reprendre"
+                            else -> "Lecture"
                         }
-                        Button(
-                            onClick = {
-                                if (m != null) vm.navigate(Screen.MovieDetail(m)) else if (se != null) vm.navigate(Screen.SeriesDetail(se))
-                            },
-                            colors = ButtonDefaults.buttonColors(containerColor = Color.White.copy(alpha = 0.22f), contentColor = Color.White),
-                            shape = RoundedCornerShape(8.dp),
-                            modifier = Modifier.height(50.dp),
-                        ) {
-                            Icon(Icons.Filled.Info, contentDescription = null)
-                            Spacer(Modifier.width(6.dp))
-                            Text("Plus d'infos", fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
-                        }
+                        PrimaryButton(
+                            label,
+                            { if (m != null) vm.playMovie(m) else if (se != null) vm.navigate(Screen.SeriesDetail(se)) },
+                            icon = Icons.Filled.PlayArrow, height = 56.dp,
+                        )
+                        GhostButton(
+                            "Plus d'infos",
+                            { if (m != null) vm.navigate(Screen.MovieDetail(m)) else if (se != null) vm.navigate(Screen.SeriesDetail(se)) },
+                            icon = Icons.Filled.Info, height = 56.dp,
+                        )
                     }
                 }
             }
@@ -342,13 +332,14 @@ private fun HeroBanner(vm: AppViewModel, hero: List<HeroItem>) {
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             hero.indices.forEach { k ->
-                val w by animateFloatAsState(if (k == i) 26f else 8f, label = "point")
+                val w by animateFloatAsState(if (k == i) 34f else 9f, label = "point")
                 Box(
                     Modifier
-                        .height(8.dp)
+                        .height(9.dp)
                         .width(w.dp)
+                        .then(if (k == i) Modifier.glow(Accent, 6.dp, 5.dp, 0.4f) else Modifier)
                         .clip(CircleShape)
-                        .background(if (k == i) Color.White else Color.White.copy(alpha = 0.35f))
+                        .background(if (k == i) AccentBright else Color.White.copy(alpha = 0.4f))
                         .clickable { idx = k }
                 )
             }
@@ -365,24 +356,32 @@ private fun TopCard(rank: Int, poster: String?, title: String, onClick: () -> Un
             .height(225.dp)
             .clickable(onClick = onClick),
     ) {
+        // Chiffre en acier bleuté, avec un liseré clair
         Text(
             rank.toString(),
-            fontSize = 170.sp, fontWeight = FontWeight.Black, color = Bg, lineHeight = 170.sp,
-            style = androidx.compose.ui.text.TextStyle(drawStyle = androidx.compose.ui.graphics.drawscope.Stroke(width = 7f)),
-            modifier = Modifier.align(Alignment.BottomStart).padding(bottom = 0.dp),
-        )
-        Text(
-            rank.toString(),
-            fontSize = 170.sp, fontWeight = FontWeight.Black, color = Color(0xFF2A3350), lineHeight = 170.sp,
+            fontSize = 170.sp, fontWeight = FontWeight.Black, lineHeight = 170.sp,
+            style = androidx.compose.ui.text.TextStyle(
+                brush = Brush.verticalGradient(listOf(Color(0xFF6F8BA0), Color(0xFF2A3D4D), Color(0xFF121C26))),
+            ),
             modifier = Modifier.align(Alignment.BottomStart),
         )
+        Text(
+            rank.toString(),
+            fontSize = 170.sp, fontWeight = FontWeight.Black, lineHeight = 170.sp,
+            color = Color(0xFFB8D0E0).copy(alpha = 0.35f),
+            style = androidx.compose.ui.text.TextStyle(drawStyle = androidx.compose.ui.graphics.drawscope.Stroke(width = 3f)),
+            modifier = Modifier.align(Alignment.BottomStart),
+        )
+        val shape = RoundedCornerShape(14.dp)
         Box(
             Modifier
                 .align(Alignment.BottomEnd)
                 .width(150.dp)
                 .aspectRatio(2f / 3f)
-                .clip(RoundedCornerShape(10.dp))
-                .background(Surface2),
+                .then(if (rank == 1) Modifier.glow(Accent, 16.dp, 14.dp, 0.36f) else Modifier)
+                .clip(shape)
+                .background(Surface2)
+                .border(if (rank == 1) 2.dp else 1.dp, if (rank == 1) AccentBright else Color.White.copy(alpha = 0.14f), shape),
             contentAlignment = Alignment.Center,
         ) {
             Text(title, color = TextDim, fontSize = 13.sp, maxLines = 3, modifier = Modifier.padding(8.dp))
@@ -410,7 +409,7 @@ private fun Section(title: String, onSeeAll: (() -> Unit)? = null, content: @Com
                 .padding(start = 28.dp, end = 20.dp, bottom = 10.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Text(title, fontSize = 21.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(title, fontSize = 24.sp, fontWeight = FontWeight.SemiBold, color = Color.White, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
             if (onSeeAll != null) {
                 Row(
                     Modifier
@@ -419,8 +418,8 @@ private fun Section(title: String, onSeeAll: (() -> Unit)? = null, content: @Com
                         .padding(horizontal = 10.dp, vertical = 6.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Text("Tout voir", color = Accent, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
-                    Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null, tint = Accent, modifier = Modifier.size(18.dp))
+                    Text("Tout voir", color = AccentBright, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+                    Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null, tint = AccentBright, modifier = Modifier.size(20.dp))
                 }
             }
         }
@@ -464,8 +463,9 @@ private fun ContinueCard(vm: AppViewModel, item: ContinueItem) {
             Modifier
                 .fillMaxWidth()
                 .aspectRatio(16f / 9f)
-                .clip(RoundedCornerShape(12.dp))
+                .clip(RoundedCornerShape(14.dp))
                 .background(Surface2)
+                .border(1.dp, Color.White.copy(alpha = 0.14f), RoundedCornerShape(14.dp))
                 .clickable { vm.resume(item) },
         ) {
             if (!item.image.isNullOrBlank()) {
@@ -500,7 +500,7 @@ private fun ContinueCard(vm: AppViewModel, item: ContinueItem) {
                     .align(Alignment.BottomCenter)
                     .fillMaxWidth()
                     .height(4.dp),
-                color = Accent, trackColor = Color.White.copy(alpha = 0.25f), drawStopIndicator = {}, gapSize = 0.dp,
+                color = AccentBright, trackColor = Steel, drawStopIndicator = {}, gapSize = 0.dp,
             )
         }
         Text(item.title, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 8.dp))
@@ -520,8 +520,9 @@ private fun LiveTile(vm: AppViewModel, ch: Channel, onClick: () -> Unit) {
             Modifier
                 .fillMaxWidth()
                 .aspectRatio(16f / 9f)
-                .clip(RoundedCornerShape(12.dp))
-                .background(Brush.linearGradient(listOf(Surface2, Surface3)))
+                .clip(RoundedCornerShape(14.dp))
+                .background(CardBrush)
+                .border(1.dp, Separator, RoundedCornerShape(14.dp))
                 .clickable(onClick = onClick),
             contentAlignment = Alignment.Center,
         ) {
@@ -552,7 +553,7 @@ private fun LiveTile(vm: AppViewModel, ch: Channel, onClick: () -> Unit) {
                         .align(Alignment.BottomCenter)
                         .fillMaxWidth()
                         .height(4.dp),
-                    color = LiveRed, trackColor = Color.White.copy(alpha = 0.2f), drawStopIndicator = {}, gapSize = 0.dp,
+                    color = AccentBright, trackColor = Steel, drawStopIndicator = {}, gapSize = 0.dp,
                 )
             }
         }

@@ -102,30 +102,31 @@ fun SettingsScreen(vm: AppViewModel) {
         // Rubriques
         LazyColumn(
             Modifier
-                .width(280.dp)
+                .padding(start = 12.dp, top = 12.dp, bottom = 12.dp)
+                .width(300.dp)
                 .fillMaxHeight()
-                .background(Surface1)
+                .panel(18.dp),
+            contentPadding = androidx.compose.foundation.layout.PaddingValues(bottom = 12.dp),
         ) {
             item {
-                Text("Réglages", fontSize = 26.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(20.dp))
+                Text("Réglages", fontSize = 32.sp, fontWeight = FontWeight.Bold, color = Color.White, modifier = Modifier.padding(start = 22.dp, top = 20.dp, bottom = 14.dp))
             }
             items(Section.entries) { s ->
                 val sel = s == section
                 Row(
                     Modifier
+                        .padding(horizontal = 12.dp, vertical = 3.dp)
                         .fillMaxWidth()
-                        .padding(horizontal = 10.dp, vertical = 2.dp)
-                        .clip(RoundedCornerShape(10.dp))
-                        .background(if (sel) Accent.copy(alpha = 0.2f) else Color.Transparent)
+                        .then(if (sel) Modifier.selection(14.dp, 12.dp) else Modifier.clip(RoundedCornerShape(14.dp)))
                         .clickable { section = s }
-                        .padding(horizontal = 14.dp, vertical = 14.dp),
+                        .padding(horizontal = 16.dp, vertical = 15.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Icon(s.icon, contentDescription = null, tint = if (sel) Accent else TextDim, modifier = Modifier.size(22.dp))
-                    Spacer(Modifier.width(14.dp))
+                    Icon(s.icon, contentDescription = null, tint = if (sel) Color.White else Color(0xFFDCE3EC), modifier = Modifier.size(24.dp))
+                    Spacer(Modifier.width(16.dp))
                     Text(
-                        s.title, fontSize = 16.sp, modifier = Modifier.weight(1f),
-                        color = if (sel) Accent else Color.White,
+                        s.title, fontSize = 17.sp, modifier = Modifier.weight(1f),
+                        color = Color.White,
                         fontWeight = if (sel) FontWeight.SemiBold else FontWeight.Normal,
                     )
                 }
@@ -141,7 +142,7 @@ fun SettingsScreen(vm: AppViewModel) {
                 .widthIn(max = 820.dp),
             verticalArrangement = Arrangement.spacedBy(6.dp),
         ) {
-            Text(section.title, fontSize = 26.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(bottom = 10.dp))
+            Text(section.title, fontSize = 34.sp, fontWeight = FontWeight.Bold, color = Color.White, modifier = Modifier.padding(bottom = 14.dp))
             when (section) {
                 Section.GENERAL -> GeneralSection(vm)
                 Section.PLAYLISTS -> PlaylistsSection(vm)
@@ -163,14 +164,14 @@ fun SettingsScreen(vm: AppViewModel) {
 @Composable
 private fun Group(title: String) {
     Text(
-        title, color = Accent, fontSize = 15.sp, fontWeight = FontWeight.SemiBold,
-        modifier = Modifier.padding(top = 18.dp, bottom = 4.dp),
+        title, color = AccentBright, fontSize = 19.sp, fontWeight = FontWeight.SemiBold,
+        modifier = Modifier.padding(top = 22.dp, bottom = 6.dp),
     )
 }
 
 @Composable
 private fun Hint(text: String) {
-    Text(text, color = TextDim, fontSize = 13.sp, lineHeight = 18.sp)
+    Text(text, color = Color(0xFFC9D1DC), fontSize = 14.sp, lineHeight = 20.sp)
 }
 
 @Composable
@@ -178,19 +179,22 @@ private fun SetSwitch(title: String, subtitle: String?, checked: Boolean, onChan
     Row(
         Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(10.dp))
+            .padding(vertical = 3.dp)
+            .card(16.dp)
             .clickable { onChange(!checked) }
-            .background(Surface1)
-            .padding(horizontal = 18.dp, vertical = 14.dp),
+            .padding(horizontal = 22.dp, vertical = 16.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(Modifier.weight(1f)) {
-            Text(title, fontSize = 16.sp)
-            if (subtitle != null) Text(subtitle, color = TextDim, fontSize = 13.sp)
+            Text(title, fontSize = 18.sp, fontWeight = FontWeight.SemiBold, color = Color.White)
+            if (subtitle != null) Text(subtitle, color = Color(0xFFC9D1DC), fontSize = 14.sp, modifier = Modifier.padding(top = 2.dp))
         }
         Switch(
             checked = checked, onCheckedChange = onChange,
-            colors = SwitchDefaults.colors(checkedTrackColor = Accent, checkedThumbColor = Color.White),
+            colors = SwitchDefaults.colors(
+                checkedTrackColor = Accent, checkedThumbColor = Color.White, checkedBorderColor = AccentBright,
+                uncheckedTrackColor = Color(0xFF1A2330), uncheckedThumbColor = Color(0xFF8A96A6), uncheckedBorderColor = Color(0xFF4A5566),
+            ),
         )
     }
 }
@@ -200,19 +204,20 @@ private fun SetChoice(title: String, subtitle: String?, options: List<String>, s
     Column(
         Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(10.dp))
-            .background(Surface1)
-            .padding(horizontal = 18.dp, vertical = 14.dp)
+            .padding(vertical = 3.dp)
+            .card(16.dp)
+            .padding(horizontal = 22.dp, vertical = 16.dp)
     ) {
-        Text(title, fontSize = 16.sp)
-        if (subtitle != null) Text(subtitle, color = TextDim, fontSize = 13.sp)
-        Spacer(Modifier.height(8.dp))
+        Text(title, fontSize = 18.sp, fontWeight = FontWeight.SemiBold, color = Color.White)
+        if (subtitle != null) Text(subtitle, color = Color(0xFFC9D1DC), fontSize = 14.sp, modifier = Modifier.padding(top = 2.dp))
+        Spacer(Modifier.height(12.dp))
         SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
             options.forEachIndexed { i, o ->
                 SegmentedButton(
                     selected = i == selected, onClick = { onSelect(i) },
                     shape = SegmentedButtonDefaults.itemShape(i, options.size),
-                ) { Text(o, fontSize = 13.sp, maxLines = 1) }
+                    colors = nxSegmentColors(),
+                ) { Text(o, fontSize = 15.sp, maxLines = 1, fontWeight = if (i == selected) FontWeight.SemiBold else FontWeight.Medium) }
             }
         }
     }
@@ -223,17 +228,17 @@ private fun SetAction(title: String, subtitle: String? = null, danger: Boolean =
     Row(
         Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(10.dp))
-            .background(Surface1)
+            .padding(vertical = 3.dp)
+            .card(16.dp)
             .clickable(onClick = onClick)
-            .padding(horizontal = 18.dp, vertical = 16.dp),
+            .padding(horizontal = 22.dp, vertical = 20.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(Modifier.weight(1f)) {
-            Text(title, fontSize = 16.sp, color = if (danger) LiveRed else Color.White)
-            if (subtitle != null) Text(subtitle, color = TextDim, fontSize = 13.sp)
+            Text(title, fontSize = 18.sp, fontWeight = FontWeight.SemiBold, color = if (danger) LiveRed else Color.White)
+            if (subtitle != null) Text(subtitle, color = Color(0xFFC9D1DC), fontSize = 14.sp)
         }
-        Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null, tint = TextDim)
+        Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null, tint = Color.White)
     }
 }
 
@@ -522,6 +527,7 @@ private fun ParentalSection(vm: AppViewModel) {
             SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
                 listOf("Chaînes", "Films", "Séries").forEachIndexed { i, l ->
                     SegmentedButton(
+                        colors = nxSegmentColors(),
                         selected = type == i, onClick = { type = i },
                         shape = SegmentedButtonDefaults.itemShape(i, 3),
                     ) { Text(l) }
@@ -639,3 +645,14 @@ private fun AboutSection(vm: AppViewModel) {
     Spacer(Modifier.height(8.dp))
     Hint("Nexora ne fournit aucune chaîne ni aucun contenu : l'appli lit uniquement la playlist de ton fournisseur.")
 }
+
+/** Boutons segmentés à la charte : choix actif en cyan profond, contour clair. */
+@Composable
+private fun nxSegmentColors() = SegmentedButtonDefaults.colors(
+    activeContainerColor = AccentDeep,
+    activeContentColor = Color.White,
+    activeBorderColor = AccentBright,
+    inactiveContainerColor = Color.Transparent,
+    inactiveContentColor = TextMain,
+    inactiveBorderColor = Color(0xFF6B7A8C),
+)

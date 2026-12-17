@@ -1,6 +1,8 @@
 package com.razhalpox.iptvtablette.ui
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -22,7 +24,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Star
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -62,11 +63,13 @@ fun formatDuration(ms: Long): String {
 
 @Composable
 fun ChannelLogo(url: String?, name: String, size: Dp, modifier: Modifier = Modifier) {
+    val shape = RoundedCornerShape(size * 0.2f)
     Box(
         modifier
             .size(size)
-            .clip(RoundedCornerShape(8.dp))
-            .background(Surface2),
+            .clip(shape)
+            .background(Brush.verticalGradient(listOf(Color(0xFF1B2633), Color(0xFF0B1118))))
+            .border(1.dp, Separator, shape),
         contentAlignment = Alignment.Center,
     ) {
         if (url.isNullOrBlank()) {
@@ -79,11 +82,16 @@ fun ChannelLogo(url: String?, name: String, size: Dp, modifier: Modifier = Modif
                 model = url, contentDescription = name, contentScale = ContentScale.Fit,
                 modifier = Modifier
                     .fillMaxSize()
-                    .padding(4.dp),
+                    .padding(size * 0.1f),
             )
         }
     }
 }
+
+private val langRegex = Regex("""\b(VOSTFR|VOST|MULTI)\b""", RegexOption.IGNORE_CASE)
+
+/** « VOST » ou « MULTI » si le titre le précise. */
+fun langTag(title: String): String? = langRegex.find(title)?.value?.uppercase()?.let { if (it == "VOSTFR") "VOST" else it }
 
 @Composable
 fun PosterCard(
@@ -94,18 +102,20 @@ fun PosterCard(
     modifier: Modifier = Modifier,
     badge: String? = null,
 ) {
+    val shape = RoundedCornerShape(14.dp)
     Column(
         modifier
-            .clip(RoundedCornerShape(10.dp))
+            .clip(RoundedCornerShape(14.dp))
             .clickable(onClick = onClick)
-            .padding(6.dp)
+            .padding(7.dp)
     ) {
         Box(
             Modifier
                 .fillMaxWidth()
                 .aspectRatio(2f / 3f)
-                .clip(RoundedCornerShape(10.dp))
-                .background(Surface2),
+                .clip(shape)
+                .background(Surface2)
+                .border(1.dp, AccentBright.copy(alpha = 0.22f), shape),
             contentAlignment = Alignment.Center,
         ) {
             Text(title, color = TextDim, fontSize = 13.sp, maxLines = 3, modifier = Modifier.padding(8.dp))
@@ -115,33 +125,45 @@ fun PosterCard(
                     modifier = Modifier.fillMaxSize(),
                 )
             }
+            langTag(title)?.let { tag ->
+                val tabShape = RoundedCornerShape(bottomStart = 8.dp, bottomEnd = 8.dp)
+                Text(
+                    tag, fontSize = 11.sp, color = TextMain, fontWeight = FontWeight.Bold, letterSpacing = 1.sp,
+                    modifier = Modifier
+                        .align(Alignment.TopCenter)
+                        .clip(tabShape)
+                        .background(Petrol.copy(alpha = 0.92f))
+                        .border(1.dp, AccentBright.copy(alpha = 0.55f), tabShape)
+                        .padding(horizontal = 12.dp, vertical = 2.dp),
+                )
+            }
             if (favorite) {
                 Icon(
                     Icons.Filled.Star, contentDescription = "Favori", tint = Color(0xFFFFC94D),
                     modifier = Modifier
                         .align(Alignment.TopEnd)
-                        .padding(6.dp)
+                        .padding(8.dp)
                         .size(22.dp),
                 )
             }
             if (!badge.isNullOrBlank()) {
                 Text(
-                    badge, fontSize = 12.sp, color = Color.Black, fontWeight = FontWeight.Bold,
+                    badge, fontSize = 13.sp, color = OnAccent, fontWeight = FontWeight.Bold,
                     modifier = Modifier
                         .align(Alignment.TopStart)
-                        .padding(6.dp)
-                        .clip(RoundedCornerShape(6.dp))
+                        .padding(8.dp)
+                        .clip(RoundedCornerShape(8.dp))
                         .background(Accent)
-                        .padding(horizontal = 6.dp, vertical = 2.dp),
+                        .padding(horizontal = 7.dp, vertical = 2.dp),
                 )
             }
         }
-        Spacer(Modifier.height(6.dp))
-        Text(title, fontSize = 14.sp, maxLines = 2, overflow = TextOverflow.Ellipsis, color = Color.White)
+        Spacer(Modifier.height(8.dp))
+        Text(title, fontSize = 14.sp, maxLines = 2, overflow = TextOverflow.Ellipsis, color = TextMain, lineHeight = 18.sp)
     }
 }
 
-/** Colonne des catégories, à gauche des listes. */
+/** Colonne des catégories, à gauche des listes (panneau premium). */
 @Composable
 fun CategoryColumn(
     categories: List<Category>,
@@ -152,49 +174,59 @@ fun CategoryColumn(
     onEdit: (() -> Unit)? = null,
 ) {
     val state = rememberLazyListState()
-    LazyColumn(
-        state = state,
-        modifier = modifier
-            .width(260.dp)
+    Column(
+        modifier
+            .padding(start = 12.dp, top = 12.dp, bottom = 12.dp)
+            .width(272.dp)
             .fillMaxHeight()
-            .background(Surface1),
+            .panel(18.dp),
     ) {
-        if (onEdit != null) {
-            item {
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .padding(start = 22.dp, end = 8.dp, top = 12.dp, bottom = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text("Catégories", color = TextMain, fontSize = 17.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+            if (onEdit != null) {
                 Row(
                     Modifier
-                        .fillMaxWidth()
-                        .padding(start = 16.dp, end = 4.dp, top = 6.dp),
+                        .clip(RoundedCornerShape(10.dp))
+                        .clickable(onClick = onEdit)
+                        .padding(horizontal = 10.dp, vertical = 8.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Text("Catégories", color = TextDim, fontSize = 13.sp, modifier = Modifier.weight(1f))
-                    TextButton(onClick = onEdit) {
-                        Icon(Icons.Filled.Edit, contentDescription = null, modifier = Modifier.size(18.dp))
-                        Spacer(Modifier.width(6.dp))
-                        Text("Organiser", fontSize = 13.sp)
-                    }
+                    Icon(Icons.Filled.Edit, contentDescription = null, tint = AccentBright, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text("Organiser", color = AccentBright, fontSize = 15.sp, fontWeight = FontWeight.Medium)
                 }
             }
         }
-        items(categories) { c ->
-            val isSel = c.id == selected
-            Row(
-                Modifier
-                    .fillMaxWidth()
-                    .clickable { onSelect(c.id) }
-                    .background(if (isSel) Accent.copy(alpha = 0.18f) else Color.Transparent)
-                    .padding(horizontal = 16.dp, vertical = 14.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween,
-            ) {
-                Text(
-                    c.name, maxLines = 2, overflow = TextOverflow.Ellipsis,
-                    color = if (isSel) Accent else Color.White,
-                    fontWeight = if (isSel) FontWeight.Bold else FontWeight.Normal,
-                    fontSize = 15.sp,
-                    modifier = Modifier.weight(1f),
-                )
-                Text(count(c.id).toString(), color = TextDim, fontSize = 13.sp, modifier = Modifier.padding(start = 8.dp))
+        LazyColumn(state = state, contentPadding = androidx.compose.foundation.layout.PaddingValues(vertical = 8.dp)) {
+            items(categories) { c ->
+                val isSel = c.id == selected
+                Row(
+                    Modifier
+                        .padding(horizontal = 12.dp, vertical = 3.dp)
+                        .fillMaxWidth()
+                        .then(if (isSel) Modifier.selection(14.dp, 12.dp) else Modifier.clip(RoundedCornerShape(14.dp)))
+                        .clickable { onSelect(c.id) }
+                        .padding(horizontal = 14.dp, vertical = 13.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                ) {
+                    Text(
+                        c.name, maxLines = 2, overflow = TextOverflow.Ellipsis,
+                        color = if (isSel) Color.White else TextMain,
+                        fontWeight = if (isSel) FontWeight.SemiBold else FontWeight.Normal,
+                        fontSize = 16.sp, lineHeight = 20.sp,
+                        modifier = Modifier.weight(1f),
+                    )
+                    Text(
+                        count(c.id).toString(), fontSize = 13.sp, modifier = Modifier.padding(start = 8.dp),
+                        color = if (isSel) Color.White else TextDim,
+                    )
+                }
             }
         }
     }

@@ -1,6 +1,8 @@
 package com.razhalpox.iptvtablette.ui
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -101,9 +103,9 @@ fun MoviesScreen(vm: AppViewModel) {
             var lastCat by rememberSaveable { mutableStateOf(cat) }
             LaunchedEffect(cat) { if (cat != lastCat) { state.scrollToItem(0); lastCat = cat } }
             LazyVerticalGrid(
-                columns = GridCells.Adaptive(150.dp),
+                columns = GridCells.Adaptive(168.dp),
                 state = state,
-                contentPadding = PaddingValues(10.dp),
+                contentPadding = PaddingValues(start = 10.dp, end = 12.dp, top = 10.dp, bottom = 16.dp),
                 modifier = Modifier.weight(1f),
             ) {
                 items(movies) { m ->
@@ -121,7 +123,7 @@ fun MoviesScreen(vm: AppViewModel) {
 @Composable
 private fun DetailHeader(onBack: () -> Unit) {
     IconButton(onClick = onBack) {
-        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Retour", modifier = Modifier.size(28.dp))
+        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Retour", tint = Color.White, modifier = Modifier.size(32.dp))
     }
 }
 
@@ -132,8 +134,44 @@ private fun Backdrop(url: String?) {
             model = url, contentDescription = null, contentScale = ContentScale.Crop,
             modifier = Modifier
                 .fillMaxSize()
-                .alpha(0.18f),
+                .alpha(0.92f),
         )
+        // Fondus vers le fond : texte lisible à gauche, image visible à droite
+        Box(
+            Modifier
+                .fillMaxSize()
+                .background(
+                    Brush.horizontalGradient(
+                        0f to Bg.copy(alpha = 0.96f), 0.38f to Bg.copy(alpha = 0.82f),
+                        0.7f to Bg.copy(alpha = 0.35f), 1f to Bg.copy(alpha = 0.2f),
+                    )
+                )
+        )
+        Box(
+            Modifier
+                .fillMaxSize()
+                .background(Brush.verticalGradient(0.45f to Color.Transparent, 1f to Bg))
+        )
+    }
+}
+
+/** Grande affiche avec contour cyan lumineux. */
+@Composable
+private fun GlowPoster(img: String?, title: String, modifier: Modifier = Modifier) {
+    val shape = RoundedCornerShape(18.dp)
+    Box(
+        modifier
+            .aspectRatio(2f / 3f)
+            .glow(Accent, 22.dp, 18.dp, 0.36f)
+            .clip(shape)
+            .background(Surface2)
+            .border(2.dp, AccentBright, shape),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(title, color = TextDim, fontSize = 15.sp, modifier = Modifier.padding(12.dp))
+        if (!img.isNullOrBlank()) {
+            AsyncImage(model = img, contentDescription = title, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+        }
     }
 }
 
@@ -159,21 +197,10 @@ fun MovieDetailScreen(vm: AppViewModel, movie: Movie) {
         ) {
             Column {
                 DetailHeader { vm.back() }
-                Spacer(Modifier.height(8.dp))
-                Box(
-                    Modifier
-                        .width(260.dp)
-                        .aspectRatio(2f / 3f)
-                        .clip(RoundedCornerShape(12.dp))
-                        .background(Surface2)
-                ) {
-                    val img = info?.poster ?: movie.poster
-                    if (!img.isNullOrBlank()) {
-                        AsyncImage(model = img, contentDescription = movie.name, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
-                    }
-                }
+                Spacer(Modifier.height(10.dp))
+                GlowPoster(info?.poster ?: movie.poster, movie.name, Modifier.width(290.dp))
             }
-            Spacer(Modifier.width(32.dp))
+            Spacer(Modifier.width(40.dp))
             Column(
                 Modifier
                     .weight(1f)
@@ -181,7 +208,7 @@ fun MovieDetailScreen(vm: AppViewModel, movie: Movie) {
                     .padding(top = 48.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                Text(movie.name, fontSize = 32.sp, fontWeight = FontWeight.Bold)
+                Text(movie.name, fontSize = 36.sp, lineHeight = 42.sp, fontWeight = FontWeight.Bold, color = Color.White)
                 val i = info
                 if (i == null) {
                     CircularProgressIndicator(color = Accent)
@@ -192,35 +219,34 @@ fun MovieDetailScreen(vm: AppViewModel, movie: Movie) {
                         i.duration.ifBlank { null },
                         ratingBadge(i.rating.ifBlank { movie.rating }),
                     ).joinToString("  ·  ")
-                    if (meta.isNotBlank()) Text(meta, color = Accent, fontSize = 15.sp)
+                    if (meta.isNotBlank()) Text(meta, color = AccentBright, fontSize = 18.sp, fontWeight = FontWeight.Medium)
                 }
-                Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Button(onClick = { vm.playMovie(movie) }, modifier = Modifier.height(52.dp)) {
-                        Icon(Icons.Filled.PlayArrow, contentDescription = null)
-                        Spacer(Modifier.width(8.dp))
-                        Text(if (resume > 0) "Reprendre à ${formatDuration(resume)}" else "Lecture", fontSize = 16.sp)
-                    }
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(16.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.padding(vertical = 8.dp),
+                ) {
+                    PrimaryButton(
+                        if (resume > 0) "Reprendre à ${formatDuration(resume)}" else "Lecture",
+                        { vm.playMovie(movie) }, icon = Icons.Filled.PlayArrow, height = 58.dp,
+                    )
                     if (resume > 0) {
-                        OutlinedButton(
-                            onClick = { vm.prefs.setResume(movie.key, 0, 0); vm.playMovie(movie) },
-                            modifier = Modifier.height(52.dp),
-                        ) {
-                            Icon(Icons.Filled.Replay, contentDescription = null)
-                            Spacer(Modifier.width(8.dp))
-                            Text("Depuis le début")
-                        }
+                        GhostButton(
+                            "Depuis le début", { vm.prefs.setResume(movie.key, 0, 0); vm.playMovie(movie) },
+                            icon = Icons.Filled.Replay, height = 58.dp,
+                        )
                     }
-                    IconButton(onClick = { vm.toggleFavorite(movie.key) }) {
+                    IconButton(onClick = { vm.toggleFavorite(movie.key) }, modifier = Modifier.size(56.dp)) {
                         Icon(
                             if (fav) Icons.Filled.Star else Icons.Filled.StarBorder, contentDescription = "Favori",
-                            tint = if (fav) Color(0xFFFFC94D) else TextDim, modifier = Modifier.size(30.dp),
+                            tint = if (fav) Color(0xFFFFC94D) else Color.White, modifier = Modifier.size(34.dp),
                         )
                     }
                 }
                 info?.let { i ->
-                    if (i.plot.isNotBlank()) Text(i.plot, fontSize = 16.sp, color = Color(0xFFDDE3EA), lineHeight = 23.sp)
-                    if (i.director.isNotBlank()) Text("Réalisation : ${i.director}", color = TextDim, fontSize = 14.sp)
-                    if (i.cast.isNotBlank()) Text("Avec : ${i.cast}", color = TextDim, fontSize = 14.sp)
+                    if (i.plot.isNotBlank()) Text(i.plot, fontSize = 18.sp, color = Color(0xFFE6EBF2), lineHeight = 27.sp)
+                    if (i.director.isNotBlank()) Text("Réalisation : ${i.director}", color = Color(0xFFC9D1DC), fontSize = 16.sp)
+                    if (i.cast.isNotBlank()) Text("Avec : ${i.cast}", color = Color(0xFFC9D1DC), fontSize = 16.sp)
                 }
             }
         }
@@ -258,9 +284,9 @@ fun SeriesScreen(vm: AppViewModel) {
             var lastCat by rememberSaveable { mutableStateOf(cat) }
             LaunchedEffect(cat) { if (cat != lastCat) { state.scrollToItem(0); lastCat = cat } }
             LazyVerticalGrid(
-                columns = GridCells.Adaptive(150.dp),
+                columns = GridCells.Adaptive(168.dp),
                 state = state,
-                contentPadding = PaddingValues(10.dp),
+                contentPadding = PaddingValues(start = 10.dp, end = 12.dp, top = 10.dp, bottom = 16.dp),
                 modifier = Modifier.weight(1f),
             ) {
                 items(list) { s ->
@@ -297,38 +323,26 @@ fun SeriesDetailScreen(vm: AppViewModel, series: Series) {
                 .fillMaxSize()
                 .padding(24.dp)
         ) {
-            Column(Modifier.width(260.dp)) {
+            Column(Modifier.width(290.dp)) {
                 DetailHeader { vm.back() }
-                Spacer(Modifier.height(8.dp))
-                Box(
-                    Modifier
-                        .fillMaxWidth()
-                        .aspectRatio(2f / 3f)
-                        .clip(RoundedCornerShape(12.dp))
-                        .background(Surface2)
-                ) {
-                    val img = info?.cover ?: series.cover
-                    if (!img.isNullOrBlank()) {
-                        AsyncImage(model = img, contentDescription = series.name, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
-                    }
-                }
-                Spacer(Modifier.height(12.dp))
-                OutlinedButton(onClick = { vm.toggleFavorite(series.key) }, modifier = Modifier.fillMaxWidth()) {
-                    Icon(
-                        if (fav) Icons.Filled.Star else Icons.Filled.StarBorder, contentDescription = null,
-                        tint = if (fav) Color(0xFFFFC94D) else TextDim,
-                    )
-                    Spacer(Modifier.width(8.dp))
-                    Text(if (fav) "Dans mes favoris" else "Ajouter aux favoris")
-                }
+                Spacer(Modifier.height(10.dp))
+                GlowPoster(info?.cover ?: series.cover, series.name, Modifier.fillMaxWidth())
+                Spacer(Modifier.height(20.dp))
+                GhostButton(
+                    if (fav) "Dans mes favoris" else "Ajouter aux favoris",
+                    { vm.toggleFavorite(series.key) },
+                    icon = if (fav) Icons.Filled.Star else Icons.Filled.StarBorder,
+                    accent = true, height = 50.dp,
+                    modifier = Modifier.fillMaxWidth(),
+                )
             }
-            Spacer(Modifier.width(32.dp))
+            Spacer(Modifier.width(40.dp))
             Column(
                 Modifier
                     .weight(1f)
                     .padding(top = 48.dp)
             ) {
-                Text(series.name, fontSize = 30.sp, fontWeight = FontWeight.Bold)
+                Text(series.name, fontSize = 34.sp, lineHeight = 40.sp, fontWeight = FontWeight.Bold, color = Color.White)
                 val i = info
                 when {
                     failed -> Text("Impossible de charger les épisodes.", color = LiveRed)
@@ -337,10 +351,10 @@ fun SeriesDetailScreen(vm: AppViewModel, series: Series) {
                         val meta = listOfNotNull(
                             yearOf(i.releaseDate), i.genre.ifBlank { null }, ratingBadge(i.rating),
                         ).joinToString("  ·  ")
-                        if (meta.isNotBlank()) Text(meta, color = Accent, fontSize = 15.sp, modifier = Modifier.padding(top = 6.dp))
+                        if (meta.isNotBlank()) Text(meta, color = AccentBright, fontSize = 18.sp, fontWeight = FontWeight.Medium, modifier = Modifier.padding(top = 6.dp))
                         if (i.plot.isNotBlank()) {
                             Text(
-                                i.plot, fontSize = 15.sp, color = Color(0xFFDDE3EA), maxLines = 4,
+                                i.plot, fontSize = 17.sp, lineHeight = 25.sp, color = Color(0xFFE6EBF2), maxLines = 4,
                                 overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(vertical = 10.dp),
                             )
                         }
@@ -349,14 +363,12 @@ fun SeriesDetailScreen(vm: AppViewModel, series: Series) {
                             Text("Aucun épisode disponible.", color = TextDim)
                         } else {
                             val idx = seasonIdx.coerceIn(0, seasons.lastIndex)
-                            LazyRow(Modifier.padding(vertical = 6.dp)) {
+                            LazyRow(
+                                contentPadding = PaddingValues(vertical = 10.dp, horizontal = 4.dp),
+                                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            ) {
                                 items(seasons.size) { k ->
-                                    FilterChip(
-                                        selected = k == idx, onClick = { seasonIdx = k },
-                                        label = { Text("Saison ${seasons[k]}") },
-                                        modifier = Modifier.padding(end = 8.dp),
-                                        colors = FilterChipDefaults.filterChipColors(selectedContainerColor = Accent, selectedLabelColor = Color.Black),
-                                    )
+                                    NxChip("Saison ${seasons[k]}", { seasonIdx = k }, filled = k == idx)
                                 }
                             }
                             val episodes = i.seasons[seasons[idx]] ?: emptyList()
@@ -371,33 +383,44 @@ fun SeriesDetailScreen(vm: AppViewModel, series: Series) {
                                             .padding(8.dp),
                                         verticalAlignment = Alignment.CenterVertically,
                                     ) {
+                                        val thumbShape = RoundedCornerShape(12.dp)
                                         Box(
                                             Modifier
-                                                .width(180.dp)
+                                                .width(210.dp)
                                                 .aspectRatio(16f / 9f)
-                                                .clip(RoundedCornerShape(8.dp))
-                                                .background(Surface2),
+                                                .clip(thumbShape)
+                                                .background(Surface2)
+                                                .border(1.dp, Color.White.copy(alpha = 0.12f), thumbShape),
                                             contentAlignment = Alignment.Center,
                                         ) {
-                                            Icon(Icons.Filled.PlayArrow, contentDescription = null, tint = TextDim, modifier = Modifier.size(36.dp))
                                             if (!e.image.isNullOrBlank()) {
                                                 AsyncImage(model = e.image, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
                                             }
+                                            Box(
+                                                Modifier
+                                                    .align(Alignment.BottomEnd)
+                                                    .padding(8.dp)
+                                                    .size(36.dp)
+                                                    .clip(androidx.compose.foundation.shape.CircleShape)
+                                                    .background(Color.Black.copy(alpha = 0.65f)),
+                                                contentAlignment = Alignment.Center,
+                                            ) { Icon(Icons.Filled.PlayArrow, contentDescription = null, tint = Color.White, modifier = Modifier.size(24.dp)) }
                                         }
-                                        Spacer(Modifier.width(16.dp))
+                                        Spacer(Modifier.width(20.dp))
                                         Column(Modifier.weight(1f)) {
                                             Text(
                                                 "${e.number}. ${e.title.ifBlank { "Épisode ${e.number}" }}",
-                                                fontSize = 16.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                                                fontSize = 18.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                                                color = Color.White,
                                             )
-                                            if (e.duration.isNotBlank()) Text(e.duration, color = TextDim, fontSize = 13.sp)
-                                            if (resume > 0) Text("Reprendre à ${formatDuration(resume)}", color = Accent, fontSize = 13.sp)
+                                            if (e.duration.isNotBlank()) Text(e.duration, color = Color(0xFFC9D1DC), fontSize = 14.sp)
+                                            if (resume > 0) Text("Reprendre à ${formatDuration(resume)}", color = AccentBright, fontSize = 14.sp)
                                             if (e.plot.isNotBlank()) {
-                                                Text(e.plot, color = TextDim, fontSize = 13.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                                                Text(e.plot, color = Color(0xFFC9D1DC), fontSize = 15.sp, lineHeight = 21.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
                                             }
                                         }
                                     }
-                                    HorizontalDivider(color = Surface2)
+                                    HorizontalDivider(color = Separator)
                                 }
                             }
                         }
