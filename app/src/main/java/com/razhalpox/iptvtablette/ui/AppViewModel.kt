@@ -305,6 +305,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                     updateBannerHidden = false
                     UpdateState.Available(info)
                 } else UpdateState.UpToDate
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
             } catch (e: Exception) {
                 updateState = if (manual) UpdateState.Failed(e.message ?: "Vérification impossible.") else UpdateState.Idle
             }
@@ -325,6 +327,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                     updateState = UpdateState.Downloading(info, p)
                 }
                 updateState = UpdateState.Ready(info, file)
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
             } catch (e: Exception) {
                 updateState = UpdateState.Failed(e.message ?: "Téléchargement impossible.")
             }
@@ -395,6 +399,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 tab = Tab.HOME
                 loadingMessage = null
                 loadEpg(force = true)
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
             } catch (e: Exception) {
                 error = e.message ?: "Connexion impossible"
             } finally {
@@ -485,6 +491,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                         playChannel(list, list.indexOf(last).coerceAtLeast(0))
                     }
                 }
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
             } catch (e: Exception) {
                 if (gen == loadGeneration) error = "Impossible de charger la playlist : ${e.message}"
             } finally {
@@ -517,6 +525,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                     map
                 }
             }
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
         } catch (e: Exception) {
             error = "Guide TV indisponible : ${e.message}"
         } finally {
@@ -598,7 +608,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         val cat = catalog ?: return emptyList()
         return when (catId) {
             CAT_ALL -> visible(TYPE_LIVE, cat.channels) { it.categoryId }
-            CAT_FAV -> lockedNow(TYPE_LIVE).let { l -> cat.channels.filter { it.key in favorites && it.categoryId !in l } }
+            CAT_FAV -> cachedFavorites(TYPE_LIVE, cat.channels, { it.key }, { it.categoryId })
             CAT_RECENT -> lockedNow(TYPE_LIVE).let { l -> recents.mapNotNull { channelByKey[it] }.filter { it.categoryId !in l } }
             else -> channelsByCat[catId] ?: emptyList()
         }
@@ -626,7 +636,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 val hidden = effectiveHidden(TYPE_MOVIE)
                 if (hidden.isEmpty()) newestMovies else newestMovies.filter { it.categoryId !in hidden }
             }
-            CAT_FAV -> lockedNow(TYPE_MOVIE).let { l -> cat.movies.filter { it.key in favorites && it.categoryId !in l } }
+            CAT_FAV -> cachedFavorites(TYPE_MOVIE, cat.movies, { it.key }, { it.categoryId })
             else -> moviesByCat[catId] ?: emptyList()
         }
     }
@@ -641,7 +651,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         val cat = catalog ?: return emptyList()
         return when (catId) {
             CAT_ALL -> visible(TYPE_SERIES, cat.series) { it.categoryId }
-            CAT_FAV -> lockedNow(TYPE_SERIES).let { l -> cat.series.filter { it.key in favorites && it.categoryId !in l } }
+            CAT_FAV -> cachedFavorites(TYPE_SERIES, cat.series, { it.key }, { it.categoryId })
             else -> seriesByCat[catId] ?: emptyList()
         }
     }
@@ -649,6 +659,26 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     fun favoriteChannels() = channelsFor(CAT_FAV)
     fun favoriteMovies() = moviesFor(CAT_FAV)
     fun favoriteSeries() = seriesFor(CAT_FAV)
+
+    /**
+     * Favoris d'un type, dans l'ordre du catalogue. Le résultat est gardé tant que le catalogue,
+     * les favoris et les verrous parentaux restent les mêmes : la colonne des catégories et l'accueil
+     * le redemandent souvent, et le recalcul parcourait tout le catalogue à chaque fois.
+     */
+    private class FavMemo(val source: List<*>, val favs: Set<String>, val locked: Set<String>, val result: List<*>)
+    private val favMemo = HashMap<String, FavMemo>()
+
+    @Suppress("UNCHECKED_CAST")
+    private fun <T> cachedFavorites(type: String, source: List<T>, key: (T) -> String, category: (T) -> String): List<T> {
+        val favs = favorites
+        val locked = lockedNow(type)
+        favMemo[type]?.let { m ->
+            if (m.source === source && m.favs === favs && m.locked == locked) return m.result as List<T>
+        }
+        val result = if (favs.isEmpty()) emptyList() else source.filter { key(it) in favs && category(it) !in locked }
+        favMemo[type] = FavMemo(source, favs, locked, result)
+        return result
+    }
 
     private fun lockedNow(type: String): Set<String> =
         if (parentalPin.isNotEmpty() && !parentalUnlocked) catLocked[type].orEmpty() else emptySet()
@@ -836,6 +866,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 trendSeries = tv
                 trendStatus = "Tendances : ${mv.size} films et ${tv.size} séries trouvés dans ton catalogue " +
                     "(sur ${raw.first.size} films et ${raw.second.size} séries tendance)."
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
             } catch (e: Exception) {
                 trendStatus = e.message ?: "Tendances indisponibles."
             }
@@ -891,6 +923,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch {
             try {
                 heroInfo[m.key] = repo.movieInfo(c, m)
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
             } catch (e: Exception) {
                 heroLoading.remove(m.key)
             }

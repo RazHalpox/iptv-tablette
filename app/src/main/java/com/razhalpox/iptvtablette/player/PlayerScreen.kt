@@ -194,8 +194,6 @@ fun PlayerScreen(vm: AppViewModel, request: PlayRequest) {
     }
     var videoInfo by remember { mutableStateOf("") }
     var retries by remember { mutableIntStateOf(0) }
-    var dragging by remember { mutableStateOf(false) }
-    var dragValue by remember { mutableFloatStateOf(0f) }
     // Le flux a-t-il réellement démarré ? (sert à détecter les chaînes qui chargent sans fin)
     var readySeen by remember { mutableStateOf(false) }
     var useAlt by remember(liveIndex) { mutableStateOf(channel?.let { vm.prefersAltFormat(it) } ?: false) }
@@ -702,28 +700,13 @@ fun PlayerScreen(vm: AppViewModel, request: PlayRequest) {
                         .padding(horizontal = 24.dp, vertical = 12.dp),
                 ) {
                     if (vod != null) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            val shown = if (dragging) (dragValue * duration).toLong() else position
-                            Text(formatDuration(shown), color = Color.White, fontSize = 14.sp)
-                            Slider(
-                                value = if (dragging) dragValue else if (duration > 0) (position.toFloat() / duration).coerceIn(0f, 1f) else 0f,
-                                onValueChange = {
-                                    dragging = true
-                                    dragValue = it
-                                    poke()
-                                },
-                                onValueChangeFinished = {
-                                    if (duration > 0) engine.seekTo((dragValue * duration).toLong())
-                                    dragging = false
-                                },
-                                enabled = duration > 0,
-                                colors = SliderDefaults.colors(thumbColor = Accent, activeTrackColor = Accent, inactiveTrackColor = Surface3),
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .padding(horizontal = 16.dp),
-                            )
-                            Text(if (duration > 0) formatDuration(duration) else "--:--", color = Color.White, fontSize = 14.sp)
-                        }
+                        // Barre de lecture isolée : seule elle se redessine quand la position avance
+                        SeekBar(
+                            positionProvider = { position },
+                            durationProvider = { duration },
+                            onDrag = { poke() },
+                            onSeek = { engine.seekTo(it) },
+                        )
                     }
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         if (live != null) {
@@ -986,5 +969,44 @@ private fun TrackLine(label: String, selected: Boolean, onClick: () -> Unit) {
     ) {
         RadioButton(selected = selected, onClick = onClick)
         Text(label, fontSize = 15.sp, color = Color.White)
+    }
+}
+
+/**
+ * Barre de progression des films et séries. La position change deux fois par seconde : elle n'est lue
+ * qu'ici (via positionProvider), si bien que le reste des commandes du lecteur ne se recompose plus en boucle.
+ */
+@Composable
+private fun SeekBar(
+    positionProvider: () -> Long,
+    durationProvider: () -> Long,
+    onDrag: () -> Unit,
+    onSeek: (Long) -> Unit,
+) {
+    var dragging by remember { mutableStateOf(false) }
+    var dragValue by remember { mutableFloatStateOf(0f) }
+    val position = positionProvider()
+    val duration = durationProvider()
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        val shown = if (dragging) (dragValue * duration).toLong() else position
+        Text(formatDuration(shown), color = Color.White, fontSize = 14.sp)
+        Slider(
+            value = if (dragging) dragValue else if (duration > 0) (position.toFloat() / duration).coerceIn(0f, 1f) else 0f,
+            onValueChange = {
+                dragging = true
+                dragValue = it
+                onDrag()
+            },
+            onValueChangeFinished = {
+                if (duration > 0) onSeek((dragValue * duration).toLong())
+                dragging = false
+            },
+            enabled = duration > 0,
+            colors = SliderDefaults.colors(thumbColor = Accent, activeTrackColor = Accent, inactiveTrackColor = Surface3),
+            modifier = Modifier
+                .weight(1f)
+                .padding(horizontal = 16.dp),
+        )
+        Text(if (duration > 0) formatDuration(duration) else "--:--", color = Color.White, fontSize = 14.sp)
     }
 }

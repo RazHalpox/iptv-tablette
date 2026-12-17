@@ -83,9 +83,8 @@ fun MoviesScreen(vm: AppViewModel) {
     if (vm.catalog == null) {
         EmptyMessage("Chargement…"); return
     }
-    val categoriesAll = remember(vm.catalog, vm.favorites, vm.catOrders, vm.catHidden, vm.catLocked, vm.parentalUnlocked, vm.parentalPin) { vm.movieCategories() }
-    val cat = vm.movieCategory.takeIf { id -> categoriesAll.any { it.id == id } } ?: CAT_ALL
     val categories = remember(vm.catalog, vm.favorites, vm.catOrders, vm.catHidden, vm.catLocked, vm.parentalUnlocked, vm.parentalPin) { vm.movieCategories() }
+    val cat = vm.movieCategory.takeIf { id -> categories.any { it.id == id } } ?: CAT_ALL
     val movies = remember(vm.catalog, cat, vm.favorites, vm.catHidden, vm.catLocked, vm.parentalUnlocked, vm.parentalPin) { vm.moviesFor(cat) }
     Row(Modifier.fillMaxSize()) {
         var editing by rememberSaveable { mutableStateOf(false) }
@@ -180,6 +179,8 @@ fun MovieDetailScreen(vm: AppViewModel, movie: Movie) {
     val info by produceState<MovieInfo?>(initialValue = null, movie.key) {
         value = try {
             vm.config?.let { vm.repo.movieInfo(it, movie) } ?: MovieInfo(poster = movie.poster)
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
         } catch (e: Exception) {
             MovieInfo(poster = movie.poster)
         }
@@ -264,9 +265,8 @@ fun SeriesScreen(vm: AppViewModel) {
         EmptyMessage("Les séries sont disponibles avec un compte Xtream Codes. Avec un lien M3U, les épisodes apparaissent dans Films.")
         return
     }
-    val categoriesAll = remember(vm.catalog, vm.favorites, vm.catOrders, vm.catHidden, vm.catLocked, vm.parentalUnlocked, vm.parentalPin) { vm.seriesCategories() }
-    val cat = vm.seriesCategory.takeIf { id -> categoriesAll.any { it.id == id } } ?: CAT_ALL
     val categories = remember(vm.catalog, vm.favorites, vm.catOrders, vm.catHidden, vm.catLocked, vm.parentalUnlocked, vm.parentalPin) { vm.seriesCategories() }
+    val cat = vm.seriesCategory.takeIf { id -> categories.any { it.id == id } } ?: CAT_ALL
     val list = remember(vm.catalog, cat, vm.favorites, vm.catHidden, vm.catLocked, vm.parentalUnlocked, vm.parentalPin) { vm.seriesFor(cat) }
     Row(Modifier.fillMaxSize()) {
         var editing by rememberSaveable { mutableStateOf(false) }
@@ -307,6 +307,8 @@ fun SeriesDetailScreen(vm: AppViewModel, series: Series) {
     val info by produceState<SeriesInfo?>(initialValue = null, series.key) {
         value = try {
             vm.config?.let { vm.repo.seriesInfo(it, series) }
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
         } catch (e: Exception) {
             failed = true
             null

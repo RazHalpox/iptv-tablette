@@ -75,9 +75,8 @@ fun GuideScreen(vm: AppViewModel) {
         EmptyMessage("Chargement…")
         return
     }
-    val categoriesAll = remember(vm.catalog, vm.favorites, vm.recents, vm.catOrders, vm.catHidden, vm.catLocked, vm.parentalUnlocked, vm.parentalPin) { vm.liveCategories() }
-    val cat = vm.liveCategory.takeIf { id -> categoriesAll.any { it.id == id } } ?: CAT_ALL
     val categories = remember(vm.catalog, vm.favorites, vm.recents, vm.catOrders, vm.catHidden, vm.catLocked, vm.parentalUnlocked, vm.parentalPin) { vm.liveCategories() }
+    val cat = vm.liveCategory.takeIf { id -> categories.any { it.id == id } } ?: CAT_ALL
     val channels = remember(vm.catalog, cat, vm.favorites, vm.recents, vm.catHidden, vm.catLocked, vm.parentalUnlocked, vm.parentalPin) { vm.channelsFor(cat) }
 
     // La grille couvre tous les jours passés gardés (replay) et 3 jours à venir
@@ -311,13 +310,13 @@ fun GuideScreen(vm: AppViewModel) {
         }
     }
 
+    // Si la liste des chaînes change pendant que la fiche est ouverte, on la referme (hors composition)
+    LaunchedEffect(channels) { if (selected?.let { channels.getOrNull(it.first) } == null) selected = null }
     val sel = selected
     if (sel != null) {
         val (index, p) = sel
         val ch = channels.getOrNull(index)
-        if (ch == null) {
-            selected = null
-        } else {
+        if (ch != null) {
             ProgrammeDialog(
                 vm = vm, ch = ch, p = p,
                 onDismiss = { selected = null },
