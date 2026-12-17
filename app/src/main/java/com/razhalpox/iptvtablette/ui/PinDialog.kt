@@ -1,5 +1,6 @@
 package com.razhalpox.iptvtablette.ui
 
+import androidx.compose.ui.Modifier
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.AlertDialog
