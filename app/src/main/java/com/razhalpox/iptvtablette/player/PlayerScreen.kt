@@ -1064,7 +1064,14 @@ fun PlayerScreen(vm: AppViewModel, request: PlayRequest) {
         // ---- Épisode suivant ----
         val n = nextEp
         if (nextVisible && n != null) {
-            val left = (10 - ((System.currentTimeMillis() - nextShownAt) / 1000)).coerceIn(0, 10)
+            // compte à rebours qui se met à jour tout seul (le lecteur ne se redessine pas à chaque seconde)
+            var left by remember(nextShownAt) { mutableStateOf(10L) }
+            LaunchedEffect(nextShownAt) {
+                while (true) {
+                    left = (10 - ((System.currentTimeMillis() - nextShownAt) / 1000)).coerceIn(0, 10)
+                    delay(250)
+                }
+            }
             Row(
                 Modifier
                     .align(Alignment.BottomEnd)
