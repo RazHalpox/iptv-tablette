@@ -31,7 +31,7 @@ object Updater {
         .header("User-Agent", "Nexora")
         .build()
 
-    /** Dernière version publiée de Nexora : étiquettes « v1.0.N », sans les bêtas « bis- » (null si aucune). */
+    /** Dernière version publiée de Nexora : étiquettes « v<version>.<build> » (ex. v1.0.52), sans les bêtas (null si aucune). */
     suspend fun latest(token: String): UpdateInfo? = withContext(Dispatchers.IO) {
         Net.client.newCall(request("https://api.github.com/repos/$REPO/releases?per_page=100", token, "application/vnd.github+json"))
             .execute().use { resp ->
@@ -62,7 +62,9 @@ object Updater {
                     }
                 }
                 if (url.isEmpty()) return@use null
-                UpdateInfo(code, tag.removePrefix("v"), o.optString("body").trim(), url, size)
+                // « v1.0.52 » -> « 1.0 · build 52 »
+                val label = "${tag.removePrefix("v").substringBeforeLast('.')} · build $code"
+                UpdateInfo(code, label, o.optString("body").trim(), url, size)
             }
     }
 

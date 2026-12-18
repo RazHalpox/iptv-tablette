@@ -367,7 +367,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             else -> return
         }
         viewModelScope.launch {
-            val file = java.io.File(getApplication<Application>().cacheDir, "maj/Nexora-${info.versionName}.apk")
+            val file = java.io.File(getApplication<Application>().cacheDir, "maj/Nexora-${info.versionName.replace(Regex("[^0-9A-Za-z.]+"), "_")}.apk")
             try {
                 updateState = UpdateState.Downloading(info, 0f)
                 com.razhalpox.iptvtablette.data.Updater.download(githubToken, info, file) { p ->

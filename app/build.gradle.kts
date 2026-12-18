@@ -17,7 +17,9 @@ android {
         versionCode = runNumber
         // Clé TMDB intégrée : fournie à la compilation par le secret GitHub TMDB_KEY (jamais dans le dépôt)
         buildConfigField("String", "TMDB_KEY", "\"${System.getenv("TMDB_KEY") ?: ""}\"")
-        versionName = "1.0.$runNumber"
+        // Version affichée : celle de version.txt (ex. « 1.0 »), plus le numéro de compilation
+        val base = rootProject.file("version.txt").takeIf { it.exists() }?.readText()?.trim()?.ifBlank { null } ?: "1.0"
+        versionName = "$base · build $runNumber"
         ndk {
             // ARM 64 bits (MagicPad 4) et 32 bits (boîtiers TV comme le Formuler Z12)
             abiFilters += listOf("arm64-v8a", "armeabi-v7a")   // 32 bits pour les boîtiers TV

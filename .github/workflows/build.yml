@@ -38,22 +38,44 @@ jobs:
 
       - name: Renommer l'APK
         run: |
-          cp app/build/outputs/apk/release/app-release.apk "Nexora-1.0.${{ github.run_number }}.apk"
+          BASE=$(tr -d ' \n\r' < version.txt)
+          echo "BASE=$BASE" >> "$GITHUB_ENV"
+          cp app/build/outputs/apk/release/app-release.apk "Nexora-$BASE-build${{ github.run_number }}.apk"
           # Copie au nom fixe : l'adresse .../releases/latest/download/Nexora.apk donne toujours la dernière version
           # (c'est elle que vise le code Downloader)
           cp app/build/outputs/apk/release/app-release.apk Nexora.apk
 
       - uses: actions/upload-artifact@v4
         with:
-          name: Nexora-1.0.${{ github.run_number }}
-          path: Nexora-1.0.${{ github.run_number }}.apk
+          name: Nexora-${{ env.BASE }}-build${{ github.run_number }}
+          path: Nexora-${{ env.BASE }}-build${{ github.run_number }}.apk
+
+      - name: Notes de version
+        env:
+          MSG: ${{ github.event.head_commit.message }}
+        run: printf '%s\n' "$MSG" | sed 's/ *\[nettoyage\]//g' > notes.md
 
       - name: Publier la version
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v1.0.${{ github.run_number }}
-          name: Version 1.0.${{ github.run_number }}
+          # L'étiquette finit toujours par le numéro de compilation : c'est lui que compare la mise à jour intégrée
+          tag_name: v${{ env.BASE }}.${{ github.run_number }}
+          name: Nexora ${{ env.BASE }} (build ${{ github.run_number }})
           files: |
-            Nexora-1.0.${{ github.run_number }}.apk
+            Nexora-${{ env.BASE }}-build${{ github.run_number }}.apk
             Nexora.apk
-          body: ${{ github.event.head_commit.message }}
+          body_path: notes.md
+
+      # Ménage, seulement si le message du commit contient [nettoyage] : supprime toutes les autres versions
+      - name: Ménage des anciennes versions
+        if: contains(github.event.head_commit.message, '[nettoyage]')
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          KEEP="v${BASE}.${{ github.run_number }}"
+          gh release list --repo "$GITHUB_REPOSITORY" --limit 200 --json tagName --jq '.[].tagName' | while read -r t; do
+            if [ -n "$t" ] && [ "$t" != "$KEEP" ]; then
+              echo "Suppression de $t"
+              gh release delete "$t" --repo "$GITHUB_REPOSITORY" --yes --cleanup-tag
+            fi
+          done
