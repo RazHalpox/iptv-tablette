@@ -1,6 +1,7 @@
 package com.razhalpox.iptvtablette.ui
 
 import androidx.compose.foundation.background
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.material.icons.filled.Movie
 import androidx.compose.foundation.border
 import androidx.compose.ui.graphics.Brush
@@ -232,9 +233,18 @@ fun MovieDetailScreen(vm: AppViewModel, movie: Movie) {
                     verticalAlignment = Alignment.CenterVertically,
                     modifier = Modifier.padding(vertical = 8.dp),
                 ) {
+                    val playFocus = remember { androidx.compose.ui.focus.FocusRequester() }
+                    val isTv = LocalIsTv.current
+                    LaunchedEffect(Unit) {
+                        if (isTv) {
+                            kotlinx.coroutines.delay(150)
+                            try { playFocus.requestFocus() } catch (_: IllegalStateException) { }
+                        }
+                    }
                     PrimaryButton(
                         if (resume > 0) "Reprendre à ${formatDuration(resume)}" else "Lecture",
                         { vm.playMovie(movie) }, icon = Icons.Filled.PlayArrow, height = 58.dp,
+                        modifier = Modifier.focusRequester(playFocus),
                     )
                     if (resume > 0) {
                         GhostButton(
@@ -399,12 +409,21 @@ fun SeriesDetailScreen(vm: AppViewModel, series: Series) {
                                 }
                             }
                             val episodes = i.seasons[seasons[idx]] ?: emptyList()
+                            val firstEpFocus = remember { androidx.compose.ui.focus.FocusRequester() }
+                            val isTv = LocalIsTv.current
+                            LaunchedEffect(Unit) {
+                                if (isTv) {
+                                    kotlinx.coroutines.delay(150)
+                                    try { firstEpFocus.requestFocus() } catch (_: IllegalStateException) { }
+                                }
+                            }
                             LazyColumn(Modifier.fillMaxSize()) {
                                 items(episodes) { e ->
                                     val resume = remember(refreshKey, e.id) { vm.prefs.getResume("ep:${e.id}") }
                                     Row(
                                         Modifier
                                             .fillMaxWidth()
+                                            .then(if (e === episodes.firstOrNull()) Modifier.focusRequester(firstEpFocus) else Modifier)
                                             .clip(RoundedCornerShape(10.dp))
                                             .clickable { vm.playEpisode(series, e) }
                                             .padding(8.dp),

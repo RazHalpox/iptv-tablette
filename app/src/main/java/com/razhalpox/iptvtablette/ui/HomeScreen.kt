@@ -7,6 +7,7 @@ import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
+import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.foundation.border
@@ -376,11 +377,14 @@ private fun HeroBanner(vm: AppViewModel, hero: List<HeroItem>) {
 /** Carte « Top 10 » : grand chiffre de classement à côté de l'affiche. */
 @Composable
 private fun TopCard(rank: Int, poster: String?, title: String, onClick: () -> Unit) {
+    // Pas de cadre autour du chiffre : seule l'affiche s'illumine quand elle est sélectionnée
+    val source = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
+    val focused by source.collectIsFocusedAsState()
     Box(
         Modifier
             .width(if (rank == 10) 250.dp else 215.dp)
             .height(225.dp)
-            .clickable(onClick = onClick),
+            .clickable(interactionSource = source, indication = null, onClick = onClick),
     ) {
         // Chiffre en acier bleuté, avec un liseré clair
         Text(
@@ -404,10 +408,10 @@ private fun TopCard(rank: Int, poster: String?, title: String, onClick: () -> Un
                 .align(Alignment.BottomEnd)
                 .width(150.dp)
                 .aspectRatio(2f / 3f)
-                .then(if (rank == 1) Modifier.glow(Accent, 16.dp, 14.dp, 0.36f) else Modifier)
+                .then(if (focused) Modifier.glow(Accent, 16.dp, 14.dp, 0.4f) else Modifier)
                 .clip(shape)
                 .background(Surface2)
-                .border(if (rank == 1) 2.dp else 1.dp, if (rank == 1) AccentBright else Color.White.copy(alpha = 0.14f), shape),
+                .border(if (focused) 3.dp else 1.dp, if (focused) AccentBright else Color.White.copy(alpha = 0.14f), shape),
             contentAlignment = Alignment.Center,
         ) {
             Text(title, color = TextDim, fontSize = 13.sp, maxLines = 3, modifier = Modifier.padding(8.dp))
