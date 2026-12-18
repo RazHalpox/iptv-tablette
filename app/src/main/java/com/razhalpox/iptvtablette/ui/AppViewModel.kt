@@ -878,6 +878,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         private set
     fun setDownloadWifiOnlyPref(v: Boolean) { downloadWifiOnly = v; downloader.wifiOnly = v }
     private var downloadPoll: kotlinx.coroutines.Job? = null
+    private var keepAliveStarted = false
 
     /** Vitesse lissée de chaque téléchargement en cours (octets par seconde). */
     var downloadSpeeds by mutableStateOf<Map<Long, Double>>(emptyMap())
@@ -886,6 +887,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     /** Relit l'état des téléchargements, chaque seconde tant qu'il y en a en cours. */
     fun refreshDownloads() {
+        keepAliveStarted = false
         downloadPoll?.cancel()
         downloadPoll = viewModelScope.launch {
             while (true) {
@@ -908,6 +910,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 downloadSpeeds = speeds
                 downloadStates = st
                 if (st.values.none { !it.finished && !it.failed && it.status != -1 }) break
+                // Des téléchargements tournent : la garde maintient le Wi-Fi éveillé écran verrouillé
+                if (!keepAliveStarted) { keepAliveStarted = true; com.razhalpox.iptvtablette.data.DownloadKeepAliveService.start(getApplication()) }
                 delay(1000)
             }
         }
@@ -927,6 +931,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     private fun addDownload(item: com.razhalpox.iptvtablette.data.DownloadItem) {
         downloads = downloads + item
         downloader.save(downloads)
+        com.razhalpox.iptvtablette.data.DownloadKeepAliveService.start(getApplication())
         refreshDownloads()
     }
 

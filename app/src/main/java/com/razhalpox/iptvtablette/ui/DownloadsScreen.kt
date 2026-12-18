@@ -65,6 +65,7 @@ fun DownloadsScreen(vm: AppViewModel) {
             else "Les téléchargements utilisent aussi les données mobiles (modifiable dans Réglages → Général).",
             color = TextDim, fontSize = 13.sp, modifier = Modifier.padding(bottom = 10.dp),
         )
+        BatteryHint()
         if (vm.downloads.isEmpty()) {
             EmptyMessage("Aucun téléchargement. Sur la fiche d'un film ou d'une série, appuie sur « Télécharger » pour le regarder plus tard sans réseau.")
             return@Column
@@ -148,6 +149,72 @@ private fun DownloadRow(vm: AppViewModel, d: DownloadItem, st: DownloadState?, p
     }
 }
 
+/**
+ * Encadré tant que Nexora est soumise à l'économie de batterie : sur certaines tablettes (Honor…),
+ * elle coupe les téléchargements quand l'écran se verrouille.
+ */
+@Composable
+private fun BatteryHint() {
+    val ctx = androidx.compose.ui.platform.LocalContext.current
+    var ok by remember { mutableStateOf(com.razhalpox.iptvtablette.data.DownloadKeepAliveService.ignoresBatteryOptimizations(ctx)) }
+    // revérifié au retour de l'écran Android
+    val owner = androidx.lifecycle.compose.LocalLifecycleOwner.current
+    androidx.compose.runtime.DisposableEffect(owner) {
+        val obs = androidx.lifecycle.LifecycleEventObserver { _, e ->
+            if (e == androidx.lifecycle.Lifecycle.Event.ON_RESUME) ok = com.razhalpox.iptvtablette.data.DownloadKeepAliveService.ignoresBatteryOptimizations(ctx)
+        }
+        owner.lifecycle.addObserver(obs)
+        onDispose { owner.lifecycle.removeObserver(obs) }
+    }
+    if (ok) return
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .padding(bottom = 12.dp)
+            .card(14.dp)
+            .padding(14.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(Modifier.weight(1f)) {
+            Text("Téléchargements écran verrouillé", color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
+            Text(
+                "Ta tablette met Nexora en veille pour économiser la batterie, ce qui peut couper les téléchargements quand l'écran se verrouille. Autorise Nexora à fonctionner en arrière-plan.",
+                color = TextDim, fontSize = 13.sp, lineHeight = 18.sp,
+            )
+        }
+        Spacer(Modifier.width(12.dp))
+        PrimaryButton("Autoriser", {
+            try {
+                ctx.startActivity(
+                    android.content.Intent(android.provider.Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, android.net.Uri.parse("package:${ctx.packageName}"))
+                )
+            } catch (_: Exception) {
+                try { ctx.startActivity(android.content.Intent(android.provider.Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)) } catch (_: Exception) { }
+            }
+        }, height = 46.dp)
+    }
+}
+
+/**
+ * Avant le premier téléchargement : demande l'autorisation d'afficher la notification de
+ * progression (Android 13 et plus). Le téléchargement démarre quelle que soit la réponse.
+ */
+@Composable
+fun rememberDownloadStarter(): (() -> Unit) -> Unit {
+    val ctx = androidx.compose.ui.platform.LocalContext.current
+    val launcher = androidx.activity.compose.rememberLauncherForActivityResult(
+        androidx.activity.result.contract.ActivityResultContracts.RequestPermission(),
+    ) { }
+    return { action ->
+        if (android.os.Build.VERSION.SDK_INT >= 33 &&
+            ctx.checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) != android.content.pm.PackageManager.PERMISSION_GRANTED
+        ) {
+            try { launcher.launch(android.Manifest.permission.POST_NOTIFICATIONS) } catch (_: Exception) { }
+        }
+        action()
+    }
+}
+
 /** « 45 s », « 4 min », « 1 h 12 min ». */
 private fun remainingText(sec: Long): String = when {
     sec < 60 -> "$sec s"
@@ -160,8 +227,9 @@ private fun remainingText(sec: Long): String = when {
 fun MovieDownloadButton(vm: AppViewModel, key: String, onStart: () -> Unit) {
     val st = vm.downloadStateFor(key)
     val d = vm.downloadFor(key)
+    val starter = rememberDownloadStarter()
     when {
-        d == null -> GhostButton("Télécharger", onStart, icon = Icons.Filled.Download, height = 58.dp)
+        d == null -> GhostButton("Télécharger", { starter(onStart) }, icon = Icons.Filled.Download, height = 58.dp)
         st?.finished == true -> GhostButton("Téléchargé", { vm.tab = Tab.DOWNLOADS; vm.backToMain() }, icon = Icons.Filled.DownloadDone, accent = true, height = 58.dp)
         st != null && (st.failed || st.status == -1) -> GhostButton("Échec · voir", { vm.tab = Tab.DOWNLOADS; vm.backToMain() }, icon = Icons.Filled.ErrorOutline, height = 58.dp)
         else -> GhostButton(
@@ -176,8 +244,9 @@ fun MovieDownloadButton(vm: AppViewModel, key: String, onStart: () -> Unit) {
 fun EpisodeDownloadIcon(vm: AppViewModel, key: String, onStart: () -> Unit) {
     val st = vm.downloadStateFor(key)
     val d = vm.downloadFor(key)
+    val starter = rememberDownloadStarter()
     when {
-        d == null -> IconButton(onClick = onStart, modifier = Modifier.focusRing(24.dp)) {
+        d == null -> IconButton(onClick = { starter(onStart) }, modifier = Modifier.focusRing(24.dp)) {
             Icon(Icons.Filled.Download, contentDescription = "Télécharger l'épisode", tint = Color(0xFFDCE3EC))
         }
         st?.finished == true -> Box(Modifier.size(48.dp), contentAlignment = Alignment.Center) {
