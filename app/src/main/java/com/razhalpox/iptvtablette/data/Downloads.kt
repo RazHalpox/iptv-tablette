@@ -401,7 +401,7 @@ object DownloadEngine {
 
     /** Téléchargements lancés avec l'ancienne version (gestionnaire d'Android) : on garde ce qui est fini, le reste est à relancer. */
     private fun migrate() {
-        val old = items.value.filter { it.dmId !in meta }
+        val old = items.value.filter { !meta.containsKey(it.dmId) }
         if (old.isEmpty()) return
         val dm = app.getSystemService(Context.DOWNLOAD_SERVICE) as DownloadManager
         for (it in old) {
