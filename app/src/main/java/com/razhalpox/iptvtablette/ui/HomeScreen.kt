@@ -313,7 +313,7 @@ private fun HeroBanner(vm: AppViewModel, hero: List<HeroItem>) {
                 Column(
                     Modifier
                         .align(Alignment.BottomStart)
-                        .padding(start = if (phone) 18.dp else 36.dp, end = if (phone) 18.dp else 0.dp, bottom = if (phone) 20.dp else 34.dp)
+                        .padding(start = if (phone) 18.dp else 36.dp, end = if (phone) 18.dp else 0.dp, bottom = if (phone) 36.dp else 34.dp)
                         .widthIn(max = 600.dp),
                 ) {
                     Text(h.label, color = AccentBright, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 3.sp)
@@ -353,11 +353,12 @@ private fun HeroBanner(vm: AppViewModel, hero: List<HeroItem>) {
                 }
             }
         }
-        // Points de navigation
+        // Points de navigation (téléphone : centrés sous les boutons, sinon ils passaient par-dessus)
+        val phoneDots = LocalIsPhone.current
         Row(
             Modifier
-                .align(Alignment.BottomEnd)
-                .padding(end = 36.dp, bottom = 40.dp),
+                .align(if (phoneDots) Alignment.BottomCenter else Alignment.BottomEnd)
+                .padding(end = if (phoneDots) 0.dp else 36.dp, bottom = if (phoneDots) 12.dp else 40.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             hero.indices.forEach { k ->
