@@ -754,6 +754,22 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         navigate(Screen.Player(PlayRequest.Live(list, index)))
     }
 
+    /** Touche Guide hors du direct : lance la dernière chaîne regardée avec le guide TV ouvert. */
+    fun openGuide() {
+        if (catalog == null) return
+        val last = recents.firstNotNullOfOrNull { channelByKey[it] }
+        var list = channelsFor(liveCategory).ifEmpty { channelsFor(CAT_ALL) }
+        var idx = if (last != null) list.indexOf(last) else 0
+        if (idx < 0) {
+            list = channelsFor(CAT_ALL)
+            idx = list.indexOf(last).coerceAtLeast(0)
+        }
+        if (list.isEmpty()) return
+        while (stack.size > 1) back()
+        markRecent(list[idx])
+        navigate(Screen.Player(PlayRequest.Live(list, idx, guide = true)))
+    }
+
     fun markRecent(ch: Channel) {
         recents = (listOf(ch.key) + recents.filter { it != ch.key }).take(30)
         prefs.recents = recents

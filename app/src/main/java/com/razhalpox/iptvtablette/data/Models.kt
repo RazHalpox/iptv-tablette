@@ -145,7 +145,8 @@ data class Programme(
 
 /** Ce que le lecteur doit jouer. */
 sealed class PlayRequest {
-    data class Live(val channels: List<Channel>, val index: Int) : PlayRequest()
+    /** [guide] : ouvrir directement le guide TV (touche Guide), la chaîne tournant en petit. */
+    data class Live(val channels: List<Channel>, val index: Int, val guide: Boolean = false) : PlayRequest()
     data class Vod(
         val title: String,
         val subtitle: String,

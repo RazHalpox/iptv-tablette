@@ -8,6 +8,7 @@ import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import com.razhalpox.iptvtablette.ui.LocalIsTv
+import androidx.compose.material.icons.filled.DateRange
 import com.razhalpox.iptvtablette.data.CrashGuard
 import com.razhalpox.iptvtablette.ui.focusRing
 
@@ -251,6 +252,8 @@ fun PlayerScreen(vm: AppViewModel, request: PlayRequest) {
     var navMode by remember { mutableStateOf(false) }
     // Fiche d'infos de la chaîne ou du film (touche Info)
     var showEpgInfo by remember { mutableStateOf(false) }
+    // Guide TV dans le lecteur (touche Guide) : la vidéo se réduit en haut à gauche
+    var guideMode by remember { mutableStateOf(live?.guide == true) }
     var numEntry by remember { mutableStateOf("") }
 
     fun zap(delta: Int) {
@@ -282,6 +285,18 @@ fun PlayerScreen(vm: AppViewModel, request: PlayRequest) {
     fun onRemoteKey(e: androidx.compose.ui.input.key.KeyEvent): Boolean {
         val code = e.nativeKeyEvent.keyCode
         val down = e.type == KeyEventType.KeyDown
+        if (guideMode) {
+            // Dans le guide : les flèches et OK s'y déplacent ; Guide ou Retour le referment
+            if (code == AndroidKey.KEYCODE_BACK || code == AndroidKey.KEYCODE_GUIDE) {
+                if (down) guideMode = false
+                return true
+            }
+            return false
+        }
+        if (code == AndroidKey.KEYCODE_GUIDE && live != null) {
+            if (down) { controlsVisible = false; showEpgInfo = false; guideMode = true }
+            return true
+        }
         // Toute action à la télécommande repousse le masquage automatique des commandes
         if (down && controlsVisible) interaction = System.currentTimeMillis()
         val step = vm.seekStepSeconds * 1000L
@@ -337,6 +352,8 @@ fun PlayerScreen(vm: AppViewModel, request: PlayRequest) {
         }
         return false
     }
+
+    androidx.activity.compose.BackHandler(enabled = guideMode) { guideMode = false }
 
     // Saisie d'un numéro : on attend un court instant la fin de la frappe, puis on change de chaîne
     LaunchedEffect(numEntry) {
@@ -525,8 +542,8 @@ fun PlayerScreen(vm: AppViewModel, request: PlayRequest) {
 
     LaunchedEffect(controlsVisible) { if (!controlsVisible) navMode = false }
     // Hors mode navigation, la sélection reste sur le lecteur : les flèches zappent ou avancent
-    LaunchedEffect(navMode, showList, showTracks, showSubStyle, showPicture) {
-        if (!navMode && !showList && !showTracks && !showSubStyle && !showPicture) {
+    LaunchedEffect(navMode, showList, showTracks, showSubStyle, showPicture, guideMode) {
+        if (!guideMode && !navMode && !showList && !showTracks && !showSubStyle && !showPicture) {
             try { rootFocus.requestFocus() } catch (_: IllegalStateException) { }
         }
     }
@@ -609,7 +626,11 @@ fun PlayerScreen(vm: AppViewModel, request: PlayRequest) {
                 factory = { ctx -> engine.createView(ctx) },
                 update = { engine.configureView(it, resizeIdx, vm.subtitleStyle) },
                 onRelease = { engine.releaseView(it) },
-                modifier = Modifier.fillMaxSize(),
+                modifier = if (guideMode) {
+                    Modifier
+                        .padding(start = GUIDE_VIDEO_PAD, top = GUIDE_VIDEO_PAD)
+                        .size(GUIDE_VIDEO_W, GUIDE_VIDEO_H)
+                } else Modifier.fillMaxSize(),
             )
         }
 
@@ -705,12 +726,12 @@ fun PlayerScreen(vm: AppViewModel, request: PlayRequest) {
             }
         }
 
-        if (buffering && errorText == null) {
+        if (buffering && errorText == null && !guideMode) {
             CircularProgressIndicator(color = Accent, modifier = Modifier
                 .align(Alignment.Center)
                 .size(56.dp))
         }
-        errorText?.let {
+        errorText?.takeIf { !guideMode }?.let {
             Column(
                 Modifier
                     .align(Alignment.Center)
@@ -760,7 +781,7 @@ fun PlayerScreen(vm: AppViewModel, request: PlayRequest) {
         }
 
         AnimatedVisibility(
-            visible = controlsVisible,
+            visible = controlsVisible && !guideMode,
             enter = fadeIn(),
             exit = fadeOut(),
             modifier = Modifier.fillMaxSize(),
@@ -858,6 +879,7 @@ fun PlayerScreen(vm: AppViewModel, request: PlayRequest) {
                             BarButton(Icons.Filled.SkipPrevious, "Chaîne précédente", modifier = Modifier.focusRequester(barFocus)) { zap(-1) }
                             BarButton(Icons.Filled.SkipNext, "Chaîne suivante") { zap(+1) }
                             BarButton(Icons.AutoMirrored.Filled.List, "Liste des chaînes") { showList = true; poke() }
+                            BarButton(Icons.Filled.DateRange, "Guide TV") { controlsVisible = false; guideMode = true }
                             if (channel != null && vm.canReplay(channel)) {
                                 BarButton(Icons.Filled.History, "Replay de la chaîne") { vm.navigate(Screen.Replay(channel)) }
                             }
@@ -922,8 +944,20 @@ fun PlayerScreen(vm: AppViewModel, request: PlayRequest) {
             )
         }
 
-        if (showEpgInfo) {
+        if (showEpgInfo && !guideMode) {
             InfoPanel(vm, channel, vod, Modifier.align(Alignment.BottomStart))
+        }
+        if (guideMode && live != null && channels.isNotEmpty()) {
+            GuideOverlay(
+                vm = vm, channels = channels, playingIndex = liveIndex.coerceIn(0, channels.lastIndex),
+                onZap = { i ->
+                    liveIndex = i
+                    vm.liveIndexMemory[request] = i
+                    guideMode = false
+                    poke()
+                },
+                onCatchup = { ch, p -> guideMode = false; vm.playCatchup(ch, p) },
+            )
         }
 
         if (numEntry.isNotEmpty()) {

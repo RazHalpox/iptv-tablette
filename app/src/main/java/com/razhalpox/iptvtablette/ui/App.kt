@@ -98,10 +98,10 @@ fun AppRoot(vm: AppViewModel) {
             .onPreviewKeyEvent { e ->
                 // Touche « Guide » de la télécommande : guide TV, depuis n'importe quel écran (le lecteur s'arrête)
                 if (e.nativeKeyEvent.keyCode != android.view.KeyEvent.KEYCODE_GUIDE || vm.current is Screen.Setup) return@onPreviewKeyEvent false
-                if (e.type == androidx.compose.ui.input.key.KeyEventType.KeyDown) {
-                    while (vm.stack.size > 1) vm.back()
-                    vm.tab = Tab.GUIDE
-                }
+                // En direct, c'est le lecteur qui ouvre son guide (la chaîne continue en petit)
+                val cur = vm.current
+                if (cur is Screen.Player && cur.request is com.razhalpox.iptvtablette.data.PlayRequest.Live) return@onPreviewKeyEvent false
+                if (e.type == androidx.compose.ui.input.key.KeyEventType.KeyDown) vm.openGuide()
                 true
             },
     ) {
