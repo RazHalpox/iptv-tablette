@@ -116,8 +116,15 @@ private fun DownloadRow(vm: AppViewModel, d: DownloadItem, st: DownloadState?, p
         Column(Modifier.weight(1f)) {
             Text(d.title, fontSize = if (phone) 15.sp else 18.sp, fontWeight = FontWeight.SemiBold, color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis)
             if (d.subtitle.isNotBlank()) Text(d.subtitle, fontSize = 14.sp, color = Color(0xFFDDE3EA), maxLines = 1, overflow = TextOverflow.Ellipsis)
+            // Vitesse et temps restant pendant le téléchargement
+            val speed = vm.downloadSpeeds[d.dmId]
+            val extra = if (st != null && speed != null && st.status == android.app.DownloadManager.STATUS_RUNNING) {
+                val rate = " · ${DownloadState.sizeText(speed.toLong())}/s"
+                val left = if (st.total > 0 && speed > 1000) " · reste ${remainingText(((st.total - st.done) / speed).toLong())}" else ""
+                rate + left
+            } else ""
             Text(
-                st?.label() ?: "…", fontSize = 13.sp,
+                (st?.label() ?: "…") + extra, fontSize = 13.sp,
                 color = when {
                     st == null -> TextDim
                     st.failed || st.status == -1 -> LiveRed
@@ -139,6 +146,13 @@ private fun DownloadRow(vm: AppViewModel, d: DownloadItem, st: DownloadState?, p
             Icon(Icons.Filled.Delete, contentDescription = "Supprimer", tint = Color(0xFFDCE3EC))
         }
     }
+}
+
+/** « 45 s », « 4 min », « 1 h 12 min ». */
+private fun remainingText(sec: Long): String = when {
+    sec < 60 -> "$sec s"
+    sec < 3600 -> "${(sec + 30) / 60} min"
+    else -> "${sec / 3600} h ${((sec % 3600) + 30) / 60} min"
 }
 
 /** Bouton « Télécharger » de la fiche d'un film (état : à télécharger, en cours, prêt). */

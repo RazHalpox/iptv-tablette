@@ -879,6 +879,11 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     fun setDownloadWifiOnlyPref(v: Boolean) { downloadWifiOnly = v; downloader.wifiOnly = v }
     private var downloadPoll: kotlinx.coroutines.Job? = null
 
+    /** Vitesse lissée de chaque téléchargement en cours (octets par seconde). */
+    var downloadSpeeds by mutableStateOf<Map<Long, Double>>(emptyMap())
+        private set
+    private val lastBytes = HashMap<Long, Pair<Long, Long>>() // octets, instant de la mesure
+
     /** Relit l'état des téléchargements, chaque seconde tant qu'il y en a en cours. */
     fun refreshDownloads() {
         downloadPoll?.cancel()
@@ -886,6 +891,21 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             while (true) {
                 val list = downloads
                 val st = withContext(Dispatchers.IO) { downloader.states(list) }
+                // Vitesse : octets reçus depuis la dernière mesure, lissée pour ne pas sauter dans tous les sens
+                val now = System.currentTimeMillis()
+                val speeds = HashMap(downloadSpeeds)
+                for ((id, s) in st) {
+                    val prev = lastBytes[id]
+                    if (s.status == android.app.DownloadManager.STATUS_RUNNING && prev != null && now > prev.second) {
+                        val inst = (s.done - prev.first).coerceAtLeast(0) * 1000.0 / (now - prev.second)
+                        val old = speeds[id]
+                        speeds[id] = if (old == null) inst else old * 0.7 + inst * 0.3
+                    } else if (s.status != android.app.DownloadManager.STATUS_RUNNING) {
+                        speeds.remove(id)
+                    }
+                    lastBytes[id] = s.done to now
+                }
+                downloadSpeeds = speeds
                 downloadStates = st
                 if (st.values.none { !it.finished && !it.failed && it.status != -1 }) break
                 delay(1000)
