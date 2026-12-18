@@ -56,6 +56,7 @@ import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -392,14 +393,14 @@ private fun TopCard(rank: Int, poster: String?, title: String, onClick: () -> Un
             rank.toString(),
             fontSize = 170.sp, fontWeight = FontWeight.Black, lineHeight = 170.sp,
             style = androidx.compose.ui.text.TextStyle(
-                brush = Brush.verticalGradient(listOf(Color(0xFF6F8BA0), Color(0xFF2A3D4D), Color(0xFF121C26))),
+                brush = Brush.verticalGradient(listOf(lerp(Steel, Color.White, 0.25f), PetrolLight, Abyss)),
             ),
             modifier = Modifier.align(Alignment.BottomStart),
         )
         Text(
             rank.toString(),
             fontSize = 170.sp, fontWeight = FontWeight.Black, lineHeight = 170.sp,
-            color = Color(0xFFB8D0E0).copy(alpha = 0.35f),
+            color = lerp(Steel, Color.White, 0.6f).copy(alpha = 0.35f),
             style = androidx.compose.ui.text.TextStyle(drawStyle = androidx.compose.ui.graphics.drawscope.Stroke(width = 3f)),
             modifier = Modifier.align(Alignment.BottomStart),
         )

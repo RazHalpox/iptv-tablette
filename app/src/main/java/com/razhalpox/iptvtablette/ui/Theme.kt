@@ -8,6 +8,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.Font
@@ -30,40 +31,116 @@ val ACCENTS = listOf(
     "Rose" to Color(0xFFFF4D8D),
 )
 
-private var accentState by mutableStateOf(ACCENTS[0].second)
+/**
+ * Toutes les couleurs de l'appli pour un thème : accent, fonds, panneaux, halos… Le cyan garde les valeurs
+ * de la charte « Cyan Premium » ; les autres thèmes en sont déclinés automatiquement (mêmes contrastes,
+ * teintés de la couleur choisie).
+ */
+class Palette(
+    val accent: Color, val accentDeep: Color, val accentBright: Color, val accentStart: Color,
+    val bg: Color, val rail: Color, val surface2: Color, val separator: Color,
+    val abyss: Color, val petrol: Color, val petrolLight: Color, val steel: Color, val onAccent: Color,
+    val guideSelected: Color, val guideNow: Color, val glowCore: Color,
+    /** Rotation de teinte à appliquer au logo cyan (degrés, 0 pour le cyan). */
+    val logoHueShift: Float,
+)
 
-/** Couleur d'accent actuelle (change dès qu'on la modifie dans les réglages). */
-val Accent: Color get() = accentState
+private val CYAN_PALETTE = Palette(
+    accent = NexoraCyan, accentDeep = Color(0xFF005B78), accentBright = Color(0xFF00E5FF), accentStart = Color(0xFF168BFF),
+    bg = Color(0xFF080A0F), rail = Color(0xFF10141D), surface2 = Color(0xFF191F2B), separator = Color(0xFF252C38),
+    abyss = Color(0xFF020B12), petrol = Color(0xFF071923), petrolLight = Color(0xFF102B38), steel = Color(0xFF344D60),
+    onAccent = Color(0xFF04121A), guideSelected = Color(0xFF5DB6E0), guideNow = Color(0xFF1D4A66), glowCore = Color(0xFFD6FBFF),
+    logoHueShift = 0f,
+)
+
+private fun hsv(h: Float, s: Float, v: Float): Color =
+    Color(android.graphics.Color.HSVToColor(floatArrayOf(((h % 360f) + 360f) % 360f, s.coerceIn(0f, 1f), v.coerceIn(0f, 1f))))
+
+private fun hueOf(c: Color): Float {
+    val hsv = FloatArray(3)
+    android.graphics.Color.colorToHSV(c.toArgb(), hsv)
+    return hsv[0]
+}
+
+private fun paletteFor(accent: Color): Palette {
+    if (accent == NexoraCyan) return CYAN_PALETTE
+    val h = hueOf(accent)
+    return Palette(
+        accent = accent,
+        accentDeep = lerp(accent, Color.Black, 0.6f),
+        accentBright = lerp(accent, Color.White, 0.22f),
+        accentStart = lerp(hsv(h - 18f, 0.85f, 1f), accent, 0.35f),
+        bg = hsv(h, 0.48f, 0.06f),
+        rail = hsv(h, 0.42f, 0.115f),
+        surface2 = hsv(h, 0.38f, 0.17f),
+        separator = hsv(h, 0.30f, 0.22f),
+        abyss = hsv(h, 0.85f, 0.07f),
+        petrol = hsv(h, 0.75f, 0.135f),
+        petrolLight = hsv(h, 0.66f, 0.22f),
+        steel = hsv(h, 0.42f, 0.38f),
+        onAccent = hsv(h, 0.85f, 0.10f),
+        guideSelected = lerp(accent, Color.White, 0.35f),
+        guideNow = hsv(h, 0.70f, 0.40f),
+        glowCore = lerp(accent, Color.White, 0.82f),
+        logoHueShift = h - hueOf(NexoraCyan),
+    )
+}
+
+private var paletteState by mutableStateOf(CYAN_PALETTE)
+
+/** Thème actuel (change dès qu'on le modifie dans les réglages). */
+val P: Palette get() = paletteState
+
+/** Couleur d'accent actuelle. */
+val Accent: Color get() = paletteState.accent
 
 /** Bas du dégradé « sélection active » (#005B78 pour le cyan). */
-val AccentDeep: Color get() = if (accentState == NexoraCyan) Color(0xFF005B78) else lerp(accentState, Color.Black, 0.55f)
+val AccentDeep: Color get() = paletteState.accentDeep
 
-/** Cyan lumineux : contours et effets lumineux (#00E5FF pour le cyan). */
-val AccentBright: Color get() = if (accentState == NexoraCyan) Color(0xFF00E5FF) else lerp(accentState, Color.White, 0.2f)
+/** Accent lumineux : contours et effets lumineux (#00E5FF pour le cyan). */
+val AccentBright: Color get() = paletteState.accentBright
 
 /** Début du dégradé du bouton Lecture (#168BFF pour le cyan). */
-val AccentStart: Color get() = if (accentState == NexoraCyan) Color(0xFF168BFF) else lerp(accentState, Color.Black, 0.2f)
+val AccentStart: Color get() = paletteState.accentStart
 
 fun applyAccent(i: Int) {
-    accentState = ACCENTS.getOrElse(i) { ACCENTS[0] }.second
+    paletteState = paletteFor(ACCENTS.getOrElse(i) { ACCENTS[0] }.second)
+}
+
+/** Filtre qui recolore le logo (cyan d'origine) dans la couleur du thème ; null pour le cyan. */
+fun logoColorFilter(): androidx.compose.ui.graphics.ColorFilter? {
+    val deg = paletteState.logoHueShift
+    if (deg == 0f) return null
+    val r = Math.toRadians(deg.toDouble())
+    val c = Math.cos(r).toFloat()
+    val s = Math.sin(r).toFloat()
+    val lr = 0.213f; val lg = 0.715f; val lb = 0.072f
+    val m = floatArrayOf(
+        lr + c * (1 - lr) + s * (-lr), lg + c * (-lg) + s * (-lg), lb + c * (-lb) + s * (1 - lb), 0f, 0f,
+        lr + c * (-lr) + s * 0.143f, lg + c * (1 - lg) + s * 0.140f, lb + c * (-lb) + s * (-0.283f), 0f, 0f,
+        lr + c * (-lr) + s * (-(1 - lr)), lg + c * (-lg) + s * lg, lb + c * (1 - lb) + s * lb, 0f, 0f,
+        0f, 0f, 0f, 1f, 0f,
+    )
+    return androidx.compose.ui.graphics.ColorFilter.colorMatrix(androidx.compose.ui.graphics.ColorMatrix(m))
 }
 
 /** Facteurs de taille du texte : petite, moyenne, grande, très grande. */
 val TEXT_SCALES = listOf(0.9f, 1f, 1.15f, 1.3f)
 
-val Bg = Color(0xFF080A0F)            // Noir cinéma
-val RailBg = Color(0xFF10141D)        // Noir graphite (menu latéral)
-val Surface1 = Color(0xFF10141D)
-val Surface2 = Color(0xFF191F2B)      // Ardoise profonde (cartes)
-val Surface3 = Color(0xFF252C38)      // Gris séparateur
-val Separator = Color(0xFF252C38)
-val Abyss = Color(0xFF020B12)         // Noir abyssal
-val Petrol = Color(0xFF071923)        // Bleu pétrole sombre (panneaux)
-val PetrolLight = Color(0xFF102B38)   // Bleu pétrole clair (cartes, survol)
-val Steel = Color(0xFF344D60)         // Bleu acier (barres inactives)
+// Fonds et panneaux : suivent le thème choisi
+val Bg: Color get() = paletteState.bg                   // Noir cinéma
+val RailBg: Color get() = paletteState.rail             // Noir graphite (menu latéral)
+val Surface1: Color get() = paletteState.rail
+val Surface2: Color get() = paletteState.surface2       // Ardoise profonde (cartes)
+val Surface3: Color get() = paletteState.separator      // Gris séparateur
+val Separator: Color get() = paletteState.separator
+val Abyss: Color get() = paletteState.abyss             // Noir abyssal
+val Petrol: Color get() = paletteState.petrol           // Pétrole sombre (panneaux)
+val PetrolLight: Color get() = paletteState.petrolLight // Pétrole clair (cartes, survol)
+val Steel: Color get() = paletteState.steel             // Acier (barres inactives)
 val TextMain = Color(0xFFF5F7FA)      // Blanc premium
 val TextDim = Color(0xFFA1A8B8)       // Gris argent
-val OnAccent = Color(0xFF04121A)      // Texte sur fond cyan
+val OnAccent: Color get() = paletteState.onAccent // Texte sur fond d'accent
 val LiveRed = Color(0xFFEF4444)
 val Success = Color(0xFF22C55E)
 val Warning = Color(0xFFF59E0B)
@@ -108,7 +185,7 @@ fun AppTheme(content: @Composable () -> Unit) {
             surfaceContainerHighest = Surface3,
             secondaryContainer = AccentDeep,
             onSecondaryContainer = TextMain,
-            outline = Color(0xFF4A5566),
+            outline = lerp(Separator, Color.White, 0.18f),
             outlineVariant = Separator,
             error = LiveRed,
         ),

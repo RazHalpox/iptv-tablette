@@ -322,6 +322,7 @@ private fun SideRail(vm: AppViewModel) {
         ) {
             Image(
                 painter = painterResource(R.drawable.logo_nexora),
+                colorFilter = logoColorFilter(), // logo aux couleurs du thème
                 contentDescription = "Nexora",
                 modifier = Modifier.width(146.dp).height(111.dp),
             )

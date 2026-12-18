@@ -79,6 +79,7 @@ fun SetupScreen(vm: AppViewModel, editIndex: Int = -1) {
         ) {
             Image(
                 painter = painterResource(R.drawable.logo_nexora),
+                colorFilter = logoColorFilter(), // logo aux couleurs du thème
                 contentDescription = "Nexora",
                 modifier = Modifier
                     .size(200.dp)

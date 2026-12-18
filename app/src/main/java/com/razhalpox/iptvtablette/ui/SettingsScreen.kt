@@ -421,6 +421,7 @@ private fun AppearanceSection(vm: AppViewModel) {
             .padding(horizontal = 18.dp, vertical = 14.dp)
     ) {
         Text("Couleur du thème", fontSize = 16.sp)
+        Text("Change toute l'appli : fonds, menu, panneaux, reflets et logo.", color = TextDim, fontSize = 13.sp)
         Spacer(Modifier.height(10.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
             ACCENTS.forEachIndexed { i, (name, color) ->
@@ -673,7 +674,7 @@ private fun AboutSection(vm: AppViewModel) {
         }
     }
     Row(verticalAlignment = Alignment.CenterVertically) {
-        Image(painterResource(R.drawable.logo_nexora), contentDescription = "Nexora", modifier = Modifier.size(140.dp))
+        Image(painterResource(R.drawable.logo_nexora), contentDescription = "Nexora", modifier = Modifier.size(140.dp), colorFilter = logoColorFilter())
         Spacer(Modifier.width(20.dp))
         Column {
             Text("Nexora", fontSize = 28.sp, fontWeight = FontWeight.Bold)

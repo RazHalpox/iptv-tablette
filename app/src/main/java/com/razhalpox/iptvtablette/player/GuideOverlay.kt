@@ -59,6 +59,8 @@ import androidx.compose.ui.unit.sp
 import com.razhalpox.iptvtablette.data.Channel
 import com.razhalpox.iptvtablette.data.Programme
 import com.razhalpox.iptvtablette.ui.AccentBright
+import com.razhalpox.iptvtablette.ui.P
+import com.razhalpox.iptvtablette.ui.OnAccent
 import com.razhalpox.iptvtablette.ui.AppViewModel
 import com.razhalpox.iptvtablette.ui.Bg
 import com.razhalpox.iptvtablette.ui.ChannelLogo
@@ -435,8 +437,8 @@ private fun GuideCell(
     onTap: () -> Unit,
 ) {
     val fill = when {
-        selected -> Color(0xFF5DB6E0)
-        now -> Color(0xFF1D4A66)
+        selected -> P.guideSelected
+        now -> P.guideNow
         past -> Color(0xFF111B25)
         else -> Color(0xFF16222E)
     }
@@ -458,7 +460,7 @@ private fun GuideCell(
         Text(
             title, fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
             color = when {
-                selected -> Color(0xFF04121A)
+                selected -> OnAccent
                 past -> TextDim
                 else -> Color.White
             },

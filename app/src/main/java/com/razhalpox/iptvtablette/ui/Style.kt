@@ -246,7 +246,7 @@ fun Modifier.railArc(): Modifier = drawBehind {
             s(r - g) to Accent.copy(alpha = 0.07f),
             s(r - 10.dp.toPx()) to Accent.copy(alpha = 0.22f),
             s(r - 1.5f.dp.toPx()) to AccentBright.copy(alpha = 0.95f),
-            s(r) to Color(0xFFD6FBFF),
+            s(r) to P.glowCore,
             s(r + 2.dp.toPx()) to Accent.copy(alpha = 0.40f),
             s(r + 14.dp.toPx()) to Accent.copy(alpha = 0.08f),
             1f to Color.Transparent,
