@@ -168,6 +168,21 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     /** Chaîne affichée pour chaque lecture en cours (pour y revenir après l'écran Replay). */
     val liveIndexMemory = java.util.IdentityHashMap<PlayRequest, Int>()
 
+    /** Moteur choisi à la main pour chaque chaîne (retenu quel que soit le réglage général). */
+    private var channelEngines: Map<String, Boolean> =
+        prefs.channelEngines.mapNotNull { e -> e.substringBeforeLast('|', "").takeIf { it.isNotEmpty() }?.let { it to (e.substringAfterLast('|') == "vlc") } }.toMap()
+
+    /** true = VLC, false = ExoPlayer, null = pas de choix manuel pour cette chaîne. */
+    fun manualEngineFor(ch: Channel): Boolean? = channelEngines[ch.key]
+
+    /** Choix fait avec le bouton EXO/VLC : retenu pour cette chaîne, et VLC n'est plus « interdit » si on le choisit soi-même. */
+    fun setManualEngine(ch: Channel, vlc: Boolean) {
+        channelEngines = channelEngines + (ch.key to vlc)
+        prefs.channelEngines = channelEngines.map { (k, v) -> k + "|" + (if (v) "vlc" else "exo") }.toSet()
+        if (vlc && ch.key in vlcBlocked) { vlcBlocked = vlcBlocked - ch.key; prefs.vlcBlocked = vlcBlocked }
+        rememberVlcChannel(ch, vlc)
+    }
+
     fun rememberVlcChannel(ch: Channel, vlc: Boolean) {
         val n = if (vlc) vlcChannels + ch.key else vlcChannels - ch.key
         if (n != vlcChannels) {

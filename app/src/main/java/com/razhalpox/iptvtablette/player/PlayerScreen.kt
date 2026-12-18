@@ -227,11 +227,14 @@ fun PlayerScreen(vm: AppViewModel, request: PlayRequest) {
     val autoEngine = vm.liveEngine == "auto"
     var useVlc by remember(liveIndex) {
         mutableStateOf(
-            if (live != null) vm.liveEngine == "vlc" || (autoEngine && channel != null && vm.channelNeedsVlc(channel))
+            if (live != null) channel?.let { vm.manualEngineFor(it) }
+                ?: (vm.liveEngine == "vlc" || (autoEngine && channel != null && vm.channelNeedsVlc(channel)))
             else vm.vodEngine == "vlc"
         )
     }
-    var triedVlc by remember(liveIndex) { mutableStateOf(false) }
+    var triedVlc by remember(liveIndex) { mutableStateOf(channel?.let { vm.manualEngineFor(it) } != null) }
+    // « Réessayer » relance tout le chargement (et la surveillance du démarrage)
+    var reloadKey by remember(liveIndex) { mutableIntStateOf(0) }
     // Mode performance de VLC : pas de filtre, image envoyée directement à l'écran (HEVC, 4K, tablette qui décroche)
     var vlcPerf by remember(liveIndex) { mutableStateOf(channel != null && vm.channelNeedsVlcPerf(channel)) }
     // Position à reprendre quand on change de moteur en cours de film
@@ -513,7 +516,7 @@ fun PlayerScreen(vm: AppViewModel, request: PlayRequest) {
     }
 
     // Chargement du flux (et à chaque changement de chaîne)
-    LaunchedEffect(liveIndex, useAlt, engine) {
+    LaunchedEffect(liveIndex, useAlt, engine, reloadKey) {
         audioPrefDone = false
         textPrefDone = false
         errorText = null
@@ -525,17 +528,19 @@ fun PlayerScreen(vm: AppViewModel, request: PlayRequest) {
             vm.markRecent(channel)
             if (useVlc) CrashGuard.vlcStart(context, channel.key, channel.name) else CrashGuard.vlcStop(context)
             engine.load(vm.liveUrl(channel, useAlt), 0L)
-            // Pas d'image au bout de 10 s : autre format (TS <-> HLS), puis VLC en automatique, puis abandon
-            // (les flux 4K mettent plus longtemps à démarrer)
+            // Pas d'image au bout de 10 s : autre format (TS <-> HLS), puis VLC en automatique
+            // (avec ses deux formats aussi), puis abandon. Les flux 4K mettent plus longtemps à démarrer.
             delay(if (useVlc) 14_000 else if (uhd) 20_000 else 10_000)
             if (!readySeen) {
-                if (!useVlc && !switched && channel.url.isEmpty()) {
+                if (!switched && channel.url.isEmpty()) {
                     switched = true
                     useAlt = !useAlt
                 } else if (autoEngine && !useVlc && !triedVlc && !vm.vlcBlockedFor(channel)) {
                     triedVlc = true
+                    switched = false
                     useAlt = vm.prefersAltFormat(channel)
                     useVlc = true
+                    infoToast = "Pas d'image avec ExoPlayer : essai avec VLC…"
                 } else {
                     engine.stopStream()
                     buffering = false
@@ -861,12 +866,13 @@ fun PlayerScreen(vm: AppViewModel, request: PlayRequest) {
                             retries = 0
                             errorText = null
                             buffering = true
-                            engine.restart()
+                            if (live != null) { switched = false; reloadKey++ } else engine.restart()
                         }) { Text("Réessayer") }
                         TextButton(onClick = {
                             triedVlc = true
+                            switched = false
                             useVlc = !useVlc
-                            if (live != null && channel != null && autoEngine) vm.rememberVlcChannel(channel, useVlc)
+                            if (live != null && channel != null) vm.setManualEngine(channel, useVlc)
                         }) { Text(if (useVlc) "Essayer avec ExoPlayer" else "Essayer avec VLC") }
                     }
                 }
@@ -1025,8 +1031,9 @@ fun PlayerScreen(vm: AppViewModel, request: PlayRequest) {
                                 .background(if (useVlc) Color(0xFFFF8800) else Surface3)
                                 .clickable {
                                     triedVlc = true
+                                    switched = false
                                     useVlc = !useVlc
-                                    if (live != null && channel != null && autoEngine) vm.rememberVlcChannel(channel, useVlc)
+                                    if (live != null && channel != null) vm.setManualEngine(channel, useVlc)
                                     poke()
                                 }
                                 .padding(horizontal = 10.dp, vertical = 8.dp),
@@ -1106,6 +1113,7 @@ fun PlayerScreen(vm: AppViewModel, request: PlayRequest) {
         if (guideMode && live != null && channels.isNotEmpty()) {
             GuideOverlay(
                 vm = vm, channels = channels, playingIndex = liveIndex.coerceIn(0, channels.lastIndex),
+                onClose = { guideMode = false; poke() },
                 onZap = { i ->
                     liveIndex = i
                     vm.liveIndexMemory[request] = i

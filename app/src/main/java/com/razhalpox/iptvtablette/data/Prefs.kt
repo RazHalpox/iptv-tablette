@@ -248,6 +248,11 @@ class Prefs(context: Context) {
         get() = sp.getStringSet("chaines_vlc_bloquees", emptySet())?.toSet() ?: emptySet()
         set(value) = sp.edit().putStringSet("chaines_vlc_bloquees", value).apply()
 
+    /** Moteur choisi à la main pour une chaîne (« clé|vlc » ou « clé|exo ») : prioritaire sur tout le reste. */
+    var channelEngines: Set<String>
+        get() = sp.getStringSet("moteur_par_chaine", emptySet())?.toSet() ?: emptySet()
+        set(value) = sp.edit().putStringSet("moteur_par_chaine", value).apply()
+
     /** Chaînes qui ont besoin de VLC (mode automatique). */
     var vlcChannels: Set<String>
         get() = sp.getStringSet("chaines_vlc", emptySet())?.toSet() ?: emptySet()

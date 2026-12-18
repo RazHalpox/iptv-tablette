@@ -23,6 +23,7 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Star
@@ -116,6 +117,7 @@ fun GuideOverlay(
     playingIndex: Int,
     onZap: (Int) -> Unit,
     onCatchup: (Channel, Programme) -> Unit,
+    onClose: () -> Unit = {},
 ) {
     val density = LocalDensity.current
     val scope = rememberCoroutineScope()
@@ -226,7 +228,28 @@ fun GuideOverlay(
                 .fillMaxWidth()
                 .height(GUIDE_VIDEO_H + GUIDE_VIDEO_PAD * 2)
         ) {
-            Spacer(Modifier.width(GUIDE_VIDEO_W + GUIDE_VIDEO_PAD * 2))
+            // Zone de la vidéo : un appui ferme le guide et revient sur la chaîne en cours (plein écran)
+            Box(
+                Modifier
+                    .width(GUIDE_VIDEO_W + GUIDE_VIDEO_PAD * 2)
+                    .fillMaxHeight()
+                    .pointerInput(Unit) { detectTapGestures { onClose() } }
+            ) {
+                Box(
+                    Modifier
+                        .padding(start = GUIDE_VIDEO_PAD + 10.dp, top = GUIDE_VIDEO_PAD + 10.dp)
+                        .size(44.dp)
+                        .clip(androidx.compose.foundation.shape.CircleShape)
+                        .background(Color.Black.copy(alpha = 0.55f))
+                        .pointerInput(Unit) { detectTapGestures { onClose() } },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Retour à la chaîne",
+                        tint = Color.White, modifier = Modifier.size(26.dp),
+                    )
+                }
+            }
             GuideDetails(vm, channels, { sel.row }, { sel.time }, categoryNames, now, Modifier.weight(1f))
         }
 
