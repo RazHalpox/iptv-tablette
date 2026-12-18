@@ -334,12 +334,19 @@ fun PlayerScreen(vm: AppViewModel, request: PlayRequest) {
         }
         when (code) {
             AndroidKey.KEYCODE_MENU -> { if (down) enterNav(); return true }
-            AndroidKey.KEYCODE_DPAD_UP -> { if (down) { if (live != null) zap(+1) else enterNav() }; return true }
-            AndroidKey.KEYCODE_DPAD_DOWN -> { if (down) { if (live != null) zap(-1) else enterNav() }; return true }
+            // En direct, haut / bas / OK ouvrent le guide pour parcourir les chaînes (le zapping direct reste sur Ch/Pg)
+            AndroidKey.KEYCODE_DPAD_UP, AndroidKey.KEYCODE_DPAD_DOWN -> {
+                if (down) {
+                    if (live != null) { controlsVisible = false; showEpgInfo = false; guideMode = true } else enterNav()
+                }
+                return true
+            }
             AndroidKey.KEYCODE_DPAD_LEFT -> { if (down) { if (live == null) seekBy(-step) else showList = true }; return true }
             AndroidKey.KEYCODE_DPAD_RIGHT -> { if (down) { if (live == null) seekBy(step) else enterNav() }; return true }
             AndroidKey.KEYCODE_DPAD_CENTER, AndroidKey.KEYCODE_ENTER, AndroidKey.KEYCODE_NUMPAD_ENTER -> {
-                if (down) { if (live != null) showList = true else togglePlay() }
+                if (down) {
+                    if (live != null) { controlsVisible = false; showEpgInfo = false; guideMode = true } else togglePlay()
+                }
                 return true
             }
             AndroidKey.KEYCODE_BACK -> {
@@ -893,7 +900,7 @@ fun PlayerScreen(vm: AppViewModel, request: PlayRequest) {
                         Spacer(Modifier.weight(1f))
                         Text(
                             when {
-                                isTv && live != null -> if (navMode) "Retour : quitter les commandes" else "OK : chaînes · ☰ : commandes · Info · Guide"
+                                isTv && live != null -> if (navMode) "Retour : quitter les commandes" else "OK ou ▲▼ : guide · Ch/Pg : zapper · ◀ : liste · ☰ : commandes · Info"
                                 isTv -> if (navMode) "Retour : quitter les commandes" else "OK : pause · ◀ ▶ : reculer / avancer · ☰ : commandes"
                                 vm.swipeMode == 0 -> "Glisser à droite : volume · à gauche : luminosité"
                                 live != null -> "Glisse vers le haut ou le bas pour changer de chaîne"
