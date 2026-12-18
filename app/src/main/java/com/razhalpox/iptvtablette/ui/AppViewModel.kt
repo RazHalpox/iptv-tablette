@@ -922,6 +922,10 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         }
         trendLoading = true
         viewModelScope.launch {
+            // Lancement : l'accueil du dernier lancement s'affiche tout de suite, la mise à jour se fait derrière
+            val restored = indexedCatalog !== cat && restoreHomeSnapshot(cat)
+            if (restored) trendLoading = false
+            else launch { delay(1500); trendLoading = false } // jamais plus d'1,5 s d'attente à l'écran
             try {
                 if (trendRaw == null) {
                     // Tendances déjà téléchargées lors d'un lancement précédent
@@ -931,7 +935,11 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                     }
                 }
                 val raw = trendRaw?.takeIf { System.currentTimeMillis() - trendFetchedAt < 6 * 3600_000L }
-                    ?: (Tmdb.trending(key, tv = false) to Tmdb.trending(key, tv = true)).also {
+                    ?: coroutineScope {
+                        val m = async { Tmdb.trending(key, tv = false) }
+                        val t = async { Tmdb.trending(key, tv = true) }
+                        m.await() to t.await()
+                    }.also {
                         trendRaw = it
                         trendFetchedAt = System.currentTimeMillis()
                         withContext(Dispatchers.IO) { com.razhalpox.iptvtablette.data.TrendCache.save(trendFile, it.first, it.second, trendFetchedAt) }
@@ -962,7 +970,42 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 throw e
             } catch (_: Exception) {
             }
+            if (catalog === cat) saveHomeSnapshot()
         }
+    }
+
+    private val homeSnapshotFile get() = java.io.File(getApplication<Application>().filesDir, "accueil_instantane.json")
+
+    /** Remet à l'écran l'accueil du dernier lancement (vrai si quelque chose a pu être affiché). */
+    private suspend fun restoreHomeSnapshot(cat: Catalog): Boolean {
+        val snap = withContext(Dispatchers.IO) { com.razhalpox.iptvtablette.data.HomeSnapshotStore.load(homeSnapshotFile) } ?: return false
+        if (catalog !== cat) return false
+        fun entries(l: List<Pair<TrendItem, String>>) = l.mapNotNull { (t, k) ->
+            if (t.isTv) seriesByKeyMap[k]?.let { RecEntry(t, null, it) } else movieByKeyMap[k]?.let { RecEntry(t, it, null) }
+        }
+        fun rows(r: List<Triple<String, String, List<Pair<TrendItem, String>>>>) =
+            r.mapNotNull { (id, title, e) -> entries(e).takeIf { it.size >= 4 }?.let { RecRow(id, title, it) } }
+        val mv = snap.movies.mapNotNull { (t, k) -> movieByKeyMap[k]?.let { t to it } }
+        val sv = snap.series.mapNotNull { (t, k) -> seriesByKeyMap[k]?.let { t to it } }
+        if (mv.isEmpty() && sv.isEmpty()) return false
+        mv.forEach { (t, m) -> t.backdrop?.let { trendBackdrops[m.key] = it } }
+        trendMovies = mv
+        trendSeries = sv
+        recRows = rows(snap.rows)
+        becauseRows = rows(snap.because)
+        return true
+    }
+
+    private suspend fun saveHomeSnapshot() {
+        if (trendMovies.isEmpty() && trendSeries.isEmpty()) return
+        fun pairs(r: RecRow) = Triple(r.id, r.title, r.entries.map { it.t to it.key })
+        val snap = com.razhalpox.iptvtablette.data.HomeSnapshot(
+            trendMovies.map { (t, m) -> t to m.key },
+            trendSeries.map { (t, se) -> t to se.key },
+            recRows.map(::pairs),
+            becauseRows.map(::pairs),
+        )
+        withContext(Dispatchers.IO) { com.razhalpox.iptvtablette.data.HomeSnapshotStore.save(homeSnapshotFile, snap) }
     }
 
     // ---------- Recommandations TMDB de l'accueil ----------
