@@ -335,15 +335,37 @@ class Repository(context: Context) {
 
     // ---------- Guide TV ----------
 
-    suspend fun loadEpg(c: PlaylistConfig, m3uEpgUrl: String, force: Boolean): EpgParser.Result? {
+    /**
+     * Guide TV des chaînes [channels] (clé = clé de la chaîne). Si le fichier XMLTV n'a pas changé, on relit
+     * la copie compacte déjà préparée au lieu de redécoder tout le fichier.
+     */
+    suspend fun loadEpg(c: PlaylistConfig, m3uEpgUrl: String, force: Boolean, channels: List<Channel>, signature: Int): Map<String, List<Programme>>? {
         val url = c.epgUrl.trim().ifBlank {
             if (c.isXtream) "${c.server}/xmltv.php?username=${enc(c.user)}&password=${enc(c.pass)}" else m3uEpgUrl
         }
         if (url.isBlank()) return null
         val f = cached("epg_${c.cacheId()}.xml", url, ua(c), force, epgMaxAgeMs)
+        val bin = File(dir, "epg_${c.cacheId()}.bin")
+        val sig = signature * 31 + epgPastDays
+        if (!force) withContext(Dispatchers.IO) { EpgStore.readIfFresh(bin, f.lastModified(), sig) }?.let { return it }
         val now = System.currentTimeMillis()
         val day = 24 * 3600 * 1000L
-        return withContext(Dispatchers.Default) { EpgParser.parse(f, now - epgPastDays * day, now + 3 * day) }
+        return withContext(Dispatchers.Default) {
+            val ids = channels.mapNotNullTo(HashSet()) { it.epgId.lowercase().ifEmpty { null } }
+            val names = channels.mapTo(HashSet()) { it.name.lowercase() }
+            var r = EpgParser.parse(f, now - epgPastDays * day, now + 3 * day, ids, names)
+            // Guide où les chaînes sont décrites après leurs programmes (rare) : on relit sans filtre
+            if (r.programmes.isEmpty() && channels.isNotEmpty()) r = EpgParser.parse(f, now - epgPastDays * day, now + 3 * day)
+            val map = HashMap<String, List<Programme>>()
+            for (ch in channels) {
+                val id = ch.epgId.lowercase()
+                val list = (if (id.isNotEmpty()) r.programmes[id] else null)
+                    ?: r.nameToId[ch.name.lowercase()]?.let { r.programmes[it] }
+                if (list != null) map[ch.key] = list
+            }
+            EpgStore.write(bin, f.lastModified(), sig, map)
+            map
+        }
     }
 
     /** Date du fichier de guide TV en cache (0 si aucun). */

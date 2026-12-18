@@ -551,18 +551,16 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         val gen = loadGeneration
         epgLoading = true
         try {
-            val r = repo.loadEpg(c, cat.m3uEpgUrl, force)
+            // Seulement les chaînes des catégories affichées (les catégories masquées n'ont pas besoin du guide)
+            val hiddenLive = catHidden[TYPE_LIVE].orEmpty()
+            val wanted = withContext(Dispatchers.Default) {
+                if (hiddenLive.isEmpty()) cat.channels else cat.channels.filter { it.categoryId !in hiddenLive }
+            }
+            val sig = (hiddenLive.sorted().joinToString("|") + "#" + cat.channels.size).hashCode()
+            val r = repo.loadEpg(c, cat.m3uEpgUrl, force, wanted, sig)
             if (r != null && gen == loadGeneration && config === c) {
-                epg = withContext(Dispatchers.Default) {
-                    val map = HashMap<String, List<Programme>>()
-                    for (ch in cat.channels) {
-                        val id = ch.epgId.lowercase()
-                        val list = (if (id.isNotEmpty()) r.programmes[id] else null)
-                            ?: r.nameToId[ch.name.lowercase()]?.let { r.programmes[it] }
-                        if (list != null) map[ch.key] = list
-                    }
-                    map
-                }
+                epg = r
+                epgHiddenUsed = hiddenLive
             }
         } catch (e: kotlinx.coroutines.CancellationException) {
             throw e
@@ -616,7 +614,16 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         catHidden = catHidden + (type to hidden)
         prefs.setCategoryOrder(type, order)
         prefs.setHiddenCategories(type, hidden)
+        // Catégories de TV affichées modifiées : le guide est repréparé en arrière-plan pour les bonnes chaînes
+        if (type == TYPE_LIVE && hidden != epgHiddenUsed && catalog != null) {
+            epgReloadJob?.cancel()
+            epgReloadJob = viewModelScope.launch { delay(1500); loadEpg(force = false) }
+        }
     }
+
+    /** Catégories masquées prises en compte lors de la dernière préparation du guide. */
+    private var epgHiddenUsed: Set<String>? = null
+    private var epgReloadJob: kotlinx.coroutines.Job? = null
 
     // Listes « tout » sans les catégories masquées (mémorisées pour ne pas refiltrer à chaque affichage)
     private class VisCache(val hidden: Set<String>, val all: List<*>, val result: List<*>)

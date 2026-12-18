@@ -227,7 +227,7 @@ fun PlayerScreen(vm: AppViewModel, request: PlayRequest) {
     var infoToast by remember { mutableStateOf<String?>(null) }
     // Les films et séries ne sont jamais entrelacés : pas de désentrelacement pour eux
     // Les chaînes UHD / 4K / HDR ne sont jamais entrelacées : pas de filtre (trop lourd en 4K, et source de plantage)
-    val uhd = channel != null && Regex("""(?i)\b(UHD|4K|2160P?|HDR)\b""").containsMatchIn(channel.name)
+    val uhd = channel != null && UHD_NAME.containsMatchIn(channel.name)
     val deinterlace = if (live == null || vlcPerf || uhd) 0 else vm.deinterlaceMode
     val engine: Engine = remember(useVlc, deinterlace) {
         if (useVlc) VlcEngine(context, vm.userAgent(), vm.subtitleStyle, vm.bufferSize, vm.vlcHardware, deinterlace, 0)
@@ -1307,3 +1307,6 @@ private fun InfoPanel(vm: AppViewModel, channel: Channel?, vod: PlayRequest.Vod?
 }
 
 private val AccentBrightColor: Color get() = com.razhalpox.iptvtablette.ui.AccentBright
+
+/** Chaînes UHD / 4K / HDR (repérées à leur nom). */
+private val UHD_NAME = Regex("""(?i)\b(UHD|4K|2160P?|HDR)\b""")

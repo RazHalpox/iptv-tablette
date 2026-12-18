@@ -103,4 +103,6 @@ dependencies {
     implementation("com.squareup.okhttp3:okhttp:4.12.0")
     implementation("io.coil-kt:coil-compose:2.7.0")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.10.2")
+    // Installe les profils de compilation (Compose + Nexora) même hors Play Store : appli fluide dès les premiers lancements
+    implementation("androidx.profileinstaller:profileinstaller:1.4.1")
 }

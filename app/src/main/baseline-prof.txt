@@ -1,0 +1,4 @@
+# Profil de démarrage de Nexora : tout le code de l'appli est compilé à l'avance par Android
+# (au lieu d'être interprété les premières fois), ce qui rend le lancement et le défilement plus fluides.
+HSPLcom/razhalpox/iptvtablette/**;->**(**)**
+Lcom/razhalpox/iptvtablette/**;

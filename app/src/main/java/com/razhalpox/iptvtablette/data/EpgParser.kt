@@ -18,23 +18,29 @@ object EpgParser {
         val nameToId: Map<String, String>,              // nom affiché (minuscules) -> id
     )
 
-    fun parse(file: File, from: Long, to: Long): Result {
+    /**
+     * [wantedIds] / [wantedNames] (en minuscules) : seules les chaînes demandées sont gardées, les autres
+     * programmes sont sautés sans être décodés. Null = tout garder.
+     */
+    fun parse(file: File, from: Long, to: Long, wantedIds: Set<String>? = null, wantedNames: Set<String>? = null): Result {
         val raw = BufferedInputStream(FileInputStream(file), 128 * 1024)
         raw.mark(4)
         val b1 = raw.read()
         val b2 = raw.read()
         raw.reset()
         val input: InputStream = if (b1 == 0x1f && b2 == 0x8b) BufferedInputStream(GZIPInputStream(raw, 64 * 1024), 128 * 1024) else raw
-        return input.use { parseStream(it, from, to) }
+        return input.use { parseStream(it, from, to, wantedIds, wantedNames) }
     }
 
-    private fun parseStream(input: InputStream, from: Long, to: Long): Result {
+    private fun parseStream(input: InputStream, from: Long, to: Long, wantedIds: Set<String>?, wantedNames: Set<String>?): Result {
         val parser = Xml.newPullParser()
         parser.setFeature(XmlPullParser.FEATURE_PROCESS_NAMESPACES, false)
         parser.setInput(input, null)
 
         val progs = HashMap<String, ArrayList<Programme>>()
         val names = HashMap<String, String>()
+        // Identifiants retenus grâce au nom de la chaîne (quand le fournisseur ne donne pas l'identifiant du guide)
+        val byName = HashSet<String>()
 
         var inChannel = false
         var channelId = ""
@@ -57,10 +63,17 @@ object EpgParser {
                         "display-name" -> if (inChannel && channelId.isNotEmpty()) {
                             val n = parser.nextText().trim().lowercase()
                             if (n.isNotEmpty() && n !in names) names[n] = channelId.lowercase()
+                            if (wantedNames != null && n in wantedNames) byName.add(channelId.lowercase())
                         }
                         "programme" -> {
-                            inProg = true
                             pChannel = (parser.getAttributeValue(null, "channel") ?: "").lowercase()
+                            if (wantedIds != null && pChannel !in wantedIds && pChannel !in byName) {
+                                // Chaîne non affichée : on saute tout le programme sans le décoder
+                                skipSubtree(parser)
+                                ev = parser.next()
+                                continue
+                            }
+                            inProg = true
                             pStart = parseTime(parser.getAttributeValue(null, "start"))
                             pStop = parseTime(parser.getAttributeValue(null, "stop"))
                             pTitle = ""
@@ -92,6 +105,18 @@ object EpgParser {
             sorted[k] = v
         }
         return Result(sorted, names)
+    }
+
+    /** Saute la balise ouverte et tout son contenu (le curseur finit sur sa balise de fin). */
+    private fun skipSubtree(parser: XmlPullParser) {
+        var depth = 1
+        while (depth > 0) {
+            when (parser.next()) {
+                XmlPullParser.START_TAG -> depth++
+                XmlPullParser.END_TAG -> depth--
+                XmlPullParser.END_DOCUMENT -> return
+            }
+        }
     }
 
     /** Format XMLTV : "20261216203000 +0100" */
