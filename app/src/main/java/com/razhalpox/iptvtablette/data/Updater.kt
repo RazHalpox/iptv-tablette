@@ -33,7 +33,7 @@ object Updater {
 
     /** Dernière version publiée de Nexora Bis : pré-versions dont l'étiquette commence par « bis- » (null si aucune). */
     suspend fun latest(token: String): UpdateInfo? = withContext(Dispatchers.IO) {
-        Net.client.newCall(request("https://api.github.com/repos/$REPO/releases?per_page=30", token, "application/vnd.github+json"))
+        Net.client.newCall(request("https://api.github.com/repos/$REPO/releases?per_page=100", token, "application/vnd.github+json"))
             .execute().use { resp ->
                 when (resp.code) {
                     200 -> Unit
@@ -43,9 +43,11 @@ object Updater {
                     else -> throw IOException("GitHub a répondu ${resp.code}.")
                 }
                 val list = org.json.JSONArray(resp.body?.string() ?: return@use null)
+                // GitHub classe les versions par ordre alphabétique (bis-1.0.10 après bis-1.0.9) : on prend le plus grand numéro
                 val o = (0 until list.length()).asSequence()
                     .mapNotNull { list.optJSONObject(it) }
-                    .firstOrNull { it.optString("tag_name").startsWith("bis-") } ?: return@use null
+                    .filter { it.optString("tag_name").startsWith("bis-") }
+                    .maxByOrNull { it.optString("tag_name").substringAfterLast('.').toLongOrNull() ?: -1L } ?: return@use null
                 val tag = o.optString("tag_name")                      // ex. "bis-1.0.3"
                 val code = tag.substringAfterLast('.').toLongOrNull() ?: return@use null
                 val assets = o.optJSONArray("assets") ?: return@use null
