@@ -31,7 +31,7 @@ object Updater {
         .header("User-Agent", "Nexora")
         .build()
 
-    /** Dernière version publiée de Nexora Bis : pré-versions dont l'étiquette commence par « bis- » (null si aucune). */
+    /** Dernière version publiée de Nexora : étiquettes « v1.0.N », sans les bêtas « bis- » (null si aucune). */
     suspend fun latest(token: String): UpdateInfo? = withContext(Dispatchers.IO) {
         Net.client.newCall(request("https://api.github.com/repos/$REPO/releases?per_page=100", token, "application/vnd.github+json"))
             .execute().use { resp ->
@@ -43,12 +43,12 @@ object Updater {
                     else -> throw IOException("GitHub a répondu ${resp.code}.")
                 }
                 val list = org.json.JSONArray(resp.body?.string() ?: return@use null)
-                // GitHub classe les versions par ordre alphabétique (bis-1.0.10 après bis-1.0.9) : on prend le plus grand numéro
+                // On prend le plus grand numéro (GitHub ne les classe pas toujours dans l'ordre)
                 val o = (0 until list.length()).asSequence()
                     .mapNotNull { list.optJSONObject(it) }
-                    .filter { it.optString("tag_name").startsWith("bis-") }
+                    .filter { it.optString("tag_name").startsWith("v") && !it.optBoolean("prerelease") && !it.optBoolean("draft") }
                     .maxByOrNull { it.optString("tag_name").substringAfterLast('.').toLongOrNull() ?: -1L } ?: return@use null
-                val tag = o.optString("tag_name")                      // ex. "bis-1.0.3"
+                val tag = o.optString("tag_name")                      // ex. "v1.0.29"
                 val code = tag.substringAfterLast('.').toLongOrNull() ?: return@use null
                 val assets = o.optJSONArray("assets") ?: return@use null
                 var url = ""
@@ -62,7 +62,7 @@ object Updater {
                     }
                 }
                 if (url.isEmpty()) return@use null
-                UpdateInfo(code, tag, o.optString("body").trim(), url, size)
+                UpdateInfo(code, tag.removePrefix("v"), o.optString("body").trim(), url, size)
             }
     }
 
