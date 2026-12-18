@@ -102,6 +102,30 @@ private val fullDate = SimpleDateFormat("dd/MM/yyyy 'à' HH:mm", Locale.FRANCE)
 @Composable
 fun SettingsScreen(vm: AppViewModel) {
     var section by rememberSaveable { mutableStateOf(Section.GENERAL) }
+    if (LocalIsPhone.current) {
+        // Téléphone : rubriques en onglets en haut, contenu en dessous
+        Column(Modifier.fillMaxSize()) {
+            Text("Réglages", fontSize = 26.sp, fontWeight = FontWeight.Bold, color = Color.White, modifier = Modifier.padding(start = 16.dp, top = 14.dp, bottom = 4.dp))
+            androidx.compose.foundation.lazy.LazyRow(
+                contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                items(Section.entries) { s -> NxChip(s.title, { section = s }, filled = s == section) }
+            }
+            Column(
+                Modifier
+                    .weight(1f)
+                    .fillMaxWidth()
+                    .verticalScroll(rememberScrollState())
+                    .padding(horizontal = 16.dp, vertical = 8.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                SectionContent(vm, section)
+                Spacer(Modifier.height(40.dp))
+            }
+        }
+        return
+    }
     Row(Modifier.fillMaxSize()) {
         // Rubriques
         val sectionFocus = remember { androidx.compose.ui.focus.FocusRequester() }
@@ -150,19 +174,24 @@ fun SettingsScreen(vm: AppViewModel) {
             verticalArrangement = Arrangement.spacedBy(6.dp),
         ) {
             Text(section.title, fontSize = 34.sp, fontWeight = FontWeight.Bold, color = Color.White, modifier = Modifier.padding(bottom = 14.dp))
-            when (section) {
-                Section.GENERAL -> GeneralSection(vm)
-                Section.PLAYLISTS -> PlaylistsSection(vm)
-                Section.EPG -> EpgSection(vm)
-                Section.APPEARANCE -> AppearanceSection(vm)
-                Section.PLAYER -> PlayerSection(vm)
-                Section.TOUCH -> TouchSection(vm)
-                Section.PARENTAL -> ParentalSection(vm)
-                Section.ADVANCED -> AdvancedSection(vm)
-                Section.ABOUT -> AboutSection(vm)
-            }
+            SectionContent(vm, section)
             Spacer(Modifier.height(40.dp))
         }
+    }
+}
+
+@Composable
+private fun SectionContent(vm: AppViewModel, section: Section) {
+    when (section) {
+        Section.GENERAL -> GeneralSection(vm)
+        Section.PLAYLISTS -> PlaylistsSection(vm)
+        Section.EPG -> EpgSection(vm)
+        Section.APPEARANCE -> AppearanceSection(vm)
+        Section.PLAYER -> PlayerSection(vm)
+        Section.TOUCH -> TouchSection(vm)
+        Section.PARENTAL -> ParentalSection(vm)
+        Section.ADVANCED -> AdvancedSection(vm)
+        Section.ABOUT -> AboutSection(vm)
     }
 }
 

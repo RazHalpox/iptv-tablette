@@ -89,6 +89,7 @@ fun AppRoot(vm: AppViewModel) {
     }
 
     TvAdaptation {
+    PhoneAdaptation {
     val density = LocalDensity.current
     val scaled = Density(density.density, density.fontScale * TEXT_SCALES.getOrElse(vm.textScale) { 1f })
     CompositionLocalProvider(LocalDensity provides scaled) {
@@ -137,6 +138,7 @@ fun AppRoot(vm: AppViewModel) {
     }
     }
     }
+    }
 }
 
 private fun screenKey(s: Screen): String = when (s) {
@@ -158,9 +160,24 @@ private fun iconFor(t: Tab): ImageVector = when (t) {
 @Composable
 fun MainScreen(vm: AppViewModel) {
     val tabHolder = rememberSaveableStateHolder()
-    Row(Modifier.fillMaxSize()) {
-        SideRail(vm)
-        Column(Modifier.weight(1f)) {
+    if (LocalIsPhone.current) {
+        // Téléphone : le contenu au-dessus, le menu en bas
+        Column(Modifier.fillMaxSize()) {
+            MainContent(vm, tabHolder, Modifier.weight(1f))
+            PhoneTabBar(vm)
+        }
+    } else {
+        Row(Modifier.fillMaxSize()) {
+            SideRail(vm)
+            MainContent(vm, tabHolder, Modifier.weight(1f))
+        }
+    }
+}
+
+@Composable
+private fun MainContent(vm: AppViewModel, tabHolder: androidx.compose.runtime.saveable.SaveableStateHolder, modifier: Modifier) {
+    run {
+        Column(modifier) {
             val msg = vm.loadingMessage
             if (msg != null) {
                 LinearProgressIndicator(Modifier.fillMaxWidth(), color = Accent)
@@ -197,6 +214,47 @@ fun MainScreen(vm: AppViewModel) {
         }
     }
 }
+
+/** Téléphone : menu des rubriques en bas de l'écran. */
+@Composable
+private fun PhoneTabBar(vm: AppViewModel) {
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .background(RailBg)
+            .drawBehind { drawLine(Separator, androidx.compose.ui.geometry.Offset(0f, 0f), androidx.compose.ui.geometry.Offset(size.width, 0f), 1.5f) }
+            .padding(horizontal = 2.dp, vertical = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Tab.entries.filter { it != Tab.GUIDE }.forEach { t ->
+            val sel = vm.tab == t
+            Column(
+                Modifier
+                    .weight(1f)
+                    .clip(RoundedCornerShape(12.dp))
+                    .clickable { vm.tab = t }
+                    .padding(vertical = 4.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                Box(
+                    Modifier
+                        .then(if (sel) Modifier.selection(14.dp, 8.dp) else Modifier)
+                        .padding(horizontal = 12.dp, vertical = 4.dp),
+                ) {
+                    Icon(iconFor(t), contentDescription = t.label, tint = if (sel) Color.White else Color(0xFFB8C1CF), modifier = Modifier.size(22.dp))
+                }
+                Text(
+                    PHONE_TAB_LABELS[t] ?: t.label, fontSize = 10.sp, maxLines = 1,
+                    color = if (sel) AccentBright else TextDim,
+                    fontWeight = if (sel) FontWeight.SemiBold else FontWeight.Normal,
+                    modifier = Modifier.padding(top = 2.dp),
+                )
+            }
+        }
+    }
+}
+
+private val PHONE_TAB_LABELS = mapOf(Tab.LIVE to "TV", Tab.SEARCH to "Chercher")
 
 /** Menu latéral : logo, rubriques en pastilles, arc lumineux en bas. */
 @Composable

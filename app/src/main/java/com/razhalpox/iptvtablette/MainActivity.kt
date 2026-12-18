@@ -13,6 +13,10 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         com.razhalpox.iptvtablette.data.CrashGuard.install(this)
+        // Téléphone : navigation à la verticale (le lecteur passe en paysage tout seul)
+        if (com.razhalpox.iptvtablette.ui.isPhoneDevice(this)) {
+            requestedOrientation = android.content.pm.ActivityInfo.SCREEN_ORIENTATION_USER_PORTRAIT
+        }
         enableEdgeToEdge()
         com.razhalpox.iptvtablette.data.Images.install(this)
         setContent {

@@ -75,9 +75,9 @@ import kotlin.math.roundToInt
 // ======================= Guide TV dans le lecteur (OK / touche Guide) =======================
 
 /** Emplacement de la vidéo réduite, en haut à gauche, pendant que le guide est ouvert. */
-val GUIDE_VIDEO_PAD = 22.dp
-val GUIDE_VIDEO_W = 440.dp
-val GUIDE_VIDEO_H = 248.dp
+val GUIDE_VIDEO_PAD: Dp @Composable get() = if (com.razhalpox.iptvtablette.ui.LocalIsPhone.current) 12.dp else 22.dp
+val GUIDE_VIDEO_W: Dp @Composable get() = if (com.razhalpox.iptvtablette.ui.LocalIsPhone.current) 288.dp else 440.dp
+val GUIDE_VIDEO_H: Dp @Composable get() = if (com.razhalpox.iptvtablette.ui.LocalIsPhone.current) 162.dp else 248.dp
 
 private val G_DP_PER_MIN = 6.dp
 private val G_CHANNEL_COL = 320.dp

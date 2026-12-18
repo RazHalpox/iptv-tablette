@@ -54,11 +54,12 @@ fun LiveScreen(vm: AppViewModel) {
     val cat = vm.liveCategory.takeIf { id -> categories.any { it.id == id } } ?: categories.firstOrNull()?.id ?: CAT_ALL
     val channels = remember(vm.catalog, cat, vm.favorites, vm.recents, vm.catHidden, vm.catLocked, vm.parentalUnlocked, vm.parentalPin) { vm.channelsFor(cat) }
 
-    Row(Modifier.fillMaxSize()) {
-        var editing by rememberSaveable { mutableStateOf(false) }
-        val catFocus = remember { androidx.compose.ui.focus.FocusRequester() }
-        FocusContentOnOk(vm, catFocus)
+    var editing by rememberSaveable { mutableStateOf(false) }
+    val catFocus = remember { androidx.compose.ui.focus.FocusRequester() }
+    FocusContentOnOk(vm, catFocus)
+    SplitPane(side = {
         CategoryColumn(categories, cat, { vm.channelCount(it) }, { vm.saveLiveCategory(it) }, onEdit = { editing = true }, selectedFocus = catFocus)
+    }) { paneMod ->
         if (editing) {
             CategoryEditor(vm, TYPE_LIVE, "Chaînes", { vm.channelCount(it) }) {
                 editing = false
@@ -81,11 +82,11 @@ fun LiveScreen(vm: AppViewModel) {
                     CAT_RECENT -> "Aucune chaîne regardée récemment."
                     else -> "Aucune chaîne dans cette catégorie."
                 },
-                Modifier.weight(1f),
+                paneMod,
             )
         } else {
             LazyColumn(
-                state = state, modifier = Modifier.weight(1f),
+                state = state, modifier = paneMod,
                 contentPadding = androidx.compose.foundation.layout.PaddingValues(start = 6.dp, end = 12.dp, top = 8.dp, bottom = 12.dp),
             ) {
                 itemsIndexed(channels) { index, ch ->
@@ -132,12 +133,13 @@ fun ChannelRow(vm: AppViewModel, ch: Channel, onClick: () -> Unit) {
                 modifier = Modifier.width(48.dp),
             )
         }
-        ChannelLogo(ch.logo, ch.name, 68.dp)
-        Spacer(Modifier.width(18.dp))
+        val phone = LocalIsPhone.current
+        ChannelLogo(ch.logo, ch.name, if (phone) 52.dp else 68.dp)
+        Spacer(Modifier.width(if (phone) 12.dp else 18.dp))
         Column(Modifier.weight(1f)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
-                    ch.name, fontSize = 18.sp, fontWeight = FontWeight.Bold, maxLines = 1,
+                    ch.name, fontSize = if (phone) 16.sp else 18.sp, fontWeight = FontWeight.Bold, maxLines = 1,
                     overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false),
                 )
 
@@ -145,7 +147,7 @@ fun ChannelRow(vm: AppViewModel, ch: Channel, onClick: () -> Unit) {
             if (prog != null) {
                 Text(
                     "${formatTime(prog.start)} – ${formatTime(prog.stop)}  ${prog.title}",
-                    color = Color(0xFFE6EBF2), fontSize = 16.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                    color = Color(0xFFE6EBF2), fontSize = if (phone) 14.sp else 16.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.padding(top = 2.dp),
                 )
                 val f = ((now - prog.start).toFloat() / (prog.stop - prog.start).toFloat()).coerceIn(0f, 1f)

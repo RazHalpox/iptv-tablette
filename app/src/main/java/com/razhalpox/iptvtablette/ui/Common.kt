@@ -175,6 +175,10 @@ fun CategoryColumn(
     onEdit: (() -> Unit)? = null,
     selectedFocus: androidx.compose.ui.focus.FocusRequester? = null,
 ) {
+    if (LocalIsPhone.current) {
+        PhoneCategoryBar(categories, selected, onSelect, onEdit)
+        return
+    }
     val state = rememberLazyListState(initialFirstVisibleItemIndex = categories.indexOfFirst { it.id == selected }.coerceAtLeast(0))
     Column(
         modifier

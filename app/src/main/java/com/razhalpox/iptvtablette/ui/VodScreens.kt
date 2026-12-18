@@ -90,11 +90,12 @@ fun MoviesScreen(vm: AppViewModel) {
     val cat = vm.movieCategory.takeIf { id -> categories.any { it.id == id } } ?: CAT_ALL
     val raw = remember(vm.catalog, cat, vm.favorites, vm.catHidden, vm.catLocked, vm.parentalUnlocked, vm.parentalPin) { vm.moviesFor(cat) }
     val movies = remember(raw, vm.movieSort) { vm.sortMovies(raw, vm.movieSort) }
-    Row(Modifier.fillMaxSize()) {
-        var editing by rememberSaveable { mutableStateOf(false) }
-        val catFocus = remember { androidx.compose.ui.focus.FocusRequester() }
-        FocusContentOnOk(vm, catFocus)
+    var editing by rememberSaveable { mutableStateOf(false) }
+    val catFocus = remember { androidx.compose.ui.focus.FocusRequester() }
+    FocusContentOnOk(vm, catFocus)
+    SplitPane(side = {
         CategoryColumn(categories, cat, { vm.moviesFor(it).size }, { vm.movieCategory = it }, onEdit = { editing = true }, selectedFocus = catFocus)
+    }) { paneMod ->
         if (editing) {
             CategoryEditor(vm, TYPE_MOVIE, "Films", { vm.moviesFor(it).size }) {
                 editing = false
@@ -102,17 +103,17 @@ fun MoviesScreen(vm: AppViewModel) {
             }
         }
         if (movies.isEmpty()) {
-            EmptyMessage(if (cat == CAT_FAV) "Aucun film en favori." else "Aucun film ici.", Modifier.weight(1f))
+            EmptyMessage(if (cat == CAT_FAV) "Aucun film en favori." else "Aucun film ici.", paneMod)
         } else {
             val state = rememberLazyGridState()
             var lastCat by rememberSaveable { mutableStateOf(cat) }
             LaunchedEffect(cat) { if (cat != lastCat) { state.scrollToItem(0); lastCat = cat } }
             LaunchedEffect(vm.movieSort) { state.scrollToItem(0) }
             LazyVerticalGrid(
-                columns = GridCells.Adaptive(168.dp),
+                columns = GridCells.Adaptive(if (LocalIsPhone.current) 120.dp else 168.dp),
                 state = state,
                 contentPadding = PaddingValues(start = 10.dp, end = 12.dp, top = 10.dp, bottom = 16.dp),
-                modifier = Modifier.weight(1f),
+                modifier = paneMod,
             ) {
                 item(span = { androidx.compose.foundation.lazy.grid.GridItemSpan(maxLineSpan) }, key = "tri") {
                     SortBar(vm.movieSort) { vm.setMovieSortPref(it) }
@@ -222,27 +223,9 @@ fun MovieDetailScreen(vm: AppViewModel, movie: Movie) {
     val resume = remember(vm.stack.size, chosen.key) { vm.prefs.getResume(chosen.key) }
     val fav = vm.isFavorite(movie.key)
 
-    Box(Modifier.fillMaxSize()) {
-        Backdrop(info?.backdrop ?: extra?.backdrop)
-        Row(
-            Modifier
-                .fillMaxSize()
-                .padding(24.dp)
-        ) {
-            Column {
-                DetailHeader { vm.back() }
-                Spacer(Modifier.height(10.dp))
-                GlowPoster(info?.poster ?: movie.poster, movie.name, Modifier.width(290.dp))
-            }
-            Spacer(Modifier.width(40.dp))
-            Column(
-                Modifier
-                    .weight(1f)
-                    .verticalScroll(rememberScrollState())
-                    .padding(top = 48.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-                Text(movie.name, fontSize = 36.sp, lineHeight = 42.sp, fontWeight = FontWeight.Bold, color = Color.White)
+    val phone = LocalIsPhone.current
+    val details: @Composable androidx.compose.foundation.layout.ColumnScope.() -> Unit = {
+                Text(movie.name, fontSize = if (phone) 26.sp else 36.sp, lineHeight = if (phone) 32.sp else 42.sp, fontWeight = FontWeight.Bold, color = Color.White)
                 val i = info
                 if (i == null) {
                     CircularProgressIndicator(color = Accent)
@@ -266,9 +249,10 @@ fun MovieDetailScreen(vm: AppViewModel, movie: Movie) {
                         }
                     }
                 }
-                Row(
+                // Les boutons passent à la ligne s'ils ne tiennent pas (téléphone)
+                androidx.compose.foundation.layout.FlowRow(
                     horizontalArrangement = Arrangement.spacedBy(16.dp),
-                    verticalAlignment = Alignment.CenterVertically,
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
                     modifier = Modifier.padding(vertical = 8.dp),
                 ) {
                     val playFocus = remember { androidx.compose.ui.focus.FocusRequester() }
@@ -312,6 +296,44 @@ fun MovieDetailScreen(vm: AppViewModel, movie: Movie) {
                     Text(ov, fontSize = 18.sp, color = Color(0xFFE6EBF2), lineHeight = 27.sp)
                 }
                 extra?.cast?.takeIf { it.isNotEmpty() }?.let { CastRow(it, big = true) }
+    }
+
+    Box(Modifier.fillMaxSize()) {
+        Backdrop(info?.backdrop ?: extra?.backdrop)
+        if (phone) {
+            // Téléphone : affiche en haut, puis les informations, le tout défile
+            Column(
+                Modifier
+                    .fillMaxSize()
+                    .verticalScroll(rememberScrollState())
+                    .padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                DetailHeader { vm.back() }
+                GlowPoster(info?.poster ?: movie.poster, movie.name, Modifier.width(170.dp).align(Alignment.CenterHorizontally))
+                details()
+            }
+        } else {
+            Row(
+                Modifier
+                    .fillMaxSize()
+                    .padding(24.dp)
+            ) {
+                Column {
+                    DetailHeader { vm.back() }
+                    Spacer(Modifier.height(10.dp))
+                    GlowPoster(info?.poster ?: movie.poster, movie.name, Modifier.width(290.dp))
+                }
+                Spacer(Modifier.width(40.dp))
+                Column(
+                    Modifier
+                        .weight(1f)
+                        .verticalScroll(rememberScrollState())
+                        .padding(top = 48.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    details()
+                }
             }
         }
     }
@@ -332,11 +354,12 @@ fun SeriesScreen(vm: AppViewModel) {
     val cat = vm.seriesCategory.takeIf { id -> categories.any { it.id == id } } ?: CAT_ALL
     val raw = remember(vm.catalog, cat, vm.favorites, vm.catHidden, vm.catLocked, vm.parentalUnlocked, vm.parentalPin) { vm.seriesFor(cat) }
     val list = remember(raw, vm.seriesSort) { vm.sortSeries(raw, vm.seriesSort) }
-    Row(Modifier.fillMaxSize()) {
-        var editing by rememberSaveable { mutableStateOf(false) }
-        val catFocus = remember { androidx.compose.ui.focus.FocusRequester() }
-        FocusContentOnOk(vm, catFocus)
+    var editing by rememberSaveable { mutableStateOf(false) }
+    val catFocus = remember { androidx.compose.ui.focus.FocusRequester() }
+    FocusContentOnOk(vm, catFocus)
+    SplitPane(side = {
         CategoryColumn(categories, cat, { vm.seriesFor(it).size }, { vm.seriesCategory = it }, onEdit = { editing = true }, selectedFocus = catFocus)
+    }) { paneMod ->
         if (editing) {
             CategoryEditor(vm, TYPE_SERIES, "Séries", { vm.seriesFor(it).size }) {
                 editing = false
@@ -344,17 +367,17 @@ fun SeriesScreen(vm: AppViewModel) {
             }
         }
         if (list.isEmpty()) {
-            EmptyMessage(if (cat == CAT_FAV) "Aucune série en favori." else "Aucune série ici.", Modifier.weight(1f))
+            EmptyMessage(if (cat == CAT_FAV) "Aucune série en favori." else "Aucune série ici.", paneMod)
         } else {
             val state = rememberLazyGridState()
             var lastCat by rememberSaveable { mutableStateOf(cat) }
             LaunchedEffect(cat) { if (cat != lastCat) { state.scrollToItem(0); lastCat = cat } }
             LaunchedEffect(vm.seriesSort) { state.scrollToItem(0) }
             LazyVerticalGrid(
-                columns = GridCells.Adaptive(168.dp),
+                columns = GridCells.Adaptive(if (LocalIsPhone.current) 120.dp else 168.dp),
                 state = state,
                 contentPadding = PaddingValues(start = 10.dp, end = 12.dp, top = 10.dp, bottom = 16.dp),
-                modifier = Modifier.weight(1f),
+                modifier = paneMod,
             ) {
                 item(span = { androidx.compose.foundation.lazy.grid.GridItemSpan(maxLineSpan) }, key = "tri") {
                     SortBar(vm.seriesSort) { vm.setSeriesSortPref(it) }
@@ -388,6 +411,11 @@ fun SeriesDetailScreen(vm: AppViewModel, series: Series) {
     val fav = vm.isFavorite(series.key)
     var seasonIdx by rememberSaveable { mutableIntStateOf(0) }
     val refreshKey = vm.stack.size
+
+    if (LocalIsPhone.current) {
+        SeriesDetailPhone(vm, series, info, failed, extra, fav, seasonIdx, { seasonIdx = it }, refreshKey)
+        return
+    }
 
     Box(Modifier.fillMaxSize()) {
         Backdrop(info?.backdrop ?: extra?.backdrop ?: series.cover)
@@ -512,6 +540,122 @@ fun SeriesDetailScreen(vm: AppViewModel, series: Series) {
                                     HorizontalDivider(color = Separator)
                                 }
                             }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+/** Fiche d'une série sur téléphone : tout dans une seule liste qui défile (affiche, infos, saisons, épisodes). */
+@Composable
+private fun SeriesDetailPhone(
+    vm: AppViewModel,
+    series: Series,
+    info: SeriesInfo?,
+    failed: Boolean,
+    extra: com.razhalpox.iptvtablette.data.TmdbDetails?,
+    fav: Boolean,
+    seasonIdx: Int,
+    onSeason: (Int) -> Unit,
+    refreshKey: Int,
+) {
+    Box(Modifier.fillMaxSize()) {
+        Backdrop(info?.backdrop ?: extra?.backdrop ?: series.cover)
+        LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp)) {
+            item {
+                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    DetailHeader { vm.back() }
+                    Row(verticalAlignment = Alignment.Top) {
+                        GlowPoster(info?.cover ?: series.cover, series.name, Modifier.width(130.dp))
+                        Spacer(Modifier.width(16.dp))
+                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Text(series.name, fontSize = 22.sp, lineHeight = 27.sp, fontWeight = FontWeight.Bold, color = Color.White)
+                            info?.let { i ->
+                                val meta = listOfNotNull(yearOf(i.releaseDate), i.genre.ifBlank { null }, ratingBadge(i.rating)).joinToString("  ·  ")
+                                if (meta.isNotBlank()) Text(meta, color = AccentBright, fontSize = 14.sp, fontWeight = FontWeight.Medium)
+                            }
+                        }
+                    }
+                    androidx.compose.foundation.layout.FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        GhostButton(
+                            if (fav) "Dans mes favoris" else "Ajouter aux favoris",
+                            { vm.toggleFavorite(series.key) },
+                            icon = if (fav) Icons.Filled.Star else Icons.Filled.StarBorder,
+                            accent = true, height = 48.dp,
+                        )
+                        extra?.trailerKey?.let { k ->
+                            val ctx = androidx.compose.ui.platform.LocalContext.current
+                            GhostButton("Bande-annonce", { openTrailer(ctx, k) }, icon = Icons.Filled.Movie, height = 48.dp)
+                        }
+                    }
+                    val plot = info?.plot?.ifBlank { extra?.overview.orEmpty() } ?: extra?.overview.orEmpty()
+                    if (plot.isNotBlank()) {
+                        Text(plot, fontSize = 15.sp, lineHeight = 22.sp, color = Color(0xFFE6EBF2), maxLines = 6, overflow = TextOverflow.Ellipsis)
+                    }
+                    extra?.cast?.takeIf { it.isNotEmpty() }?.let { CastRow(it, big = false) }
+                }
+            }
+            val i = info
+            when {
+                failed -> item { Text("Impossible de charger les épisodes.", color = LiveRed, modifier = Modifier.padding(top = 12.dp)) }
+                i == null -> item { CircularProgressIndicator(color = Accent, modifier = Modifier.padding(16.dp)) }
+                else -> {
+                    val seasons = i.seasons.keys.toList()
+                    if (seasons.isEmpty()) {
+                        item { Text("Aucun épisode disponible.", color = TextDim, modifier = Modifier.padding(top = 12.dp)) }
+                    } else {
+                        val idx = seasonIdx.coerceIn(0, seasons.lastIndex)
+                        item {
+                            LazyRow(
+                                contentPadding = PaddingValues(vertical = 12.dp),
+                                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            ) {
+                                items(seasons.size) { k -> NxChip("Saison ${seasons[k]}", { onSeason(k) }, filled = k == idx) }
+                            }
+                        }
+                        val episodes = i.seasons[seasons[idx]] ?: emptyList()
+                        items(episodes) { e ->
+                            val resume = remember(refreshKey, e.id) { vm.prefs.getResume("ep:${e.id}") }
+                            Row(
+                                Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(10.dp))
+                                    .clickable { vm.playEpisode(series, e) }
+                                    .padding(vertical = 8.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                val thumbShape = RoundedCornerShape(10.dp)
+                                Box(
+                                    Modifier
+                                        .width(140.dp)
+                                        .aspectRatio(16f / 9f)
+                                        .clip(thumbShape)
+                                        .background(Surface2)
+                                        .border(1.dp, Color.White.copy(alpha = 0.12f), thumbShape),
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    if (!e.image.isNullOrBlank()) {
+                                        AsyncImage(model = e.image, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+                                    }
+                                    Icon(Icons.Filled.PlayArrow, contentDescription = null, tint = Color.White, modifier = Modifier.size(28.dp))
+                                }
+                                Spacer(Modifier.width(12.dp))
+                                Column(Modifier.weight(1f)) {
+                                    Text(
+                                        "${e.number}. ${e.title.ifBlank { "Épisode ${e.number}" }}",
+                                        fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis,
+                                        color = Color.White,
+                                    )
+                                    if (e.duration.isNotBlank()) Text(e.duration, color = Color(0xFFC9D1DC), fontSize = 13.sp)
+                                    if (resume > 0) Text("Reprendre à ${formatDuration(resume)}", color = AccentBright, fontSize = 13.sp)
+                                }
+                            }
+                            HorizontalDivider(color = Separator)
                         }
                     }
                 }

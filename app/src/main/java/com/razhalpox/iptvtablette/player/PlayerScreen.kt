@@ -179,6 +179,15 @@ fun PlayerScreen(vm: AppViewModel, request: PlayRequest) {
     val audio = remember { context.getSystemService(Context.AUDIO_SERVICE) as AudioManager }
     val maxVolume = remember { audio.getStreamMaxVolume(AudioManager.STREAM_MUSIC).coerceAtLeast(1) }
     val window = remember { context.findActivity()?.window }
+    // Téléphone : le lecteur passe en paysage, et l'appli revient à la verticale en le quittant
+    val isPhone = com.razhalpox.iptvtablette.ui.LocalIsPhone.current
+    DisposableEffect(Unit) {
+        val act = context.findActivity()
+        if (isPhone) act?.requestedOrientation = android.content.pm.ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+        onDispose {
+            if (isPhone) act?.requestedOrientation = android.content.pm.ActivityInfo.SCREEN_ORIENTATION_USER_PORTRAIT
+        }
+    }
 
     fun currentBrightness(): Float {
         val w = window ?: return 0.5f

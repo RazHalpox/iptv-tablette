@@ -308,27 +308,28 @@ private fun HeroBanner(vm: AppViewModel, hero: List<HeroItem>) {
                         .fillMaxSize()
                         .background(Brush.verticalGradient(0.55f to Color.Transparent, 1f to Bg))
                 )
+                val phone = LocalIsPhone.current
                 Column(
                     Modifier
                         .align(Alignment.BottomStart)
-                        .padding(start = 36.dp, bottom = 34.dp)
+                        .padding(start = if (phone) 18.dp else 36.dp, end = if (phone) 18.dp else 0.dp, bottom = if (phone) 20.dp else 34.dp)
                         .widthIn(max = 600.dp),
                 ) {
                     Text(h.label, color = AccentBright, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 3.sp)
                     Spacer(Modifier.height(8.dp))
                     Text(
-                        h.title, fontSize = 44.sp, lineHeight = 50.sp, fontWeight = FontWeight.ExtraBold, maxLines = 2,
+                        h.title, fontSize = if (phone) 28.sp else 44.sp, lineHeight = if (phone) 33.sp else 50.sp, fontWeight = FontWeight.ExtraBold, maxLines = 2,
                         overflow = TextOverflow.Ellipsis, color = Color.White, letterSpacing = (-0.5).sp,
                     )
-                    if (h.meta.isNotBlank()) Text(h.meta, color = Color(0xFFE6EBF2), fontSize = 18.sp, modifier = Modifier.padding(top = 8.dp))
+                    if (h.meta.isNotBlank()) Text(h.meta, color = Color(0xFFE6EBF2), fontSize = if (phone) 15.sp else 18.sp, modifier = Modifier.padding(top = 8.dp))
                     if (h.plot.isNotBlank()) {
                         Text(
-                            h.plot, color = Color(0xFFDDE3EA), fontSize = 16.sp, lineHeight = 23.sp, maxLines = 3,
+                            h.plot, color = Color(0xFFDDE3EA), fontSize = if (phone) 14.sp else 16.sp, lineHeight = if (phone) 20.sp else 23.sp, maxLines = if (phone) 2 else 3,
                             overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 10.dp),
                         )
                     }
-                    Spacer(Modifier.height(22.dp))
-                    Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                    Spacer(Modifier.height(if (phone) 14.dp else 22.dp))
+                    Row(horizontalArrangement = Arrangement.spacedBy(if (phone) 10.dp else 16.dp)) {
                         val m = h.movie
                         val se = h.series
                         val label = when {
