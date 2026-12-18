@@ -7,6 +7,18 @@ import org.json.JSONObject
 import java.io.IOException
 import java.text.Normalizer
 
+data class CastMember(val name: String, val character: String, val photo: String?)
+
+data class TmdbDetails(
+    val overview: String,
+    val backdrop: String?,
+    val tagline: String,
+    val genres: List<String>,
+    val rating: Double,
+    val cast: List<CastMember>,
+    val trailerKey: String?,
+)
+
 /** Un film ou une série en tendance cette semaine sur TMDB. */
 data class TrendItem(
     val tmdbId: Int,
@@ -22,6 +34,41 @@ data class TrendItem(
 
 /** Copie locale des tendances téléchargées (pour les avoir dès le lancement suivant). */
 object TrendCache {
+    private fun itemJson(t: TrendItem) = org.json.JSONObject()
+        .put("id", t.tmdbId).put("tv", t.isTv).put("t", t.title).put("o", t.originalTitle)
+        .put("y", t.year).put("d", t.overview).put("b", t.backdrop ?: "").put("p", t.poster ?: "").put("r", t.rating)
+
+    private fun itemOf(j: org.json.JSONObject) = TrendItem(
+        j.optInt("id"), j.optBoolean("tv"), j.optString("t"), j.optString("o"), j.optString("y"), j.optString("d"),
+        j.optString("b").ifBlank { null }, j.optString("p").ifBlank { null }, j.optDouble("r", 0.0),
+    )
+
+    /** Plusieurs listes nommées (rangées de l'accueil). */
+    fun saveLists(file: java.io.File, lists: Map<String, List<TrendItem>>, time: Long) {
+        try {
+            val o = org.json.JSONObject().put("time", time)
+            val l = org.json.JSONObject()
+            lists.forEach { (k, v) -> l.put(k, org.json.JSONArray().apply { v.forEach { put(itemJson(it)) } }) }
+            file.writeText(o.put("lists", l).toString())
+        } catch (_: Exception) {
+        }
+    }
+
+    fun loadLists(file: java.io.File): Pair<Map<String, List<TrendItem>>, Long>? = try {
+        if (!file.exists()) null else {
+            val o = org.json.JSONObject(file.readText())
+            val l = o.getJSONObject("lists")
+            val map = HashMap<String, List<TrendItem>>()
+            for (k in l.keys()) {
+                val a = l.getJSONArray(k)
+                map[k] = (0 until a.length()).map { itemOf(a.getJSONObject(it)) }
+            }
+            map to o.optLong("time")
+        }
+    } catch (_: Exception) {
+        null
+    }
+
     fun save(file: java.io.File, movies: List<TrendItem>, series: List<TrendItem>, time: Long) {
         try {
             fun arr(l: List<TrendItem>) = org.json.JSONArray().apply {
@@ -70,34 +117,88 @@ object Tmdb {
         }
     }
 
-    suspend fun trending(key: String, tv: Boolean, pages: Int = 3): List<TrendItem> = withContext(Dispatchers.IO) {
+    private const val API = "https://api.themoviedb.org/3/"
+
+    private fun get(url: String, key: String): JSONObject =
+        Net.client.newCall(request(url, key)).execute().use { resp ->
+            if (resp.code == 401) throw IOException("Clé TMDB refusée.")
+            if (!resp.isSuccessful) throw IOException("TMDB a répondu ${resp.code}.")
+            JSONObject(resp.body?.string() ?: "{}")
+        }
+
+    private fun parse(o: JSONObject, tv: Boolean): TrendItem {
+        val date = o.optString(if (tv) "first_air_date" else "release_date")
+        return TrendItem(
+            tmdbId = o.optInt("id"),
+            isTv = tv,
+            title = o.optString(if (tv) "name" else "title"),
+            originalTitle = o.optString(if (tv) "original_name" else "original_title"),
+            year = date.take(4),
+            overview = o.optString("overview"),
+            backdrop = o.optString("backdrop_path").takeIf { it.startsWith("/") }?.let { IMG + "w1280" + it },
+            poster = o.optString("poster_path").takeIf { it.startsWith("/") }?.let { IMG + "w342" + it },
+            rating = o.optDouble("vote_average", 0.0),
+        )
+    }
+
+    /** Une liste TMDB (tendances, populaires, mieux notés, découverte par genre, recommandations…), en français. */
+    suspend fun list(key: String, path: String, tv: Boolean, pages: Int = 3, extra: String = ""): List<TrendItem> = withContext(Dispatchers.IO) {
         val out = ArrayList<TrendItem>()
         for (page in 1..pages) {
-            val url = "https://api.themoviedb.org/3/trending/${if (tv) "tv" else "movie"}/week?language=fr-FR&page=$page"
-            Net.client.newCall(request(url, key)).execute().use { resp ->
-                if (resp.code == 401) throw IOException("Clé TMDB refusée.")
-                if (!resp.isSuccessful) throw IOException("TMDB a répondu ${resp.code}.")
-                val arr = JSONObject(resp.body?.string() ?: "{}").optJSONArray("results") ?: return@use
-                for (i in 0 until arr.length()) {
-                    val o = arr.optJSONObject(i) ?: continue
-                    val date = o.optString(if (tv) "first_air_date" else "release_date")
-                    out.add(
-                        TrendItem(
-                            tmdbId = o.optInt("id"),
-                            isTv = tv,
-                            title = o.optString(if (tv) "name" else "title"),
-                            originalTitle = o.optString(if (tv) "original_name" else "original_title"),
-                            year = date.take(4),
-                            overview = o.optString("overview"),
-                            backdrop = o.optString("backdrop_path").takeIf { it.startsWith("/") }?.let { IMG + "w1280" + it },
-                            poster = o.optString("poster_path").takeIf { it.startsWith("/") }?.let { IMG + "w342" + it },
-                            rating = o.optDouble("vote_average", 0.0),
-                        )
-                    )
-                }
-            }
+            val arr = get("$API$path?language=fr-FR&page=$page$extra", key).optJSONArray("results") ?: break
+            for (i in 0 until arr.length()) arr.optJSONObject(i)?.let { out.add(parse(it, tv)) }
+            if (arr.length() < 20) break
         }
         out.distinctBy { it.tmdbId }
+    }
+
+    suspend fun trending(key: String, tv: Boolean, pages: Int = 3): List<TrendItem> =
+        list(key, "trending/${if (tv) "tv" else "movie"}/week", tv, pages)
+
+    /** Identifiant TMDB d'un titre du catalogue (recherche par titre, et par année si on la connaît). */
+    suspend fun search(key: String, title: String, year: String?, tv: Boolean): Int? = withContext(Dispatchers.IO) {
+        val q = java.net.URLEncoder.encode(title, "UTF-8")
+        val y = year?.let { if (tv) "&first_air_date_year=$it" else "&year=$it" } ?: ""
+        get("${API}search/${if (tv) "tv" else "movie"}?language=fr-FR&query=$q$y", key)
+            .optJSONArray("results")?.optJSONObject(0)?.optInt("id")?.takeIf { it > 0 }
+    }
+
+    /** Fiche détaillée : résumé, image, casting, bande-annonce. */
+    suspend fun details(key: String, id: Int, tv: Boolean): TmdbDetails = withContext(Dispatchers.IO) {
+        val o = get(
+            "$API${if (tv) "tv" else "movie"}/$id?language=fr-FR&append_to_response=credits,videos&include_video_language=fr,en,null",
+            key,
+        )
+        val cast = ArrayList<CastMember>()
+        o.optJSONObject("credits")?.optJSONArray("cast")?.let { arr ->
+            for (i in 0 until minOf(arr.length(), 15)) {
+                val c = arr.optJSONObject(i) ?: continue
+                cast.add(
+                    CastMember(
+                        c.optString("name"), c.optString("character"),
+                        c.optString("profile_path").takeIf { it.startsWith("/") }?.let { IMG + "w185" + it },
+                    )
+                )
+            }
+        }
+        // Bande-annonce YouTube : française de préférence, sinon anglaise
+        var trailer: String? = null
+        o.optJSONObject("videos")?.optJSONArray("results")?.let { arr ->
+            val vids = (0 until arr.length()).mapNotNull { arr.optJSONObject(it) }
+                .filter { it.optString("site") == "YouTube" && it.optString("type") in setOf("Trailer", "Teaser") }
+            trailer = (vids.firstOrNull { it.optString("iso_639_1") == "fr" && it.optString("type") == "Trailer" }
+                ?: vids.firstOrNull { it.optString("type") == "Trailer" } ?: vids.firstOrNull())?.optString("key")
+        }
+        val genres = o.optJSONArray("genres")?.let { g -> (0 until g.length()).mapNotNull { g.optJSONObject(it)?.optString("name") } }.orEmpty()
+        TmdbDetails(
+            overview = o.optString("overview"),
+            backdrop = o.optString("backdrop_path").takeIf { it.startsWith("/") }?.let { IMG + "w1280" + it },
+            tagline = o.optString("tagline"),
+            genres = genres,
+            rating = o.optDouble("vote_average", 0.0),
+            cast = cast,
+            trailerKey = trailer,
+        )
     }
 
     // ---------- Rapprochement avec le catalogue du fournisseur ----------
@@ -119,4 +220,9 @@ object Tmdb {
     }
 
     fun yearOf(s: String): String? = yearRx.find(s)?.groupValues?.get(1)
+
+    private val techParens = Regex("""\s*[(\[](?:MULTI|VOSTFR|VOST|VF|VFF|VFQ|4K|UHD|FHD|HD|HDR)[)\]]""", RegexOption.IGNORE_CASE)
+
+    /** Titre d'affichage : « |FR| Dune (MULTI) » → « Dune ». */
+    fun displayTitle(s: String): String = s.replace(prefix, "").replace(techParens, "").trim().ifBlank { s }
 }

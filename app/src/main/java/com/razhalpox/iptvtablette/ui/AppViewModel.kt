@@ -70,6 +70,14 @@ const val TYPE_SERIES = "series"
 
 class SearchResults(val channels: List<Channel>, val movies: List<Movie>, val series: List<Series>)
 
+/** Un film ou une série recommandé par TMDB et disponible chez le fournisseur. */
+data class RecEntry(val t: TrendItem, val movie: Movie?, val series: Series?) {
+    val key: String get() = movie?.key ?: series?.key.orEmpty()
+}
+
+/** Une rangée de recommandations de l'accueil. */
+data class RecRow(val id: String, val title: String, val entries: List<RecEntry>)
+
 class AppViewModel(app: Application) : AndroidViewModel(app) {
     val prefs = Prefs(app)
     val repo = Repository(app)
@@ -863,7 +871,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     // ---------- Tendances (TMDB) ----------
 
-    var tmdbKey by mutableStateOf(prefs.tmdbKey)
+    /** Clé TMDB : celle saisie dans les réglages, sinon celle intégrée à Nexora à la compilation. */
+    var tmdbKey by mutableStateOf(prefs.tmdbKey.ifBlank { com.razhalpox.iptvtablette.BuildConfig.TMDB_KEY })
         private set
     var trendMovies by mutableStateOf<List<Pair<TrendItem, Movie>>>(emptyList())
         private set
@@ -898,8 +907,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     private val trendBackdrops = HashMap<String, String>()
 
     fun setTmdbKeyPref(k: String) {
-        tmdbKey = k.trim()
-        prefs.tmdbKey = tmdbKey
+        prefs.tmdbKey = k.trim()
+        tmdbKey = prefs.tmdbKey.ifBlank { com.razhalpox.iptvtablette.BuildConfig.TMDB_KEY }
         trendRaw = null
         loadTrending()
     }
@@ -946,6 +955,162 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             } finally {
                 trendLoading = false
             }
+            // Puis les autres rangées de recommandations de l'accueil
+            try {
+                loadHomeRows(key, cat)
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (_: Exception) {
+            }
+        }
+    }
+
+    // ---------- Recommandations TMDB de l'accueil ----------
+
+    private class RowSpec(val id: String, val title: String, val tv: Boolean, val path: String, val pages: Int, val extra: String = "")
+
+    private fun homeSpecs(): List<RowSpec> {
+        val today = java.time.LocalDate.now()
+        val m6 = today.minusMonths(6)
+        val y1 = today.minusYears(1)
+        fun g(id: String, title: String, genre: Int, tv: Boolean) = RowSpec(
+            id, title, tv, if (tv) "discover/tv" else "discover/movie", 3,
+            "&sort_by=popularity.desc&vote_count.gte=${if (tv) 100 else 200}&with_genres=$genre",
+        )
+        return listOf(
+            RowSpec("pop_m", "Films populaires en ce moment", false, "movie/popular", 3),
+            RowSpec("pop_s", "Séries populaires en ce moment", true, "tv/popular", 3),
+            RowSpec("new_m", "Sorties récentes", false, "discover/movie", 3,
+                "&sort_by=popularity.desc&vote_count.gte=20&primary_release_date.gte=$m6&primary_release_date.lte=$today"),
+            RowSpec("new_s", "Nouvelles séries", true, "discover/tv", 3,
+                "&sort_by=popularity.desc&vote_count.gte=10&first_air_date.gte=$y1&first_air_date.lte=$today"),
+            g("g_action", "Action", 28, false),
+            g("g_comedy", "Comédies", 35, false),
+            g("g_anim", "Animation", 16, false),
+            g("g_thriller", "Thrillers", 53, false),
+            g("g_sf", "Science-fiction", 878, false),
+            g("g_horror", "Horreur", 27, false),
+            g("gs_crime", "Séries policières", 80, true),
+            g("gs_comedy", "Séries comiques", 35, true),
+            g("gs_sf", "Séries de science-fiction et fantastique", 10765, true),
+            RowSpec("top_m", "Les films les mieux notés", false, "movie/top_rated", 5),
+            RowSpec("top_s", "Les séries les mieux notées", true, "tv/top_rated", 5),
+        )
+    }
+
+    /** Rangées « Populaires », « Sorties récentes », genres, « Mieux notés » : uniquement ce qui existe chez le fournisseur. */
+    var recRows by mutableStateOf<List<RecRow>>(emptyList())
+        private set
+    /** Rangées « Parce que tu as regardé… ». */
+    var becauseRows by mutableStateOf<List<RecRow>>(emptyList())
+        private set
+    private var homeRaw: Map<String, List<TrendItem>>? = null
+    private var homeFetchedAt = 0L
+    private val homeFile get() = java.io.File(getApplication<Application>().filesDir, "tmdb_accueil.json")
+
+    private fun matchEntries(list: List<TrendItem>?, tv: Boolean): List<RecEntry> =
+        list.orEmpty().mapNotNull { t ->
+            if (tv) matchSeries(t)?.let { RecEntry(t, null, it) } else matchMovie(t)?.let { RecEntry(t, it, null) }
+        }.distinctBy { it.key }
+
+    private suspend fun loadHomeRows(key: String, cat: Catalog) {
+        val specs = homeSpecs()
+        if (homeRaw == null) {
+            withContext(Dispatchers.IO) { com.razhalpox.iptvtablette.data.TrendCache.loadLists(homeFile) }?.let { (m, t) ->
+                homeRaw = m
+                homeFetchedAt = t
+            }
+        }
+        var raw = homeRaw?.takeIf { m -> System.currentTimeMillis() - homeFetchedAt < 6 * 3600_000L && specs.all { it.id in m } }
+        if (raw == null) {
+            raw = coroutineScope {
+                specs.map { sp ->
+                    async {
+                        sp.id to try {
+                            Tmdb.list(key, sp.path, sp.tv, sp.pages, sp.extra)
+                        } catch (e: kotlinx.coroutines.CancellationException) {
+                            throw e
+                        } catch (_: Exception) {
+                            emptyList()
+                        }
+                    }
+                }.map { it.await() }.toMap()
+            }
+            homeRaw = raw
+            homeFetchedAt = System.currentTimeMillis()
+            withContext(Dispatchers.IO) { com.razhalpox.iptvtablette.data.TrendCache.saveLists(homeFile, raw, homeFetchedAt) }
+        }
+        val rows = withContext(Dispatchers.Default) {
+            ensureTitleIndexes(cat)
+            specs.mapNotNull { sp ->
+                val e = matchEntries(raw[sp.id], sp.tv)
+                if (e.size >= 4) RecRow(sp.id, sp.title, e.take(24)) else null
+            }
+        }
+        if (catalog !== cat) return
+        recRows = rows
+        becauseRows = loadBecause(key, cat)
+    }
+
+    /** « Parce que tu as regardé… » : recommandations TMDB à partir des 2 derniers films ou séries regardés. */
+    private suspend fun loadBecause(key: String, cat: Catalog): List<RecRow> {
+        val sources = continueForCurrent().mapNotNull { c ->
+            movieByKeyMap[c.parentKey]?.let { it.key to (it as Any) } ?: seriesByKeyMap[c.parentKey]?.let { it.key to (it as Any) }
+        }.distinctBy { it.first }.take(2)
+        val out = ArrayList<RecRow>()
+        for ((k, src) in sources) {
+            val movie = src as? Movie
+            val series = src as? Series
+            val id = tmdbIdFor(movie, series) ?: continue
+            val tv = series != null
+            val list = try {
+                Tmdb.list(key, "${if (tv) "tv" else "movie"}/$id/recommendations", tv, 2)
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                continue
+            }
+            val e = withContext(Dispatchers.Default) { matchEntries(list, tv).filter { it.key != k } }
+            if (e.size >= 4) {
+                out.add(RecRow("because_$k", "Parce que tu as regardé « ${Tmdb.displayTitle(movie?.name ?: series?.name.orEmpty())} »", e.take(24)))
+            }
+        }
+        return out
+    }
+
+    private val tmdbIds = HashMap<String, Int>()
+
+    /** Identifiant TMDB d'un film ou d'une série du catalogue : donné par le fournisseur, sinon trouvé par recherche. */
+    suspend fun tmdbIdFor(movie: Movie?, series: Series?): Int? {
+        val key = tmdbKey.ifEmpty { return null }
+        val k = movie?.key ?: series?.key ?: return null
+        (movie?.tmdbId ?: series?.tmdbId)?.takeIf { it > 0 }?.let { return it }
+        tmdbIds[k]?.let { return it.takeIf { id -> id > 0 } }
+        val name = movie?.name ?: series?.name.orEmpty()
+        val id = try {
+            Tmdb.search(key, Tmdb.displayTitle(name).replace(Regex("""\s*\((?:19|20)\d{2}\)"""), ""), Tmdb.yearOf(name), series != null)
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            null
+        }
+        tmdbIds[k] = id ?: 0
+        return id
+    }
+
+    private val detailsCache = HashMap<String, com.razhalpox.iptvtablette.data.TmdbDetails>()
+
+    /** Fiche TMDB (casting, bande-annonce, résumé) d'un film ou d'une série du catalogue. */
+    suspend fun tmdbDetails(movie: Movie?, series: Series?): com.razhalpox.iptvtablette.data.TmdbDetails? {
+        val k = movie?.key ?: series?.key ?: return null
+        detailsCache[k]?.let { return it }
+        val id = tmdbIdFor(movie, series) ?: return null
+        return try {
+            Tmdb.details(tmdbKey, id, series != null).also { detailsCache[k] = it }
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            null
         }
     }
 

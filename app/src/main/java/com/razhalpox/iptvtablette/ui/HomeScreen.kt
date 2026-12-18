@@ -137,6 +137,9 @@ fun HomeScreen(vm: AppViewModel) {
             }
         }
 
+        // « Parce que tu as regardé… »
+        for (r in vm.becauseRows) item(key = "rec_${r.id}") { RecRowSection(vm, r) }
+
         val chans = favChannels.ifEmpty { recentChannels }
         if (chans.isNotEmpty()) {
             item(key = "live") {
@@ -150,6 +153,9 @@ fun HomeScreen(vm: AppViewModel) {
                 }
             }
         }
+
+        // Recommandations TMDB : populaires, sorties récentes, genres, mieux notés (uniquement ce qui est chez le fournisseur)
+        for (r in vm.recRows) item(key = "rec_${r.id}") { RecRowSection(vm, r) }
 
         if (news.isNotEmpty()) item(key = "new") {
             MovieRow(vm, "Nouveautés", news) { vm.movieCategory = CAT_NEW; vm.tab = Tab.MOVIES }
@@ -580,4 +586,32 @@ private fun LiveTile(vm: AppViewModel, ch: Channel, onClick: () -> Unit) {
         Text(ch.name, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 8.dp))
         Text(p?.title ?: " ", color = TextDim, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
+}
+
+// ======================= Recommandations TMDB =======================
+
+@Composable
+private fun RecRowSection(vm: AppViewModel, r: RecRow) {
+    Section(r.title) {
+        LazyRow(contentPadding = ROW_PAD, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+            items(r.entries, key = { it.key }) { e -> RecCard(vm, e) }
+        }
+    }
+}
+
+@Composable
+private fun RecCard(vm: AppViewModel, e: RecEntry) {
+    val name = e.movie?.name ?: e.series?.name.orEmpty()
+    PosterCard(
+        title = name,
+        image = e.t.poster ?: e.movie?.poster ?: e.series?.cover,
+        favorite = vm.isFavorite(e.key),
+        badge = e.t.rating.takeIf { it > 0 }?.let { "★ " + "%.1f".format(it) },
+        onClick = {
+            val m = e.movie
+            val s = e.series
+            if (m != null) vm.navigate(Screen.MovieDetail(m)) else if (s != null) vm.navigate(Screen.SeriesDetail(s))
+        },
+        modifier = Modifier.width(158.dp),
+    )
 }

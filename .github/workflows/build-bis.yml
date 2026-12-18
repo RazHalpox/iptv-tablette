@@ -33,6 +33,7 @@ jobs:
       - name: Compiler
         env:
           NEXORA_KEYSTORE_PASSWORD: ${{ secrets.NEXORA_KEYSTORE_PASSWORD }}
+          TMDB_KEY: ${{ secrets.TMDB_KEY }}
         run: gradle :app:assembleRelease --no-daemon --stacktrace
 
       - name: Renommer l'APK

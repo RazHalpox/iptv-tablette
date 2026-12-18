@@ -1,6 +1,7 @@
 package com.razhalpox.iptvtablette.ui
 
 import androidx.compose.foundation.background
+import androidx.compose.material.icons.filled.Movie
 import androidx.compose.foundation.border
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.foundation.clickable
@@ -187,12 +188,14 @@ fun MovieDetailScreen(vm: AppViewModel, movie: Movie) {
             MovieInfo(poster = movie.poster)
         }
     }
+    // Casting, bande-annonce, résumé et image de TMDB
+    val extra by produceState<com.razhalpox.iptvtablette.data.TmdbDetails?>(initialValue = null, movie.key) { value = vm.tmdbDetails(movie, null) }
     // relu à chaque retour du lecteur
     val resume = remember(vm.stack.size) { vm.prefs.getResume(movie.key) }
     val fav = vm.isFavorite(movie.key)
 
     Box(Modifier.fillMaxSize()) {
-        Backdrop(info?.backdrop)
+        Backdrop(info?.backdrop ?: extra?.backdrop)
         Row(
             Modifier
                 .fillMaxSize()
@@ -239,6 +242,10 @@ fun MovieDetailScreen(vm: AppViewModel, movie: Movie) {
                             icon = Icons.Filled.Replay, height = 58.dp,
                         )
                     }
+                    extra?.trailerKey?.let { k ->
+                        val ctx = androidx.compose.ui.platform.LocalContext.current
+                        GhostButton("Bande-annonce", { openTrailer(ctx, k) }, icon = Icons.Filled.Movie, height = 58.dp)
+                    }
                     IconButton(onClick = { vm.toggleFavorite(movie.key) }, modifier = Modifier.size(56.dp)) {
                         Icon(
                             if (fav) Icons.Filled.Star else Icons.Filled.StarBorder, contentDescription = "Favori",
@@ -249,8 +256,14 @@ fun MovieDetailScreen(vm: AppViewModel, movie: Movie) {
                 info?.let { i ->
                     if (i.plot.isNotBlank()) Text(i.plot, fontSize = 18.sp, color = Color(0xFFE6EBF2), lineHeight = 27.sp)
                     if (i.director.isNotBlank()) Text("Réalisation : ${i.director}", color = Color(0xFFC9D1DC), fontSize = 16.sp)
-                    if (i.cast.isNotBlank()) Text("Avec : ${i.cast}", color = Color(0xFFC9D1DC), fontSize = 16.sp)
+                    if (i.cast.isNotBlank() && extra?.cast.isNullOrEmpty()) Text("Avec : ${i.cast}", color = Color(0xFFC9D1DC), fontSize = 16.sp)
                 }
+                // Résumé TMDB si le fournisseur n'en donne pas
+                val ov = extra?.overview.orEmpty()
+                if (info != null && info?.plot.isNullOrBlank() && ov.isNotBlank()) {
+                    Text(ov, fontSize = 18.sp, color = Color(0xFFE6EBF2), lineHeight = 27.sp)
+                }
+                extra?.cast?.takeIf { it.isNotEmpty() }?.let { CastRow(it, big = true) }
             }
         }
     }
@@ -308,6 +321,7 @@ fun SeriesScreen(vm: AppViewModel) {
 @Composable
 fun SeriesDetailScreen(vm: AppViewModel, series: Series) {
     var failed by remember { mutableStateOf(false) }
+    val extra by produceState<com.razhalpox.iptvtablette.data.TmdbDetails?>(initialValue = null, series.key) { value = vm.tmdbDetails(null, series) }
     val info by produceState<SeriesInfo?>(initialValue = null, series.key) {
         value = try {
             vm.config?.let { vm.repo.seriesInfo(it, series) }
@@ -323,7 +337,7 @@ fun SeriesDetailScreen(vm: AppViewModel, series: Series) {
     val refreshKey = vm.stack.size
 
     Box(Modifier.fillMaxSize()) {
-        Backdrop(info?.backdrop ?: series.cover)
+        Backdrop(info?.backdrop ?: extra?.backdrop ?: series.cover)
         Row(
             Modifier
                 .fillMaxSize()
@@ -341,6 +355,11 @@ fun SeriesDetailScreen(vm: AppViewModel, series: Series) {
                     accent = true, height = 50.dp,
                     modifier = Modifier.fillMaxWidth(),
                 )
+                extra?.trailerKey?.let { k ->
+                    val ctx = androidx.compose.ui.platform.LocalContext.current
+                    Spacer(Modifier.height(12.dp))
+                    GhostButton("Bande-annonce", { openTrailer(ctx, k) }, icon = Icons.Filled.Movie, height = 50.dp, modifier = Modifier.fillMaxWidth())
+                }
             }
             Spacer(Modifier.width(40.dp))
             Column(
@@ -358,12 +377,14 @@ fun SeriesDetailScreen(vm: AppViewModel, series: Series) {
                             yearOf(i.releaseDate), i.genre.ifBlank { null }, ratingBadge(i.rating),
                         ).joinToString("  ·  ")
                         if (meta.isNotBlank()) Text(meta, color = AccentBright, fontSize = 18.sp, fontWeight = FontWeight.Medium, modifier = Modifier.padding(top = 6.dp))
-                        if (i.plot.isNotBlank()) {
+                        val plot = i.plot.ifBlank { extra?.overview.orEmpty() }
+                        if (plot.isNotBlank()) {
                             Text(
-                                i.plot, fontSize = 17.sp, lineHeight = 25.sp, color = Color(0xFFE6EBF2), maxLines = 4,
+                                plot, fontSize = 17.sp, lineHeight = 25.sp, color = Color(0xFFE6EBF2), maxLines = 4,
                                 overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(vertical = 10.dp),
                             )
                         }
+                        extra?.cast?.takeIf { it.isNotEmpty() }?.let { CastRow(it, big = false) }
                         val seasons = i.seasons.keys.toList()
                         if (seasons.isEmpty()) {
                             Text("Aucun épisode disponible.", color = TextDim)
@@ -430,6 +451,67 @@ fun SeriesDetailScreen(vm: AppViewModel, series: Series) {
                                 }
                             }
                         }
+                    }
+                }
+            }
+        }
+    }
+}
+
+// ===================== Compléments TMDB =====================
+
+/** Ouvre la bande-annonce dans YouTube (ou dans le navigateur s'il n'y a pas l'appli). */
+private fun openTrailer(ctx: android.content.Context, key: String) {
+    val app = android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse("vnd.youtube:$key"))
+    val web = android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse("https://www.youtube.com/watch?v=$key"))
+    try {
+        ctx.startActivity(app)
+    } catch (_: android.content.ActivityNotFoundException) {
+        try {
+            ctx.startActivity(web)
+        } catch (_: Exception) {
+            android.widget.Toast.makeText(ctx, "Aucune appli pour lire la bande-annonce (installe YouTube ou SmartTube).", android.widget.Toast.LENGTH_LONG).show()
+        }
+    }
+}
+
+/** Casting avec photos. */
+@Composable
+private fun CastRow(cast: List<com.razhalpox.iptvtablette.data.CastMember>, big: Boolean) {
+    val photo = if (big) 96.dp else 64.dp
+    Column(Modifier.padding(top = 6.dp)) {
+        Text("Casting", color = Color.White, fontSize = if (big) 20.sp else 17.sp, fontWeight = FontWeight.SemiBold)
+        LazyRow(
+            contentPadding = PaddingValues(vertical = 8.dp),
+            horizontalArrangement = Arrangement.spacedBy(if (big) 18.dp else 12.dp),
+        ) {
+            items(cast) { c ->
+                Column(Modifier.width(photo + 18.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                    Box(
+                        Modifier
+                            .size(photo)
+                            .clip(androidx.compose.foundation.shape.CircleShape)
+                            .background(Surface2)
+                            .border(1.dp, Color.White.copy(alpha = 0.15f), androidx.compose.foundation.shape.CircleShape),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text(
+                            c.name.split(' ').filter { it.isNotBlank() }.take(2).joinToString("") { it.take(1) },
+                            color = TextDim, fontSize = (photo.value / 3).sp, fontWeight = FontWeight.Bold,
+                        )
+                        if (c.photo != null) {
+                            AsyncImage(model = c.photo, contentDescription = c.name, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+                        }
+                    }
+                    Text(
+                        c.name, color = Color.White, fontSize = if (big) 14.sp else 12.sp, maxLines = 2, lineHeight = 17.sp,
+                        textAlign = androidx.compose.ui.text.style.TextAlign.Center, modifier = Modifier.padding(top = 6.dp),
+                    )
+                    if (big && c.character.isNotBlank()) {
+                        Text(
+                            c.character, color = TextDim, fontSize = 12.sp, maxLines = 2, lineHeight = 15.sp,
+                            textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                        )
                     }
                 }
             }

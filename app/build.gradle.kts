@@ -15,6 +15,8 @@ android {
         minSdk = 26
         targetSdk = 36
         versionCode = runNumber
+        // Clé TMDB intégrée : fournie à la compilation par le secret GitHub TMDB_KEY (jamais dans le dépôt)
+        buildConfigField("String", "TMDB_KEY", "\"${System.getenv("TMDB_KEY") ?: ""}\"")
         versionName = "bis-1.0.$runNumber"
         ndk {
             // Appareils ARM 64 bits uniquement (la MagicPad 4 en fait partie) : APK bien plus léger
@@ -50,6 +52,7 @@ android {
     }
     buildFeatures {
         compose = true
+        buildConfig = true
     }
     lint {
         checkReleaseBuilds = false
