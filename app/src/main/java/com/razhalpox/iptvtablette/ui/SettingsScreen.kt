@@ -473,6 +473,15 @@ private fun PlayerSection(vm: AppViewModel) {
         "« Si VO » : sous-titres français seulement quand l'audio n'est pas en français (idéal pour la VOSTFR).",
         listOf("Comme le fichier", "Désactivés", "Français", "Français si VO"), vm.subtitleMode,
     ) { vm.setSubtitleModePref(it) }
+    Group("Guide TV")
+    run {
+        val steps = listOf(100, 90, 80, 70, 60, 50)
+        SetChoice(
+            "Opacité du guide",
+            "S'applique au guide TV et à la liste des chaînes. En dessous de 100 %, la vidéo reste en plein écran derrière le guide.",
+            steps.map { "$it %" }, steps.indexOf(vm.guideOpacity).coerceAtLeast(0),
+        ) { vm.setGuideOpacityPref(steps[it]) }
+    }
     Group("Séries")
     SetSwitch(
         "Épisode suivant automatique",

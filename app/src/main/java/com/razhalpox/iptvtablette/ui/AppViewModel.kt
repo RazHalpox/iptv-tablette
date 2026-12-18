@@ -56,7 +56,7 @@ sealed class Screen {
 
 enum class Tab(val label: String) {
     HOME("Accueil"), LIVE("TV en direct"), GUIDE("Guide TV"), MOVIES("Films"), SERIES("Séries"),
-    FAVORITES("Favoris"), DOWNLOADS("Téléchargements"), SEARCH("Recherche"), SETTINGS("Réglages")
+    FAVORITES("Favoris"), DOWNLOADS("Downloads"), SEARCH("Recherche"), SETTINGS("Réglages")
 }
 
 const val CAT_ALL = "__all"
@@ -983,6 +983,9 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     fun setAudioLangPref(v: Int) { audioLang = v; prefs.audioLang = v }
     fun setSubtitleModePref(v: Int) { subtitleMode = v; prefs.subtitleMode = v }
     fun setAutoNextEpisodePref(v: Boolean) { autoNextEpisode = v; prefs.autoNextEpisode = v }
+    var guideOpacity by mutableStateOf(prefs.guideOpacity)
+        private set
+    fun setGuideOpacityPref(v: Int) { guideOpacity = v; prefs.guideOpacity = v }
 
     /** Épisodes des séries déjà ouvertes (pour trouver l'épisode suivant sans recharger). */
     private val seriesInfoCache = java.util.concurrent.ConcurrentHashMap<String, com.razhalpox.iptvtablette.data.SeriesInfo>()

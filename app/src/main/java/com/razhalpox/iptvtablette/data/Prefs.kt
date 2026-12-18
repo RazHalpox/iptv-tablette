@@ -80,6 +80,10 @@ class Prefs(context: Context) {
     var subtitleMode: Int
         get() = sp.getInt("sous_titres_auto", 3)
         set(value) = sp.edit().putInt("sous_titres_auto", value).apply()
+    /** Opacité du guide TV et de la liste des chaînes, en % (100 = opaque). */
+    var guideOpacity: Int
+        get() = sp.getInt("opacite_guide", 100)
+        set(value) = sp.edit().putInt("opacite_guide", value).apply()
     /** Épisode suivant automatique. */
     var autoNextEpisode: Boolean
         get() = sp.getBoolean("episode_suivant", true)

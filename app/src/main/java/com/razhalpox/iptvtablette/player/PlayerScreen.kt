@@ -740,7 +740,7 @@ fun PlayerScreen(vm: AppViewModel, request: PlayRequest) {
                 factory = { ctx -> engine.createView(ctx) },
                 update = { engine.configureView(it, resizeIdx, vm.subtitleStyle) },
                 onRelease = { engine.releaseView(it) },
-                modifier = if (guideMode) {
+                modifier = if (guideMode && vm.guideOpacity >= 100) {
                     Modifier
                         .padding(start = GUIDE_VIDEO_PAD, top = GUIDE_VIDEO_PAD)
                         .size(GUIDE_VIDEO_W, GUIDE_VIDEO_H)
@@ -1241,7 +1241,7 @@ private fun ChannelPanel(
                 .width(400.dp)
                 .fillMaxHeight()
                 .align(Alignment.CenterEnd)
-                .background(Surface1.copy(alpha = 0.96f))
+                .background(Surface1.copy(alpha = (vm.guideOpacity / 100f).coerceIn(0.3f, 0.96f)))
         ) {
             Text("Chaînes", fontSize = 20.sp, fontWeight = FontWeight.Bold, color = Color.White, modifier = Modifier.padding(16.dp))
             LazyColumn(state = state) {

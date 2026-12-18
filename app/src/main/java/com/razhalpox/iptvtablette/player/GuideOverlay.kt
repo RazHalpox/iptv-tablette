@@ -122,6 +122,9 @@ fun GuideOverlay(
     val now = vm.now
     // Tablette : on fait défiler les heures au doigt ; boîtier : uniquement à la télécommande
     val touch = !com.razhalpox.iptvtablette.ui.LocalIsTv.current
+    // Opacité réglable (Réglages → Lecteur → Guide TV) : en dessous de 100 %, la vidéo plein écran se voit derrière
+    val op = (vm.guideOpacity / 100f).coerceIn(0.3f, 1f)
+    val seeThrough = op < 1f
     // Grille : 2 h de passé (replay) et 12 h à venir
     val gridStart = remember { (System.currentTimeMillis() - 2 * 60 * MIN) / HALF_HOUR * HALF_HOUR }
     val gridEnd = remember { gridStart + 14 * 60 * MIN }
@@ -215,6 +218,7 @@ fun GuideOverlay(
                 true
             }
             .focusable()
+            .then(if (seeThrough) Modifier.background(Bg.copy(alpha = op)) else Modifier)
     ) {
         // ---- Haut : vidéo (transparent) + fiche du programme sélectionné ----
         Row(
@@ -230,7 +234,7 @@ fun GuideOverlay(
         Column(
             Modifier
                 .fillMaxSize()
-                .background(Bg)
+                .then(if (seeThrough) Modifier else Modifier.background(Bg))
         ) {
             // Règle des heures
             Row(
@@ -279,7 +283,7 @@ fun GuideOverlay(
                                 .height(G_ROW_H)
                                 .padding(horizontal = 16.dp, vertical = 2.dp)
                                 .clip(RoundedCornerShape(8.dp))
-                                .background(if (isSelRow) Color(0xFF16324A) else Color(0xFF0D1620)),
+                                .background((if (isSelRow) Color(0xFF16324A) else Color(0xFF0D1620)).copy(alpha = op)),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             // Chaîne : numéro, logo, nom, lecture en cours, replay
@@ -320,6 +324,7 @@ fun GuideOverlay(
                                             modifier = Modifier
                                                 .offset { IntOffset(hScroll.value, 0) }
                                                 .width(with(density) { hScroll.viewportSize.coerceAtLeast(1).toDp() }),
+                                            cellAlpha = op,
                                             onTap = { onZap(index) },
                                         )
                                     } else {
@@ -333,6 +338,7 @@ fun GuideOverlay(
                                                 modifier = Modifier
                                                     .offset(x = xOf(s))
                                                     .width(G_DP_PER_MIN * ((e - s).toFloat() / MIN)),
+                                                cellAlpha = op,
                                                 onTap = {
                                                     val already = sel.row == index && progAt(progs, sel.time) === p
                                                     if (touch && !already) {
@@ -385,7 +391,7 @@ private fun GuideDetails(
     Box(
         modifier
             .fillMaxHeight()
-            .background(Bg)
+            .then(if (vm.guideOpacity < 100) Modifier else Modifier.background(Bg))
             .padding(top = GUIDE_VIDEO_PAD, end = 28.dp, bottom = 12.dp)
     ) {
         val ch = channels.getOrNull(rowProvider())
@@ -434,13 +440,14 @@ private fun GuideCell(
     past: Boolean,
     selected: Boolean,
     modifier: Modifier,
+    cellAlpha: Float = 1f,
     onTap: () -> Unit,
 ) {
     val fill = when {
         selected -> P.guideSelected
         now -> P.guideNow
-        past -> Color(0xFF111B25)
-        else -> Color(0xFF16222E)
+        past -> Color(0xFF111B25).copy(alpha = cellAlpha)
+        else -> Color(0xFF16222E).copy(alpha = cellAlpha)
     }
     val line = if (selected) AccentBright else Separator
     val tap by androidx.compose.runtime.rememberUpdatedState(onTap)

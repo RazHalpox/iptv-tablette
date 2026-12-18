@@ -50,6 +50,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
@@ -467,7 +468,12 @@ fun SeriesDetailScreen(vm: AppViewModel, series: Series) {
             }
             // Une seule liste qui défile : le titre, le résumé et le casting remontent et disparaissent
             // pour laisser la place aux épisodes ; la ligne des saisons reste collée en haut.
-            LazyColumn(Modifier.weight(1f).fillMaxSize()) {
+            val epListState = androidx.compose.foundation.lazy.rememberLazyListState()
+            // La barre des saisons n'a pas de fond au repos ; un léger dégradé apparaît seulement
+            // quand elle reste collée en haut et que les épisodes passent dessous.
+            val pinned by remember { androidx.compose.runtime.derivedStateOf { epListState.firstVisibleItemIndex >= 3 } }
+            val barAlpha by androidx.compose.animation.core.animateFloatAsState(if (pinned) 1f else 0f, label = "barre")
+            LazyColumn(Modifier.weight(1f).fillMaxSize(), state = epListState) {
                 item { Spacer(Modifier.height(48.dp)) }
                 item {
                     Text(series.name, fontSize = 34.sp, lineHeight = 40.sp, fontWeight = FontWeight.Bold, color = Color.White)
@@ -499,7 +505,16 @@ fun SeriesDetailScreen(vm: AppViewModel, series: Series) {
                                 Row(
                                     Modifier
                                         .fillMaxWidth()
-                                        .background(Bg.copy(alpha = 0.94f)),
+                                        .drawBehind {
+                                            if (barAlpha > 0f) drawRect(
+                                                androidx.compose.ui.graphics.Brush.verticalGradient(
+                                                    0f to Bg.copy(alpha = 0.92f * barAlpha),
+                                                    0.7f to Bg.copy(alpha = 0.75f * barAlpha),
+                                                    1f to Color.Transparent,
+                                                ),
+                                            )
+                                        }
+                                        .padding(bottom = 6.dp),
                                     verticalAlignment = Alignment.CenterVertically,
                                 ) {
                                     LazyRow(
