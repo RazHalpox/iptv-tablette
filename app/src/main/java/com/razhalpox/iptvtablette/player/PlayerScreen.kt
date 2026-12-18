@@ -1126,7 +1126,7 @@ private fun ChannelPanel(
                             .padding(horizontal = 14.dp, vertical = 10.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Text(ch.num.toString(), color = TextDim, fontSize = 13.sp, modifier = Modifier.width(40.dp))
+                        if (vm.showChannelNumbers) Text(ch.num.toString(), color = TextDim, fontSize = 13.sp, modifier = Modifier.width(40.dp))
                         ChannelLogo(ch.logo, ch.name, 40.dp)
                         Spacer(Modifier.width(10.dp))
                         Column(Modifier.weight(1f)) {

@@ -289,7 +289,7 @@ fun GuideOverlay(
                                     .padding(start = 8.dp, end = 8.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
-                                Text(ch.num.toString(), color = if (playing) AccentBright else Color.White, fontSize = 17.sp, modifier = Modifier.width(44.dp))
+                                if (vm.showChannelNumbers) Text(ch.num.toString(), color = if (playing) AccentBright else Color.White, fontSize = 17.sp, modifier = Modifier.width(44.dp))
                                 ChannelLogo(ch.logo, ch.name, 42.dp)
                                 Spacer(Modifier.width(10.dp))
                                 Text(
