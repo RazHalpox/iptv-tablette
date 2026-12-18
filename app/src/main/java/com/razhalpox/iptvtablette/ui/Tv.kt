@@ -220,3 +220,20 @@ fun FocusContentOnOk(vm: AppViewModel, requester: androidx.compose.ui.focus.Focu
         try { requester.requestFocus() } catch (_: IllegalStateException) { }
     }
 }
+
+/**
+ * Faux au premier affichage d'une rubrique, vrai une image plus tard (et, sur boîtier TV, après le
+ * glissement du menu) : la rubrique s'ouvre aussitôt, puis la longue liste (chaînes, affiches) se
+ * remplit, au lieu de tout calculer d'un bloc avant que rien ne bouge.
+ */
+@Composable
+fun rememberContentReady(): Boolean {
+    val isTv = LocalIsTv.current
+    var ready by remember { mutableStateOf(false) }
+    androidx.compose.runtime.LaunchedEffect(Unit) {
+        androidx.compose.runtime.withFrameNanos { }
+        if (isTv) kotlinx.coroutines.delay(170)
+        ready = true
+    }
+    return ready
+}

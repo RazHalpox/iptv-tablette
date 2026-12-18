@@ -461,6 +461,23 @@ private fun AppearanceSection(vm: AppViewModel) {
 
 @Composable
 private fun PlayerSection(vm: AppViewModel) {
+    Group("Langues")
+    SetChoice(
+        "Langue audio préférée",
+        "Choisie automatiquement quand un film, un épisode ou une chaîne propose plusieurs langues (MULTI).",
+        listOf("Comme le fichier", "Français", "Anglais (VO)"), vm.audioLang,
+    ) { vm.setAudioLangPref(it) }
+    SetChoice(
+        "Sous-titres",
+        "« Si VO » : sous-titres français seulement quand l'audio n'est pas en français (idéal pour la VOSTFR).",
+        listOf("Comme le fichier", "Désactivés", "Français", "Français si VO"), vm.subtitleMode,
+    ) { vm.setSubtitleModePref(it) }
+    Group("Séries")
+    SetSwitch(
+        "Épisode suivant automatique",
+        "À la fin d'un épisode, le suivant se lance après un compte à rebours de 10 secondes.",
+        vm.autoNextEpisode,
+    ) { vm.setAutoNextEpisodePref(it) }
     Group("Moteur de lecture")
     SetChoice(
         "Chaînes en direct",

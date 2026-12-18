@@ -1,5 +1,8 @@
 package com.razhalpox.iptvtablette.player
 
+import com.razhalpox.iptvtablette.ui.AccentBright
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.border
 import android.view.KeyEvent as AndroidKey
 import androidx.compose.foundation.focusable
 import androidx.compose.ui.focus.FocusRequester
@@ -243,6 +246,15 @@ fun PlayerScreen(vm: AppViewModel, request: PlayRequest) {
         else ExoEngine(context, vm.userAgent(), vm.bufferSize)
     }
     var tracksVersion by remember { mutableIntStateOf(0) }
+    // Langue audio / sous-titres préférés : appliqués une fois par lecture
+    var audioPrefDone by remember { mutableStateOf(false) }
+    var textPrefDone by remember { mutableStateOf(false) }
+    // Épisode suivant : carte avec compte à rebours dans les 20 dernières secondes
+    var nextEp by remember(vod) { mutableStateOf<AppViewModel.NextEpisode?>(null) }
+    var nextShownAt by remember(vod) { mutableStateOf(0L) }
+    var nextCancelled by remember(vod) { mutableStateOf(false) }
+    var nextLaunched by remember(vod) { mutableStateOf(false) }
+    val nextVisible = nextEp != null && nextShownAt > 0 && !nextCancelled && !nextLaunched
     var showInfo by remember { mutableStateOf(false) }
     var techInfo by remember { mutableStateOf("") }
     var stoppedInBackground by remember { mutableStateOf(false) }
@@ -300,6 +312,17 @@ fun PlayerScreen(vm: AppViewModel, request: PlayRequest) {
         if (code == swallowKey) {
             if (!down) swallowKey = -1
             return true
+        }
+        // Carte « Épisode suivant » : OK lance tout de suite, Retour annule
+        if (nextVisible) {
+            val ok = code == android.view.KeyEvent.KEYCODE_DPAD_CENTER || code == android.view.KeyEvent.KEYCODE_ENTER || code == android.view.KeyEvent.KEYCODE_NUMPAD_ENTER
+            val backKey = code == android.view.KeyEvent.KEYCODE_BACK || code == android.view.KeyEvent.KEYCODE_ESCAPE
+            if (ok || backKey) {
+                if (!down) {
+                    if (ok) { nextLaunched = true; nextEp?.play?.invoke() } else nextCancelled = true
+                }
+                return true
+            }
         }
         if (guideMode) {
             // Dans le guide : les flèches et OK s'y déplacent ; Guide ou Retour le referment
@@ -450,7 +473,13 @@ fun PlayerScreen(vm: AppViewModel, request: PlayRequest) {
             readySeen = true
             buffering = false
         }
-        cb.onEnded = { if (live != null) engine.restart() }
+        cb.onEnded = {
+            if (live != null) engine.restart()
+            else if (nextEp != null && !nextCancelled && !nextLaunched && vm.autoNextEpisode) {
+                nextLaunched = true
+                nextEp?.play?.invoke()
+            }
+        }
         cb.onError = { msg ->
             if (live != null && retries < 3) {
                 retries++
@@ -485,6 +514,8 @@ fun PlayerScreen(vm: AppViewModel, request: PlayRequest) {
 
     // Chargement du flux (et à chaque changement de chaîne)
     LaunchedEffect(liveIndex, useAlt, engine) {
+        audioPrefDone = false
+        textPrefDone = false
         errorText = null
         retries = 0
         buffering = true
@@ -593,6 +624,54 @@ fun PlayerScreen(vm: AppViewModel, request: PlayRequest) {
         if (showEpgInfo) {
             delay(15_000)
             showEpgInfo = false
+        }
+    }
+
+    // Langue audio et sous-titres préférés, dès que les pistes sont connues
+    LaunchedEffect(tracksVersion, engine) {
+        if (audioPrefDone && textPrefDone) return@LaunchedEffect
+        delay(400) // laisse le temps aux pistes d'arriver toutes
+        val audio = engine.audioTracks()
+        if (!audioPrefDone && audio.isNotEmpty()) {
+            if (vm.audioLang != 0) {
+                val target = audio.firstOrNull { trackIsLang(it.label, vm.audioLang) }
+                if (target != null && !target.selected) engine.select(target)
+            }
+            audioPrefDone = true
+            return@LaunchedEffect // la sélection relance l'effet avec les pistes à jour
+        }
+        if (audioPrefDone && !textPrefDone) {
+            val audioFr = engine.audioTracks().firstOrNull { it.selected }?.let { trackIsLang(it.label, 1) } ?: false
+            val texts = engine.textTracks()
+            when (vm.subtitleMode) {
+                0 -> textPrefDone = true
+                1 -> { if (!engine.isTextDisabled()) engine.disableText(); textPrefDone = true }
+                else -> {
+                    if (vm.subtitleMode == 3 && audioFr) {
+                        if (!engine.isTextDisabled()) engine.disableText()
+                        textPrefDone = true
+                    } else if (texts.isNotEmpty()) {
+                        val fr = texts.firstOrNull { trackIsLang(it.label, 1) }
+                        if (fr != null) { if (!fr.selected) engine.select(fr) } else if (vm.subtitleMode == 3) Unit
+                        textPrefDone = true
+                    }
+                }
+            }
+        }
+    }
+
+    // Épisode suivant de la série (cherché dès le début de l'épisode)
+    LaunchedEffect(vod) {
+        if (vod != null && vm.autoNextEpisode) nextEp = vm.nextEpisodeFor(vod)
+    }
+    // Dans les 20 dernières secondes : la carte apparaît, compte à rebours de 10 s puis lancement
+    LaunchedEffect(nextEp, position, duration) {
+        val n = nextEp ?: return@LaunchedEffect
+        if (nextCancelled || nextLaunched || duration < 120_000) return@LaunchedEffect
+        if (duration - position <= 20_000 && nextShownAt == 0L) nextShownAt = System.currentTimeMillis()
+        if (nextShownAt > 0 && System.currentTimeMillis() - nextShownAt >= 10_000) {
+            nextLaunched = true
+            n.play()
         }
     }
 
@@ -982,6 +1061,41 @@ fun PlayerScreen(vm: AppViewModel, request: PlayRequest) {
         if (showEpgInfo && !guideMode) {
             InfoPanel(vm, channel, vod, Modifier.align(Alignment.BottomStart))
         }
+        // ---- Épisode suivant ----
+        val n = nextEp
+        if (nextVisible && n != null) {
+            val left = (10 - ((System.currentTimeMillis() - nextShownAt) / 1000)).coerceIn(0, 10)
+            Row(
+                Modifier
+                    .align(Alignment.BottomEnd)
+                    .padding(end = 28.dp, bottom = 110.dp)
+                    .width(460.dp)
+                    .clip(RoundedCornerShape(18.dp))
+                    .background(com.razhalpox.iptvtablette.ui.Bg.copy(alpha = 0.92f))
+                    .border(1.5.dp, AccentBright.copy(alpha = 0.8f), RoundedCornerShape(18.dp))
+                    .padding(14.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Box(
+                    Modifier
+                        .width(130.dp)
+                        .aspectRatio(16f / 9f)
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(Color.DarkGray),
+                ) {
+                    if (!n.image.isNullOrBlank()) coil.compose.AsyncImage(model = n.image, contentDescription = null, contentScale = androidx.compose.ui.layout.ContentScale.Crop, modifier = Modifier.fillMaxSize())
+                }
+                Spacer(Modifier.width(14.dp))
+                Column(Modifier.weight(1f)) {
+                    Text("Épisode suivant dans $left s", color = AccentBright, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+                    Text(n.label, color = Color.White, fontSize = 15.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                    Row(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        com.razhalpox.iptvtablette.ui.PrimaryButton("Lire", { nextLaunched = true; n.play() }, icon = Icons.Filled.PlayArrow, height = 42.dp)
+                        com.razhalpox.iptvtablette.ui.GhostButton("Annuler", { nextCancelled = true }, height = 42.dp)
+                    }
+                }
+            }
+        }
         if (guideMode && live != null && channels.isNotEmpty()) {
             GuideOverlay(
                 vm = vm, channels = channels, playingIndex = liveIndex.coerceIn(0, channels.lastIndex),
@@ -1319,3 +1433,14 @@ private val AccentBrightColor: Color get() = com.razhalpox.iptvtablette.ui.Accen
 
 /** Chaînes UHD / 4K / HDR (repérées à leur nom). */
 private val UHD_NAME = Regex("""(?i)\b(UHD|4K|2160P?|HDR)\b""")
+
+/**
+ * La piste est-elle dans la langue voulue ? [lang] : 1 français, 2 anglais.
+ * Reconnaît les noms des deux moteurs (« Français · AAC », « Piste 1 - [French] », « fre », « VFF »…).
+ */
+private fun trackIsLang(label: String, lang: Int): Boolean {
+    val words = label.lowercase().split(Regex("[^\\p{L}]+")).filter { it.isNotEmpty() }.toSet()
+    val fr = setOf("fr", "fra", "fre", "français", "francais", "french", "vf", "vff", "vfi", "vfq", "truefrench")
+    val en = setOf("en", "eng", "english", "anglais", "vo")
+    return words.any { it in (if (lang == 1) fr else en) }
+}

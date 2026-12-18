@@ -75,7 +75,10 @@ fun LiveScreen(vm: AppViewModel) {
                 lastCat = cat
             }
         }
-        if (channels.isEmpty()) {
+        val ready = rememberContentReady()
+        if (!ready) {
+            androidx.compose.foundation.layout.Box(paneMod)
+        } else if (channels.isEmpty()) {
             EmptyMessage(
                 when (cat) {
                     CAT_FAV -> "Aucun favori. Appuie sur l'étoile d'une chaîne (ou appui long) pour l'ajouter."

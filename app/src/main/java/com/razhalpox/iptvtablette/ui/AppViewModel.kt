@@ -955,6 +955,59 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         engine.retry(item, url, c?.let { repo.userAgentFor(it) })
     }
 
+    // ---------- Langues et épisode suivant ----------
+    var audioLang by mutableStateOf(prefs.audioLang)
+        private set
+    var subtitleMode by mutableStateOf(prefs.subtitleMode)
+        private set
+    var autoNextEpisode by mutableStateOf(prefs.autoNextEpisode)
+        private set
+    fun setAudioLangPref(v: Int) { audioLang = v; prefs.audioLang = v }
+    fun setSubtitleModePref(v: Int) { subtitleMode = v; prefs.subtitleMode = v }
+    fun setAutoNextEpisodePref(v: Boolean) { autoNextEpisode = v; prefs.autoNextEpisode = v }
+
+    /** Épisodes des séries déjà ouvertes (pour trouver l'épisode suivant sans recharger). */
+    private val seriesInfoCache = java.util.concurrent.ConcurrentHashMap<String, SeriesInfo>()
+    fun rememberSeriesInfo(key: String, info: SeriesInfo) { seriesInfoCache[key] = info }
+
+    /** L'épisode qui suit celui en cours : son titre, son image, et comment le lancer. */
+    class NextEpisode(val label: String, val image: String?, val play: () -> Unit)
+
+    suspend fun nextEpisodeFor(vod: PlayRequest.Vod): NextEpisode? {
+        if (!vod.resumeKey.startsWith("ep:")) return null
+        val id = vod.resumeKey.removePrefix("ep:")
+        val series = catalog?.series?.firstOrNull { it.key == vod.parentKey }
+        val c = config
+        val info = seriesInfoCache[vod.parentKey] ?: if (series != null && c != null) {
+            try { withContext(Dispatchers.IO) { repo.seriesInfo(c, series) }.also { seriesInfoCache[vod.parentKey] = it } } catch (e: Exception) { null }
+        } else null
+        if (info != null && series != null) {
+            val all = info.seasons.toSortedMap().values.flatten()
+            val i = all.indexOfFirst { it.id == id }
+            val next = all.getOrNull(i + 1)?.takeIf { i >= 0 } ?: return null
+            return NextEpisode(
+                "Saison ${next.season} · Épisode ${next.number}" + if (next.title.isNotBlank()) " · ${next.title}" else "",
+                next.image ?: series.cover,
+            ) { replacePlayer { playEpisode(series, next) } }
+        }
+        // Sans réseau : l'épisode suivant parmi ceux téléchargés
+        val rx = Regex("Saison (\\d+) · Épisode (\\d+)")
+        fun num(s: String) = rx.find(s)?.let { it.groupValues[1].toInt() * 10_000 + it.groupValues[2].toInt() }
+        val cur = num(vod.subtitle) ?: return null
+        val next = downloads
+            .filter { it.parentKey == vod.parentKey && downloadStates[it.dmId]?.finished == true }
+            .mapNotNull { d -> num(d.subtitle)?.let { it to d } }
+            .filter { it.first > cur }
+            .minByOrNull { it.first }?.second ?: return null
+        return NextEpisode(next.subtitle, next.image) { replacePlayer { playDownload(next) } }
+    }
+
+    /** Remplace le lecteur en cours par une autre lecture (épisode suivant). */
+    private fun replacePlayer(start: () -> Unit) {
+        if (stack.lastOrNull() is Screen.Player) back()
+        start()
+    }
+
     fun playDownload(item: com.razhalpox.iptvtablette.data.DownloadItem) {
         val f = engine.file(item)
         navigate(Screen.Player(PlayRequest.Vod(item.title, item.subtitle, android.net.Uri.fromFile(f).toString(), item.key, item.image, item.parentKey)))

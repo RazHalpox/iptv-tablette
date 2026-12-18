@@ -102,7 +102,10 @@ fun MoviesScreen(vm: AppViewModel) {
                 if (vm.movieCategories().none { it.id == vm.movieCategory }) vm.movieCategory = CAT_ALL
             }
         }
-        if (movies.isEmpty()) {
+        val ready = rememberContentReady()
+        if (!ready) {
+            Box(paneMod)
+        } else if (movies.isEmpty()) {
             EmptyMessage(if (cat == CAT_FAV) "Aucun film en favori." else "Aucun film ici.", paneMod)
         } else {
             val state = rememberLazyGridState()
@@ -368,7 +371,10 @@ fun SeriesScreen(vm: AppViewModel) {
                 if (vm.seriesCategories().none { it.id == vm.seriesCategory }) vm.seriesCategory = CAT_ALL
             }
         }
-        if (list.isEmpty()) {
+        val ready = rememberContentReady()
+        if (!ready) {
+            Box(paneMod)
+        } else if (list.isEmpty()) {
             EmptyMessage(if (cat == CAT_FAV) "Aucune série en favori." else "Aucune série ici.", paneMod)
         } else {
             val state = rememberLazyGridState()
@@ -402,7 +408,7 @@ fun SeriesDetailScreen(vm: AppViewModel, series: Series) {
     val extra by produceState<com.razhalpox.iptvtablette.data.TmdbDetails?>(initialValue = null, series.key) { value = vm.tmdbDetails(null, series) }
     val info by produceState<SeriesInfo?>(initialValue = null, series.key) {
         value = try {
-            vm.config?.let { vm.repo.seriesInfo(it, series) }
+            vm.config?.let { vm.repo.seriesInfo(it, series) }?.also { vm.rememberSeriesInfo(series.key, it) }
         } catch (e: kotlinx.coroutines.CancellationException) {
             throw e
         } catch (e: Exception) {

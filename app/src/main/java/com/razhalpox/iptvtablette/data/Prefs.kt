@@ -72,6 +72,19 @@ class Prefs(context: Context) {
         get() = sp.getBoolean("numeros", false)
         set(value) = sp.edit().putBoolean("numeros", value).apply()
 
+    /** Langue audio préférée : 0 comme le fichier, 1 français, 2 anglais (VO). */
+    var audioLang: Int
+        get() = sp.getInt("langue_audio", 1)
+        set(value) = sp.edit().putInt("langue_audio", value).apply()
+    /** Sous-titres : 0 comme le fichier, 1 désactivés, 2 en français, 3 en français si l'audio n'est pas en français. */
+    var subtitleMode: Int
+        get() = sp.getInt("sous_titres_auto", 3)
+        set(value) = sp.edit().putInt("sous_titres_auto", value).apply()
+    /** Épisode suivant automatique. */
+    var autoNextEpisode: Boolean
+        get() = sp.getBoolean("episode_suivant", true)
+        set(value) = sp.edit().putBoolean("episode_suivant", value).apply()
+
     /** Tri des films et des séries (numéro du mode, voir SortMode). */
     var movieSort: Int
         get() = sp.getInt("tri_films", 0)
