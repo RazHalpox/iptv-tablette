@@ -275,6 +275,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     fun resetChannelMemory() {
         vlcChannels = emptySet(); prefs.vlcChannels = emptySet()
         altFormats = emptySet(); prefs.altFormatChannels = emptySet()
+        channelEngines = emptyMap(); prefs.channelEngines = emptySet()
     }
 
     // ---------- Contrôle parental ----------
