@@ -76,6 +76,7 @@ fun AppRoot(vm: AppViewModel) {
     val holder = rememberSaveableStateHolder()
 
     BackHandler(enabled = vm.stack.size > 1) { vm.back() }
+    if (screen is Screen.Main) UpdateDialog(vm)
     // Sur l'écran principal, « retour » ramène d'abord à l'accueil
     BackHandler(enabled = vm.stack.size <= 1 && screen is Screen.Main && vm.tab != Tab.HOME) { vm.tab = Tab.HOME }
 

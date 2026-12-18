@@ -26,4 +26,12 @@ class MainActivity : ComponentActivity() {
             }
         }
     }
+
+    /** À chaque ouverture ou retour dans l'appli : on regarde s'il existe une nouvelle version. */
+    override fun onStart() {
+        super.onStart()
+        try {
+            androidx.lifecycle.ViewModelProvider(this)[AppViewModel::class.java].checkForUpdate(manual = false)
+        } catch (_: Exception) { }
+    }
 }

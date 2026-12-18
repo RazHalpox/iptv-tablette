@@ -324,6 +324,9 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     var updateState by mutableStateOf<UpdateState>(UpdateState.Idle)
         private set
     var updateBannerHidden by mutableStateOf(false)
+    /** Fenêtre « nouvelle version » affichée d'elle-même quand une mise à jour est trouvée au lancement. */
+    var updateDialog by mutableStateOf(false)
+    private var promptedVersion = 0L
 
     private val installedVersion: Long = try {
         val pm = app.packageManager
@@ -338,11 +341,14 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         updateState = UpdateState.Idle
     }
 
-    /** manual = depuis les réglages (sinon : au lancement, au plus toutes les 12 h, sans message d'erreur). */
+    /**
+     * manual = depuis les réglages. Sinon : à chaque ouverture ou retour dans l'appli
+     * (au plus toutes les 10 minutes, sans message d'erreur), avec une fenêtre si une version est trouvée.
+     */
     fun checkForUpdate(manual: Boolean) {
         val token = githubToken
-        if (!manual && System.currentTimeMillis() - prefs.lastUpdateCheck < 12 * 3600_000L) return
-        if (updateState is UpdateState.Checking || updateState is UpdateState.Downloading) return
+        if (!manual && System.currentTimeMillis() - prefs.lastUpdateCheck < 10 * 60_000L) return
+        if (updateState is UpdateState.Checking || updateState is UpdateState.Downloading || updateState is UpdateState.Ready) return
         viewModelScope.launch {
             updateState = UpdateState.Checking
             try {
@@ -350,6 +356,10 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 prefs.lastUpdateCheck = System.currentTimeMillis()
                 updateState = if (info != null && info.versionCode > installedVersion) {
                     updateBannerHidden = false
+                    if (!manual && info.versionCode != promptedVersion) {
+                        promptedVersion = info.versionCode
+                        updateDialog = true
+                    }
                     UpdateState.Available(info)
                 } else UpdateState.UpToDate
             } catch (e: kotlinx.coroutines.CancellationException) {

@@ -116,6 +116,69 @@ fun UpdateBanner(vm: AppViewModel) {
     }
 }
 
+/** Fenêtre qui s'ouvre d'elle-même au lancement quand une nouvelle version est publiée. */
+@Composable
+fun UpdateDialog(vm: AppViewModel) {
+    if (!vm.updateDialog) return
+    val s = vm.updateState
+    val context = LocalContext.current
+    val close = { vm.updateDialog = false }
+    // Une fois téléchargée, l'installation se lance toute seule
+    var launched by remember { mutableStateOf(false) }
+    if (s is UpdateState.Ready && !launched) {
+        androidx.compose.runtime.LaunchedEffect(s.file) { launched = true; installApk(context, s.file) }
+    }
+    androidx.compose.material3.AlertDialog(
+        onDismissRequest = { if (s !is UpdateState.Downloading) close() },
+        icon = { Icon(Icons.Filled.SystemUpdate, contentDescription = null, tint = Accent) },
+        title = {
+            Text(
+                when (s) {
+                    is UpdateState.Available -> "Nouvelle version disponible"
+                    is UpdateState.Downloading -> "Téléchargement…"
+                    is UpdateState.Ready -> "Prête à installer"
+                    is UpdateState.Failed -> "Mise à jour impossible"
+                    else -> "Mise à jour"
+                },
+            )
+        },
+        text = {
+            Column {
+                when (s) {
+                    is UpdateState.Available -> {
+                        Text("Lunar TV ${s.info.versionName}${sizeMo(s.info.size)}", fontWeight = FontWeight.SemiBold)
+                        if (s.info.notes.isNotBlank()) {
+                            Text(s.info.notes, color = TextDim, fontSize = 14.sp, maxLines = 6, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 8.dp))
+                        }
+                    }
+                    is UpdateState.Downloading -> {
+                        Text("Version ${s.info.versionName} : ${(s.progress * 100).toInt()} %")
+                        LinearProgressIndicator(
+                            progress = { s.progress },
+                            modifier = Modifier.fillMaxWidth().padding(top = 10.dp).height(5.dp),
+                            color = Accent, trackColor = Surface3, drawStopIndicator = {},
+                        )
+                    }
+                    is UpdateState.Ready -> Text("Si l'installation ne s'est pas ouverte, appuie sur « Installer ».")
+                    is UpdateState.Failed -> Text(s.message)
+                    else -> Unit
+                }
+            }
+        },
+        confirmButton = {
+            when (s) {
+                is UpdateState.Available -> Button(onClick = { vm.downloadUpdate() }) { Text("Installer") }
+                is UpdateState.Ready -> Button(onClick = { installApk(context, s.file) }) { Text("Installer") }
+                is UpdateState.Downloading -> Unit
+                else -> Button(onClick = close) { Text("Fermer") }
+            }
+        },
+        dismissButton = {
+            if (s is UpdateState.Available || s is UpdateState.Ready) TextButton(onClick = close) { Text("Plus tard") }
+        },
+    )
+}
+
 /** Partie « Mises à jour » des réglages (rubrique À propos). */
 @Composable
 fun UpdateSettings(vm: AppViewModel) {
