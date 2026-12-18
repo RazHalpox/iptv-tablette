@@ -106,6 +106,14 @@ class Prefs(context: Context) {
         get() = sp.getBoolean("glisser_inverse", false)
         set(value) = sp.edit().putBoolean("glisser_inverse", value).apply()
 
+    /** Codes des touches « Guide » et « Favoris » apprises sur la télécommande (0 = touche standard). */
+    var guideKey: Int
+        get() = sp.getInt("touche_guide", 0)
+        set(value) = sp.edit().putInt("touche_guide", value).apply()
+    var favKey: Int
+        get() = sp.getInt("touche_favoris", 0)
+        set(value) = sp.edit().putInt("touche_favoris", value).apply()
+
     var seekStepSeconds: Int
         get() = sp.getInt("saut_s", 10)
         set(value) = sp.edit().putInt("saut_s", value).apply()

@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
@@ -114,6 +115,12 @@ fun ChannelRow(vm: AppViewModel, ch: Channel, onClick: () -> Unit) {
         Modifier
             .weight(1f)
             .clip(RoundedCornerShape(16.dp))
+            // Touche Favoris de la télécommande sur la chaîne sélectionnée
+            .onPreviewKeyEvent { e ->
+                if (!vm.isFavKey(e.nativeKeyEvent.keyCode)) return@onPreviewKeyEvent false
+                if (e.nativeKeyEvent.action == android.view.KeyEvent.ACTION_DOWN) vm.toggleFavorite(ch.key)
+                true
+            }
             .combinedClickable(onClick = onClick, onLongClick = { vm.toggleFavorite(ch.key) })
             .padding(start = 14.dp, top = 12.dp, bottom = 12.dp, end = 8.dp),
         verticalAlignment = Alignment.CenterVertically,

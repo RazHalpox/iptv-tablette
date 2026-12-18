@@ -198,6 +198,16 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     var swipeInverted by mutableStateOf(prefs.swipeInverted)
         private set
+    // ---- Touches de la télécommande apprises dans les réglages ----
+    var guideKeyCode by androidx.compose.runtime.mutableIntStateOf(prefs.guideKey)
+        private set
+    var favKeyCode by androidx.compose.runtime.mutableIntStateOf(prefs.favKey)
+        private set
+    fun setGuideKeyPref(code: Int) { guideKeyCode = code; prefs.guideKey = code }
+    fun setFavKeyPref(code: Int) { favKeyCode = code; prefs.favKey = code }
+    fun isGuideKey(code: Int) = code == android.view.KeyEvent.KEYCODE_GUIDE || (guideKeyCode != 0 && code == guideKeyCode)
+    fun isFavKey(code: Int) = code == android.view.KeyEvent.KEYCODE_BOOKMARK || (favKeyCode != 0 && code == favKeyCode)
+
     var seekStepSeconds by mutableStateOf(prefs.seekStepSeconds)
         private set
     var defaultResize by mutableStateOf(prefs.resizeMode)

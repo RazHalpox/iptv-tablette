@@ -287,14 +287,22 @@ fun PlayerScreen(vm: AppViewModel, request: PlayRequest) {
         val down = e.type == KeyEventType.KeyDown
         if (guideMode) {
             // Dans le guide : les flèches et OK s'y déplacent ; Guide ou Retour le referment
-            if (code == AndroidKey.KEYCODE_BACK || code == AndroidKey.KEYCODE_GUIDE) {
+            if (code == AndroidKey.KEYCODE_BACK || vm.isGuideKey(code)) {
                 if (down) guideMode = false
                 return true
             }
             return false
         }
-        if (code == AndroidKey.KEYCODE_GUIDE && live != null) {
+        if (vm.isGuideKey(code) && live != null) {
             if (down) { controlsVisible = false; showEpgInfo = false; guideMode = true }
+            return true
+        }
+        // Touche Favoris : ajoute ou retire la chaîne en cours
+        if (vm.isFavKey(code) && channel != null) {
+            if (down) {
+                vm.toggleFavorite(channel.key)
+                infoToast = if (vm.isFavorite(channel.key)) "${channel.name} ajoutée aux favoris" else "${channel.name} retirée des favoris"
+            }
             return true
         }
         // Toute action à la télécommande repousse le masquage automatique des commandes

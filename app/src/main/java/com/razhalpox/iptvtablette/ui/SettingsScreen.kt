@@ -6,6 +6,9 @@ import android.os.Build
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.foundation.focusable
+import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -85,7 +88,7 @@ private enum class Section(val title: String, val icon: ImageVector) {
     EPG("Guide TV (EPG)", Icons.Filled.DateRange),
     APPEARANCE("Apparence", Icons.Filled.Palette),
     PLAYER("Lecteur", Icons.Filled.PlayCircle),
-    TOUCH("Commandes tactiles", Icons.Filled.TouchApp),
+    TOUCH("Commandes", Icons.Filled.TouchApp),
     PARENTAL("Contrôle parental", Icons.Filled.Lock),
     ADVANCED("Paramètres avancés", Icons.Filled.Build),
     ABOUT("À propos", Icons.Filled.Info),
@@ -479,6 +482,27 @@ private fun PlayerSection(vm: AppViewModel) {
 
 @Composable
 private fun TouchSection(vm: AppViewModel) {
+    Group("Touches de la télécommande")
+    var learning by remember { mutableStateOf(0) } // 1 = Guide, 2 = Favoris
+    SetAction(
+        "Touche Guide",
+        if (vm.guideKeyCode != 0) "Apprise : ${keyName(vm.guideKeyCode)} · ouvre le guide TV"
+        else "Touche standard. Si le guide ne s'ouvre pas, choisis cette ligne et appuie sur ta touche Guide.",
+    ) { learning = 1 }
+    SetAction(
+        "Touche Favoris",
+        if (vm.favKeyCode != 0) "Apprise : ${keyName(vm.favKeyCode)} · ajoute ou retire la chaîne des favoris"
+        else "Choisis cette ligne et appuie sur ta touche Favorite.",
+    ) { learning = 2 }
+    if (learning != 0) {
+        KeyLearnDialog(
+            title = if (learning == 1) "Appuie sur ta touche Guide" else "Appuie sur ta touche Favorite",
+            onKey = { code -> if (learning == 1) vm.setGuideKeyPref(code) else vm.setFavKeyPref(code); learning = 0 },
+            onReset = { if (learning == 1) vm.setGuideKeyPref(0) else vm.setFavKeyPref(0); learning = 0 },
+            onDismiss = { learning = 0 },
+        )
+    }
+    Group("Écran tactile")
     SetChoice(
         "Glisser vers le haut ou le bas sur l'image",
         if (vm.swipeMode == 0) "Côté droit : volume · côté gauche : luminosité" else "Change de chaîne (en direct)",
@@ -664,3 +688,56 @@ private fun nxSegmentColors() = SegmentedButtonDefaults.colors(
     inactiveContentColor = TextMain,
     inactiveBorderColor = Color(0xFF6B7A8C),
 )
+
+private fun keyName(code: Int): String =
+    android.view.KeyEvent.keyCodeToString(code).removePrefix("KEYCODE_") + " ($code)"
+
+/** Fenêtre qui attend l'appui sur une touche de la télécommande pour l'apprendre. */
+@Composable
+private fun KeyLearnDialog(title: String, onKey: (Int) -> Unit, onReset: () -> Unit, onDismiss: () -> Unit) {
+    val focus = remember { androidx.compose.ui.focus.FocusRequester() }
+    var last by remember { mutableStateOf<Int?>(null) }
+    LaunchedEffect(Unit) {
+        kotlinx.coroutines.delay(100)
+        try { focus.requestFocus() } catch (_: IllegalStateException) { }
+    }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = Surface2,
+        title = { Text(title) },
+        text = {
+            Column(
+                Modifier
+                    .focusRequester(focus)
+                    .onPreviewKeyEvent { e ->
+                        val code = e.nativeKeyEvent.keyCode
+                        val nav = code in setOf(
+                            android.view.KeyEvent.KEYCODE_DPAD_UP, android.view.KeyEvent.KEYCODE_DPAD_DOWN,
+                            android.view.KeyEvent.KEYCODE_DPAD_LEFT, android.view.KeyEvent.KEYCODE_DPAD_RIGHT,
+                            android.view.KeyEvent.KEYCODE_DPAD_CENTER, android.view.KeyEvent.KEYCODE_ENTER,
+                        )
+                        // Flèches et OK servent à naviguer vers les boutons : on ne les apprend pas
+                        if (nav) {
+                            if (e.nativeKeyEvent.action == android.view.KeyEvent.ACTION_DOWN) last = code
+                            return@onPreviewKeyEvent false
+                        }
+                        if (e.nativeKeyEvent.action == android.view.KeyEvent.ACTION_DOWN) {
+                            if (code == android.view.KeyEvent.KEYCODE_BACK) onDismiss() else onKey(code)
+                        }
+                        true
+                    }
+                    .focusable()
+            ) {
+                Text("En attente de la touche…", fontSize = 16.sp)
+                Text(
+                    "Les flèches et OK ne peuvent pas être utilisées. Retour pour annuler. " +
+                        "Si rien ne se passe, c'est que le boîtier garde cette touche pour lui.",
+                    color = TextDim, fontSize = 14.sp, modifier = Modifier.padding(top = 8.dp),
+                )
+                last?.let { Text("Touche reçue : ${keyName(it)} (non utilisable)", color = TextDim, fontSize = 13.sp, modifier = Modifier.padding(top = 8.dp)) }
+            }
+        },
+        confirmButton = { TextButton(onClick = onReset, modifier = Modifier.focusRing(20.dp)) { Text("Revenir à la touche standard") } },
+        dismissButton = { TextButton(onClick = onDismiss, modifier = Modifier.focusRing(20.dp)) { Text("Annuler") } },
+    )
+}
