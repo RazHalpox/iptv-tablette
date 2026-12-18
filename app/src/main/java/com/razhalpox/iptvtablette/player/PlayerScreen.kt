@@ -330,6 +330,11 @@ fun PlayerScreen(vm: AppViewModel, request: PlayRequest) {
             if (code == AndroidKey.KEYCODE_MENU) { if (down) poke(); return true }
             return false
         }
+        // Liste des chaînes ouverte : Retour (ou Droite, vers le bord) la referme
+        if (showList && (code == AndroidKey.KEYCODE_BACK || code == AndroidKey.KEYCODE_DPAD_RIGHT)) {
+            if (down) showList = false
+            return true
+        }
         // Une fenêtre est ouverte (liste des chaînes, pistes…) : la télécommande y navigue normalement
         if (showList || showTracks || showSubStyle || showPicture) return false
         if (navMode) {
@@ -367,6 +372,7 @@ fun PlayerScreen(vm: AppViewModel, request: PlayRequest) {
     }
 
     androidx.activity.compose.BackHandler(enabled = guideMode) { guideMode = false }
+    androidx.activity.compose.BackHandler(enabled = showList) { showList = false }
 
     // Saisie d'un numéro : on attend un court instant la fin de la frappe, puis on change de chaîne
     LaunchedEffect(numEntry) {
