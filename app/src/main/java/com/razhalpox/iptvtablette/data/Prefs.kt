@@ -64,7 +64,7 @@ class Prefs(context: Context) {
         set(value) = sp.edit().putInt("couleur_theme", value).apply()
 
     var showChannelNumbers: Boolean
-        get() = sp.getBoolean("numeros", true)
+        get() = sp.getBoolean("numeros", false)
         set(value) = sp.edit().putBoolean("numeros", value).apply()
 
     var showNextProgramme: Boolean

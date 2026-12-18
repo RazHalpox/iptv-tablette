@@ -228,7 +228,8 @@ private fun SideRail(vm: AppViewModel) {
             LaunchedEffect(Unit) {
                 if (isTv) try { tabFocus.requestFocus() } catch (_: IllegalStateException) { }
             }
-            Tab.entries.forEach { t ->
+            // L'onglet Guide TV n'est plus dans le menu : le guide s'ouvre depuis une chaîne (OK)
+            Tab.entries.filter { it != Tab.GUIDE }.forEach { t ->
                 val sel = vm.tab == t
                 val shape = RoundedCornerShape(14.dp)
                 Row(
