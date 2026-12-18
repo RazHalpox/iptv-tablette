@@ -229,7 +229,7 @@ private fun SetSwitch(title: String, subtitle: String?, checked: Boolean, onChan
             checked = checked, onCheckedChange = onChange,
             colors = SwitchDefaults.colors(
                 checkedTrackColor = Accent, checkedThumbColor = Color.White, checkedBorderColor = AccentBright,
-                uncheckedTrackColor = Color(0xFF1A2330), uncheckedThumbColor = Color(0xFF8A96A6), uncheckedBorderColor = Color(0xFF4A5566),
+                uncheckedTrackColor = P.switchTrack, uncheckedThumbColor = P.mutedText, uncheckedBorderColor = P.mutedBorder,
             ),
         )
     }
@@ -700,7 +700,7 @@ private fun nxSegmentColors() = SegmentedButtonDefaults.colors(
     activeBorderColor = AccentBright,
     inactiveContainerColor = Color.Transparent,
     inactiveContentColor = TextMain,
-    inactiveBorderColor = Color(0xFF6B7A8C),
+    inactiveBorderColor = P.mutedText,
 )
 
 private fun keyName(code: Int): String =

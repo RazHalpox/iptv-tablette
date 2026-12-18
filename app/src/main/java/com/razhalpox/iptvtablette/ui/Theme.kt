@@ -41,6 +41,7 @@ class Palette(
     val bg: Color, val rail: Color, val surface2: Color, val separator: Color,
     val abyss: Color, val petrol: Color, val petrolLight: Color, val steel: Color, val onAccent: Color,
     val guideSelected: Color, val guideNow: Color, val glowCore: Color,
+    val cardTop: Color, val cardBottom: Color, val switchTrack: Color, val mutedBorder: Color, val mutedText: Color,
     /** Rotation de teinte à appliquer au logo cyan (degrés, 0 pour le cyan). */
     val logoHueShift: Float,
 )
@@ -50,6 +51,8 @@ private val CYAN_PALETTE = Palette(
     bg = Color(0xFF080A0F), rail = Color(0xFF10141D), surface2 = Color(0xFF191F2B), separator = Color(0xFF252C38),
     abyss = Color(0xFF020B12), petrol = Color(0xFF071923), petrolLight = Color(0xFF102B38), steel = Color(0xFF344D60),
     onAccent = Color(0xFF04121A), guideSelected = Color(0xFF5DB6E0), guideNow = Color(0xFF1D4A66), glowCore = Color(0xFFD6FBFF),
+    cardTop = Color(0xFF14222E), cardBottom = Color(0xFF0A121A), switchTrack = Color(0xFF1A2330),
+    mutedBorder = Color(0xFF3A4555), mutedText = Color(0xFF8A96A6),
     logoHueShift = 0f,
 )
 
@@ -82,6 +85,11 @@ private fun paletteFor(accent: Color): Palette {
         guideSelected = lerp(accent, Color.White, 0.35f),
         guideNow = hsv(h, 0.70f, 0.40f),
         glowCore = lerp(accent, Color.White, 0.82f),
+        cardTop = hsv(h, 0.55f, 0.18f),
+        cardBottom = hsv(h, 0.60f, 0.10f),
+        switchTrack = hsv(h, 0.35f, 0.19f),
+        mutedBorder = hsv(h, 0.25f, 0.33f),
+        mutedText = hsv(h, 0.15f, 0.65f),
         logoHueShift = h - hueOf(NexoraCyan),
     )
 }

@@ -39,16 +39,16 @@ import kotlin.math.pow
 val SelectionBrush: Brush get() = Brush.verticalGradient(listOf(Accent, AccentDeep))
 
 /** Dégradé « panneau premium » : #102B38 → #020B12. */
-val PanelBrush: Brush = Brush.verticalGradient(listOf(PetrolLight, Abyss))
+val PanelBrush: Brush get() = Brush.verticalGradient(listOf(PetrolLight, Abyss))
 
 /** Dégradé des cartes (chaînes, réglages). */
-val CardBrush: Brush = Brush.verticalGradient(listOf(Color(0xFF14222E), Color(0xFF0A121A)))
+val CardBrush: Brush get() = Brush.verticalGradient(listOf(P.cardTop, P.cardBottom))
 
 /** Dégradé du bouton Lecture : #168BFF → #00E5FF. */
 val PlayBrush: Brush get() = Brush.horizontalGradient(listOf(AccentStart, AccentBright))
 
 /** Bordure discrète des panneaux : plus claire en haut. */
-private val PanelBorder: Brush = Brush.verticalGradient(listOf(Steel, Separator))
+private val PanelBorder: Brush get() = Brush.verticalGradient(listOf(Steel, Separator))
 
 /**
  * Halo lumineux autour d'un élément (glow #00C8F0, 25 à 40 %, flou 12 à 24 dp).
@@ -181,7 +181,7 @@ fun NxChip(
             .border(1.5.dp, AccentBright.copy(alpha = 0.85f), shape)
         else -> Modifier
             .clip(shape)
-            .border(1.dp, Color(0xFF3A4555), shape)
+            .border(1.dp, P.mutedBorder, shape)
     }
     Box(
         modifier
