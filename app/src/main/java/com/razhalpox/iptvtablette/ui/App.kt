@@ -220,7 +220,7 @@ private fun SideRail(vm: AppViewModel) {
             Image(
                 painter = painterResource(R.drawable.logo_nexora),
                 contentDescription = "Nexora",
-                modifier = Modifier.size(92.dp),
+                modifier = Modifier.width(146.dp).height(111.dp),
             )
             Spacer(Modifier.height(18.dp))
             val isTv = LocalIsTv.current
