@@ -56,7 +56,7 @@ sealed class Screen {
 
 enum class Tab(val label: String) {
     HOME("Accueil"), LIVE("TV en direct"), GUIDE("Guide TV"), MOVIES("Films"), SERIES("Séries"),
-    FAVORITES("Favoris"), SEARCH("Recherche"), SETTINGS("Réglages")
+    FAVORITES("Favoris"), DOWNLOADS("Téléchargements"), SEARCH("Recherche"), SETTINGS("Réglages")
 }
 
 const val CAT_ALL = "__all"
@@ -429,6 +429,11 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     fun navigate(s: Screen) {
         stack.add(s)
+    }
+
+    /** Revient à l'écran principal (ferme les fiches ouvertes). */
+    fun backToMain() {
+        while (stack.size > 1 && stack.last() !is Screen.Main) back()
     }
 
     fun back(): Boolean {
@@ -850,13 +855,109 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     fun playMovie(m: Movie) {
         val c = config ?: return
         val img = heroInfo[m.key]?.backdrop ?: trendBackdrops[m.key] ?: m.poster
-        navigate(Screen.Player(PlayRequest.Vod(m.name, "", repo.movieUrl(c, m), m.key, img, m.key)))
+        // Film téléchargé : lu depuis l'appareil (sans réseau, sans occuper une connexion du fournisseur)
+        val url = localUri(m.key) ?: repo.movieUrl(c, m)
+        navigate(Screen.Player(PlayRequest.Vod(m.name, "", url, m.key, img, m.key)))
     }
+
+    private fun episodeSubtitle(e: Episode) = "Saison ${e.season} · Épisode ${e.number}" + if (e.title.isNotBlank()) " · ${e.title}" else ""
 
     fun playEpisode(s: Series, e: Episode) {
         val c = config ?: return
-        val sub = "Saison ${e.season} · Épisode ${e.number}" + if (e.title.isNotBlank()) " · ${e.title}" else ""
-        navigate(Screen.Player(PlayRequest.Vod(s.name, sub, repo.episodeUrl(c, e), "ep:${e.id}", e.image ?: s.cover, s.key)))
+        val url = localUri("ep:${e.id}") ?: repo.episodeUrl(c, e)
+        navigate(Screen.Player(PlayRequest.Vod(s.name, episodeSubtitle(e), url, "ep:${e.id}", e.image ?: s.cover, s.key)))
+    }
+
+    // ---------- Téléchargements (regarder sans réseau) ----------
+    val downloader = com.razhalpox.iptvtablette.data.Downloader(app)
+    var downloads by mutableStateOf(downloader.load())
+        private set
+    var downloadStates by mutableStateOf<Map<Long, com.razhalpox.iptvtablette.data.DownloadState>>(emptyMap())
+        private set
+    var downloadWifiOnly by mutableStateOf(downloader.wifiOnly)
+        private set
+    fun setDownloadWifiOnlyPref(v: Boolean) { downloadWifiOnly = v; downloader.wifiOnly = v }
+    private var downloadPoll: kotlinx.coroutines.Job? = null
+
+    /** Relit l'état des téléchargements, chaque seconde tant qu'il y en a en cours. */
+    fun refreshDownloads() {
+        downloadPoll?.cancel()
+        downloadPoll = viewModelScope.launch {
+            while (true) {
+                val list = downloads
+                val st = withContext(Dispatchers.IO) { downloader.states(list) }
+                downloadStates = st
+                if (st.values.none { !it.finished && !it.failed && it.status != -1 }) break
+                delay(1000)
+            }
+        }
+    }
+
+    fun downloadFor(key: String) = downloads.firstOrNull { it.key == key }
+    fun downloadStateFor(key: String) = downloadFor(key)?.let { downloadStates[it.dmId] }
+
+    /** Adresse du fichier téléchargé et complet, sinon null. */
+    private fun localUri(key: String): String? {
+        val d = downloadFor(key) ?: return null
+        if (downloadStates[d.dmId]?.finished != true) return null
+        val f = downloader.file(d)
+        return if (f.length() > 0) android.net.Uri.fromFile(f).toString() else null
+    }
+
+    private fun addDownload(item: com.razhalpox.iptvtablette.data.DownloadItem) {
+        downloads = downloads + item
+        downloader.save(downloads)
+        refreshDownloads()
+    }
+
+    fun downloadMovie(m: Movie) {
+        val c = config ?: return
+        if (downloadFor(m.key) != null) return
+        try {
+            addDownload(downloader.start(repo.movieUrl(c, m), repo.userAgentFor(c), downloadWifiOnly, m.key, m.name, "", m.poster, m.key, m.ext))
+        } catch (e: Exception) {
+            error = "Impossible de lancer le téléchargement : ${e.message}"
+        }
+    }
+
+    fun downloadEpisode(s: Series, e: Episode) {
+        val c = config ?: return
+        if (downloadFor("ep:${e.id}") != null) return
+        try {
+            addDownload(downloader.start(repo.episodeUrl(c, e), repo.userAgentFor(c), downloadWifiOnly, "ep:${e.id}", s.name, episodeSubtitle(e), e.image ?: s.cover, s.key, e.ext))
+        } catch (ex: Exception) {
+            error = "Impossible de lancer le téléchargement : ${ex.message}"
+        }
+    }
+
+    /** Toute une saison (les épisodes déjà téléchargés sont ignorés). */
+    fun downloadEpisodes(s: Series, list: List<Episode>) = list.forEach { downloadEpisode(s, it) }
+
+    fun deleteDownload(item: com.razhalpox.iptvtablette.data.DownloadItem) {
+        downloader.remove(item)
+        downloads = downloads - item
+        downloader.save(downloads)
+        downloadStates = downloadStates - item.dmId
+    }
+
+    /** Relance un téléchargement qui a échoué. */
+    fun retryDownload(item: com.razhalpox.iptvtablette.data.DownloadItem) {
+        val c = config ?: return
+        val f = downloader.file(item)
+        val ext = f.extension
+        val url = if (item.key.startsWith("ep:")) "${c.server}/series/${c.user}/${c.pass}/${item.key.removePrefix("ep:")}.$ext"
+        else catalog?.movies?.firstOrNull { it.key == item.key }?.let { repo.movieUrl(c, it) } ?: return
+        deleteDownload(item)
+        try {
+            addDownload(downloader.start(url, repo.userAgentFor(c), downloadWifiOnly, item.key, item.title, item.subtitle, item.image, item.parentKey, ext))
+        } catch (e: Exception) {
+            error = "Impossible de relancer le téléchargement : ${e.message}"
+        }
+    }
+
+    fun playDownload(item: com.razhalpox.iptvtablette.data.DownloadItem) {
+        val f = downloader.file(item)
+        navigate(Screen.Player(PlayRequest.Vod(item.title, item.subtitle, android.net.Uri.fromFile(f).toString(), item.key, item.image, item.parentKey)))
     }
 
     fun playCatchup(ch: Channel, p: Programme) {
@@ -1386,6 +1487,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         applyRepoSettings()
         // anciens fichiers de mise à jour déjà installés
         try { java.io.File(app.cacheDir, "maj").listFiles()?.forEach { it.delete() } } catch (e: Exception) { }
+        refreshDownloads()
         applyAccent(accentIndex)
         com.razhalpox.iptvtablette.data.CrashGuard.takeReport(app)?.let { r ->
             val parts = ArrayList<String>()

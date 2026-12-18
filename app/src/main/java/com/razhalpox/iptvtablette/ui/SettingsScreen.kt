@@ -313,6 +313,14 @@ private fun GeneralSection(vm: AppViewModel) {
         HOURS.map { "$it h" }, HOURS.indexOf(vm.playlistUpdateHours).coerceAtLeast(0),
     ) { vm.setPlaylistUpdateHoursPref(HOURS[it]) }
     SetAction("Mettre à jour la playlist maintenant") { vm.refresh(force = true) }
+    if (!LocalIsTv.current) {
+        SetSwitch(
+            "Télécharger uniquement en Wi-Fi",
+            "Les films et épisodes téléchargés attendent le Wi-Fi pour ne pas consommer les données mobiles. " +
+                "Place libre sur l'appareil : ${com.razhalpox.iptvtablette.data.DownloadState.sizeText(vm.downloader.freeSpace())}.",
+            vm.downloadWifiOnly,
+        ) { vm.setDownloadWifiOnlyPref(it) }
+    }
 }
 
 @Composable

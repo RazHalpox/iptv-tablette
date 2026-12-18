@@ -61,6 +61,9 @@ class Repository(context: Context) {
 
     private fun ua(c: PlaylistConfig) = c.userAgent.ifBlank { DEFAULT_USER_AGENT }
 
+    /** Identité envoyée au fournisseur (aussi utilisée pour les téléchargements). */
+    fun userAgentFor(c: PlaylistConfig) = ua(c)
+
     private fun enc(s: String) = URLEncoder.encode(s, "UTF-8")
 
     private fun api(c: PlaylistConfig) = "${c.server}/player_api.php?username=${enc(c.user)}&password=${enc(c.pass)}"

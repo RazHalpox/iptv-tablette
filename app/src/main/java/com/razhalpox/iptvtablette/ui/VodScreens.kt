@@ -278,6 +278,8 @@ fun MovieDetailScreen(vm: AppViewModel, movie: Movie) {
                         val ctx = androidx.compose.ui.platform.LocalContext.current
                         GhostButton("Bande-annonce", { openTrailer(ctx, k) }, icon = Icons.Filled.Movie, height = 58.dp)
                     }
+                    // Télécharger pour regarder sans réseau (pas sur le boîtier TV)
+                    if (!isTv) MovieDownloadButton(vm, chosen.key) { vm.downloadMovie(chosen) }
                     IconButton(onClick = { vm.toggleFavorite(movie.key) }, modifier = Modifier.size(56.dp)) {
                         Icon(
                             if (fav) Icons.Filled.Star else Icons.Filled.StarBorder, contentDescription = "Favori",
@@ -471,15 +473,21 @@ fun SeriesDetailScreen(vm: AppViewModel, series: Series) {
                             Text("Aucun épisode disponible.", color = TextDim)
                         } else {
                             val idx = seasonIdx.coerceIn(0, seasons.lastIndex)
-                            LazyRow(
-                                contentPadding = PaddingValues(vertical = 10.dp, horizontal = 4.dp),
-                                horizontalArrangement = Arrangement.spacedBy(10.dp),
-                            ) {
-                                items(seasons.size) { k ->
-                                    NxChip("Saison ${seasons[k]}", { seasonIdx = k }, filled = k == idx)
+                            val episodes = i.seasons[seasons[idx]] ?: emptyList()
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                LazyRow(
+                                    contentPadding = PaddingValues(vertical = 10.dp, horizontal = 4.dp),
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                    modifier = Modifier.weight(1f),
+                                ) {
+                                    items(seasons.size) { k ->
+                                        NxChip("Saison ${seasons[k]}", { seasonIdx = k }, filled = k == idx)
+                                    }
+                                }
+                                if (!LocalIsTv.current && episodes.any { vm.downloadFor("ep:${it.id}") == null }) {
+                                    NxChip("Télécharger la saison", { vm.downloadEpisodes(series, episodes) }, filled = false)
                                 }
                             }
-                            val episodes = i.seasons[seasons[idx]] ?: emptyList()
                             val firstEpFocus = remember { androidx.compose.ui.focus.FocusRequester() }
                             val isTv = LocalIsTv.current
                             LaunchedEffect(Unit) {
@@ -536,6 +544,7 @@ fun SeriesDetailScreen(vm: AppViewModel, series: Series) {
                                                 Text(e.plot, color = Color(0xFFC9D1DC), fontSize = 15.sp, lineHeight = 21.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
                                             }
                                         }
+                                        if (!isTv) EpisodeDownloadIcon(vm, "ep:${e.id}") { vm.downloadEpisode(series, e) }
                                     }
                                     HorizontalDivider(color = Separator)
                                 }
@@ -610,6 +619,7 @@ private fun SeriesDetailPhone(
                         item { Text("Aucun épisode disponible.", color = TextDim, modifier = Modifier.padding(top = 12.dp)) }
                     } else {
                         val idx = seasonIdx.coerceIn(0, seasons.lastIndex)
+                        val episodes = i.seasons[seasons[idx]] ?: emptyList()
                         item {
                             LazyRow(
                                 contentPadding = PaddingValues(vertical = 12.dp),
@@ -617,8 +627,10 @@ private fun SeriesDetailPhone(
                             ) {
                                 items(seasons.size) { k -> NxChip("Saison ${seasons[k]}", { onSeason(k) }, filled = k == idx) }
                             }
+                            if (episodes.any { vm.downloadFor("ep:${it.id}") == null }) {
+                                NxChip("Télécharger la saison", { vm.downloadEpisodes(series, episodes) }, filled = false, modifier = Modifier.padding(bottom = 6.dp))
+                            }
                         }
-                        val episodes = i.seasons[seasons[idx]] ?: emptyList()
                         items(episodes) { e ->
                             val resume = remember(refreshKey, e.id) { vm.prefs.getResume("ep:${e.id}") }
                             Row(
@@ -654,6 +666,7 @@ private fun SeriesDetailPhone(
                                     if (e.duration.isNotBlank()) Text(e.duration, color = Color(0xFFC9D1DC), fontSize = 13.sp)
                                     if (resume > 0) Text("Reprendre à ${formatDuration(resume)}", color = AccentBright, fontSize = 13.sp)
                                 }
+                                EpisodeDownloadIcon(vm, "ep:${e.id}") { vm.downloadEpisode(series, e) }
                             }
                             HorizontalDivider(color = Separator)
                         }
