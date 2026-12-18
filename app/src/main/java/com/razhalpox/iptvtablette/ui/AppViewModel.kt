@@ -967,8 +967,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     fun setAutoNextEpisodePref(v: Boolean) { autoNextEpisode = v; prefs.autoNextEpisode = v }
 
     /** Épisodes des séries déjà ouvertes (pour trouver l'épisode suivant sans recharger). */
-    private val seriesInfoCache = java.util.concurrent.ConcurrentHashMap<String, SeriesInfo>()
-    fun rememberSeriesInfo(key: String, info: SeriesInfo) { seriesInfoCache[key] = info }
+    private val seriesInfoCache = java.util.concurrent.ConcurrentHashMap<String, com.razhalpox.iptvtablette.data.SeriesInfo>()
+    fun rememberSeriesInfo(key: String, info: com.razhalpox.iptvtablette.data.SeriesInfo) { seriesInfoCache[key] = info }
 
     /** L'épisode qui suit celui en cours : son titre, son image, et comment le lancer. */
     class NextEpisode(val label: String, val image: String?, val play: () -> Unit)
