@@ -284,24 +284,6 @@ private fun GeneralSection(vm: AppViewModel) {
         HOURS.map { "$it h" }, HOURS.indexOf(vm.playlistUpdateHours).coerceAtLeast(0),
     ) { vm.setPlaylistUpdateHoursPref(HOURS[it]) }
     SetAction("Mettre à jour la playlist maintenant") { vm.refresh(force = true) }
-
-    Group("Tendances de l'accueil (TMDB)")
-    var key by rememberSaveable { mutableStateOf(vm.prefs.tmdbKey) }
-    OutlinedTextField(
-        keyboardOptions = androidx.compose.foundation.text.KeyboardOptions.Default.tvKeyboard(),
-        value = key, onValueChange = { key = it.trim() },
-        label = { Text("Clé API TMDB (facultative)") },
-        singleLine = true, modifier = Modifier.okShowsKeyboard().fillMaxWidth(),
-    )
-    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-        Button(onClick = { vm.setTmdbKeyPref(key) }) { Text("Enregistrer") }
-        if (vm.prefs.tmdbKey.isNotEmpty()) OutlinedButton(onClick = { key = ""; vm.setTmdbKeyPref("") }) { Text("Retirer") }
-    }
-    if (vm.trendStatus.isNotBlank()) Hint(vm.trendStatus)
-    Hint(
-        "Nexora a sa propre clé TMDB intégrée : les tendances et recommandations de l'accueil, le casting et les bandes-annonces " +
-            "fonctionnent sans rien saisir. Tu peux mettre ici ta propre clé si tu préfères (themoviedb.org → profil → Paramètres → API)."
-    )
 }
 
 @Composable

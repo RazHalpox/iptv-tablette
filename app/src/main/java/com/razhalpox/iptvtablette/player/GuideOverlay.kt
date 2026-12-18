@@ -118,6 +118,8 @@ fun GuideOverlay(
     val density = LocalDensity.current
     val scope = rememberCoroutineScope()
     val now = vm.now
+    // Tablette : on fait défiler les heures au doigt ; boîtier : uniquement à la télécommande
+    val touch = !com.razhalpox.iptvtablette.ui.LocalIsTv.current
     // Grille : 2 h de passé (replay) et 12 h à venir
     val gridStart = remember { (System.currentTimeMillis() - 2 * 60 * MIN) / HALF_HOUR * HALF_HOUR }
     val gridEnd = remember { gridStart + 14 * 60 * MIN }
@@ -246,7 +248,7 @@ fun GuideOverlay(
                         .weight(1f)
                         .fillMaxHeight()
                         .clipToBounds()
-                        .horizontalScroll(hScroll, enabled = false)
+                        .horizontalScroll(hScroll, enabled = touch)
                 ) {
                     Box(Modifier.width(totalWidth).fillMaxHeight()) {
                         var t = maxOf(gridStart, visFrom / HALF_HOUR * HALF_HOUR)
@@ -301,7 +303,7 @@ fun GuideOverlay(
                                 Modifier
                                     .weight(1f)
                                     .fillMaxHeight()
-                                    .horizontalScroll(hScroll, enabled = false)
+                                    .horizontalScroll(hScroll, enabled = touch)
                             ) {
                                 Box(Modifier.width(totalWidth).fillMaxHeight()) {
                                     val progs = vm.programmes(ch)
@@ -330,7 +332,13 @@ fun GuideOverlay(
                                                     .offset(x = xOf(s))
                                                     .width(G_DP_PER_MIN * ((e - s).toFloat() / MIN)),
                                                 onTap = {
-                                                    if (p.stop <= System.currentTimeMillis() && vm.canCatchup(ch, p)) onCatchup(ch, p) else onZap(index)
+                                                    val already = sel.row == index && progAt(progs, sel.time) === p
+                                                    if (touch && !already) {
+                                                        // Tablette : 1er appui = afficher la fiche du programme, 2e appui = lancer
+                                                        val t = System.currentTimeMillis()
+                                                        sel.row = index
+                                                        sel.time = if (p.start <= t && p.stop > t) t else maxOf(p.start, gridStart)
+                                                    } else if (p.stop <= System.currentTimeMillis() && vm.canCatchup(ch, p)) onCatchup(ch, p) else onZap(index)
                                                 },
                                             )
                                         }

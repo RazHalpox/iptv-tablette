@@ -871,9 +871,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     // ---------- Tendances (TMDB) ----------
 
-    /** Clé TMDB : celle saisie dans les réglages, sinon celle intégrée à Nexora à la compilation. */
-    var tmdbKey by mutableStateOf(prefs.tmdbKey.ifBlank { com.razhalpox.iptvtablette.BuildConfig.TMDB_KEY })
-        private set
+    /** Clé TMDB intégrée à Nexora (plus rien à saisir dans les réglages). */
+    val tmdbKey: String = com.razhalpox.iptvtablette.BuildConfig.TMDB_KEY
     var trendMovies by mutableStateOf<List<Pair<TrendItem, Movie>>>(emptyList())
         private set
     var trendSeries by mutableStateOf<List<Pair<TrendItem, Series>>>(emptyList())
@@ -905,13 +904,6 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     private var seriesTmdbIndex: Map<Int, Series> = emptyMap()
     /** Image de fond TMDB d'un film du catalogue (pour « Reprendre la lecture »). */
     private val trendBackdrops = HashMap<String, String>()
-
-    fun setTmdbKeyPref(k: String) {
-        prefs.tmdbKey = k.trim()
-        tmdbKey = prefs.tmdbKey.ifBlank { com.razhalpox.iptvtablette.BuildConfig.TMDB_KEY }
-        trendRaw = null
-        loadTrending()
-    }
 
     fun loadTrending() {
         val key = tmdbKey

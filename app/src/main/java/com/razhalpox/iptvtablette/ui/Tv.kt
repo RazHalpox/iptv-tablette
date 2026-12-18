@@ -129,6 +129,7 @@ private fun drawFocusRing(scope: ContentDrawScope, corner: Dp) = with(scope) {
  * À placer avant le composant : il s'allume quand le composant (ou un enfant) a le focus.
  */
 fun Modifier.focusRing(corner: Dp = 24.dp): Modifier = composed {
+    if (!LocalIsTv.current) return@composed this // tablette : pas de contour (on touche l'écran)
     var has by remember { mutableStateOf(false) }
     this
         .onFocusEvent { has = it.hasFocus }
