@@ -264,7 +264,8 @@ private fun HeroBanner(vm: AppViewModel, hero: List<HeroItem>) {
             .onFocusChanged { heroHasFocus = it.hasFocus }
     ) {
         // contentKey : on ne refait un fondu que quand le film change, pas quand ses infos (image, résumé) arrivent
-        Crossfade(targetState = hero[i], animationSpec = tween(800), label = "une", contentKey = { it.key }) { h ->
+        Crossfade(targetState = hero[i].key, animationSpec = tween(800), label = "une") { k ->
+            val h = hero.firstOrNull { it.key == k } ?: hero[i]
             Box(Modifier.fillMaxSize()) {
                 if (h.backdrop != null) {
                     AsyncImage(
