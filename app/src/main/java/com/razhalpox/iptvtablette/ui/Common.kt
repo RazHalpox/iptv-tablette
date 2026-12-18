@@ -1,5 +1,8 @@
 package com.razhalpox.iptvtablette.ui
 
+import androidx.compose.material3.IconButton
+import androidx.compose.material.icons.filled.Menu
+import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.foundation.background
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.foundation.border
@@ -179,14 +182,35 @@ fun CategoryColumn(
         PhoneCategoryBar(categories, selected, onSelect, onEdit)
         return
     }
+    val menu = LocalRailMenu.current
     val state = rememberLazyListState(initialFirstVisibleItemIndex = categories.indexOfFirst { it.id == selected }.coerceAtLeast(0))
     Column(
         modifier
             .padding(start = 12.dp, top = 12.dp, bottom = 12.dp)
             .width(272.dp)
             .fillMaxHeight()
-            .panel(18.dp),
+            .panel(18.dp)
+            // Télécommande : Gauche depuis les catégories fait revenir le menu principal
+            .onPreviewKeyEvent { e ->
+                if (menu == null || e.nativeKeyEvent.keyCode != android.view.KeyEvent.KEYCODE_DPAD_LEFT) return@onPreviewKeyEvent false
+                if (e.nativeKeyEvent.action == android.view.KeyEvent.ACTION_DOWN) menu.open()
+                true
+            },
     ) {
+        if (menu != null) {
+            // Menu effacé : bouton pour le faire revenir + nom de la rubrique
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .padding(start = 8.dp, end = 12.dp, top = 10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                IconButton(onClick = menu.open, modifier = Modifier.focusRing(24.dp)) {
+                    Icon(Icons.Filled.Menu, contentDescription = "Menu principal", tint = AccentBright)
+                }
+                Text(menu.title, color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+            }
+        }
         Row(
             Modifier
                 .fillMaxWidth()
@@ -242,3 +266,8 @@ fun EmptyMessage(text: String, modifier: Modifier = Modifier) {
         Text(text, color = TextDim, fontSize = 16.sp, modifier = Modifier.padding(32.dp))
     }
 }
+
+/** Menu principal effacé (façon TiviMate) : titre de la rubrique et action pour le faire revenir. */
+class RailMenu(val title: String, val open: () -> Unit)
+
+val LocalRailMenu = androidx.compose.runtime.compositionLocalOf<RailMenu?> { null }

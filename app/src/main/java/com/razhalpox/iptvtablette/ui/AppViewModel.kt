@@ -384,6 +384,9 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     var tab by mutableStateOf(Tab.HOME)
     var liveCategory by mutableStateOf(prefs.lastLiveCategory.ifBlank { CAT_ALL })
+    /** Façon TiviMate : dans TV en direct, Films et Séries, le menu de gauche s'efface au profit des catégories. */
+    var railCollapsed by mutableStateOf(false)
+
     var movieCategory by mutableStateOf(CAT_ALL)
     var seriesCategory by mutableStateOf(CAT_ALL)
 

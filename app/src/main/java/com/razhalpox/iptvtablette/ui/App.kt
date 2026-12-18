@@ -167,12 +167,28 @@ fun MainScreen(vm: AppViewModel) {
             PhoneTabBar(vm)
         }
     } else {
+        // Façon TiviMate : dans TV en direct, Films et Séries, le menu s'efface et les catégories prennent sa place.
+        // Retour (ou Gauche à la télécommande, ou le bouton menu) le fait revenir.
+        val collapsed = vm.tab in COLLAPSING_TABS && vm.railCollapsed
+        BackHandler(enabled = collapsed && vm.stack.size <= 1) { vm.railCollapsed = false }
         Row(Modifier.fillMaxSize()) {
-            SideRail(vm)
-            MainContent(vm, tabHolder, Modifier.weight(1f))
+            androidx.compose.animation.AnimatedVisibility(
+                visible = !collapsed,
+                enter = androidx.compose.animation.expandHorizontally(expandFrom = Alignment.Start) + androidx.compose.animation.fadeIn(),
+                exit = androidx.compose.animation.shrinkHorizontally(shrinkTowards = Alignment.Start) + androidx.compose.animation.fadeOut(),
+            ) {
+                SideRail(vm)
+            }
+            val menu = if (collapsed) RailMenu(vm.tab.label) { vm.railCollapsed = false } else null
+            androidx.compose.runtime.CompositionLocalProvider(LocalRailMenu provides menu) {
+                MainContent(vm, tabHolder, Modifier.weight(1f))
+            }
         }
     }
 }
+
+/** Rubriques où le menu de gauche s'efface au profit des catégories. */
+val COLLAPSING_TABS = setOf(Tab.LIVE, Tab.MOVIES, Tab.SERIES)
 
 @Composable
 private fun MainContent(vm: AppViewModel, tabHolder: androidx.compose.runtime.saveable.SaveableStateHolder, modifier: Modifier) {
@@ -300,6 +316,7 @@ private fun SideRail(vm: AppViewModel) {
                         .then(if (sel) Modifier.selection(14.dp) else Modifier.clip(shape))
                         .clickable {
                             vm.tab = t
+                            if (t in COLLAPSING_TABS) vm.railCollapsed = true
                             if (isTv) vm.focusContent++
                         }
                         .padding(horizontal = 12.dp, vertical = 13.dp),

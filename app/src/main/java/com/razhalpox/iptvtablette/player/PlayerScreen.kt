@@ -839,7 +839,7 @@ fun PlayerScreen(vm: AppViewModel, request: PlayRequest) {
                         ChannelLogo(channel.logo, channel.name, 52.dp)
                         Spacer(Modifier.width(14.dp))
                         Column(Modifier.weight(1f)) {
-                            Text("${channel.num}  ${channel.name}", color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Text(if (vm.showChannelNumbers) "${channel.num}  ${channel.name}" else channel.name, color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                             val p = vm.nowProgramme(channel)
                             if (p != null) {
                                 Text("${formatTime(p.start)} – ${formatTime(p.stop)}  ${p.title}", color = Color(0xFFDDE3EA), fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
