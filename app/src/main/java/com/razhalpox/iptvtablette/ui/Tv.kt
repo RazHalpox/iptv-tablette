@@ -64,6 +64,7 @@ private const val TV_WIDTH_DP = 1280f
  * cyan bien visible autour de l'élément sélectionné à la télécommande. Sur la tablette : ne change rien.
  */
 @Composable
+@OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
 fun TvAdaptation(content: @Composable () -> Unit) {
     val context = LocalContext.current
     val isTv = remember { isTvDevice(context) }
@@ -79,6 +80,13 @@ fun TvAdaptation(content: @Composable () -> Unit) {
         LocalIsTv provides true,
         LocalDensity provides tvDensity,
         LocalIndication provides TvFocusIndication,
+        // Boutons Material (Se connecter, Annuler, Xtream/M3U, icônes…) : voile blanc bien visible quand ils sont sélectionnés
+        androidx.compose.material3.LocalRippleConfiguration provides androidx.compose.material3.RippleConfiguration(
+            color = Color.White,
+            rippleAlpha = androidx.compose.material.ripple.RippleAlpha(
+                draggedAlpha = 0.16f, focusedAlpha = 0.34f, hoveredAlpha = 0.18f, pressedAlpha = 0.26f,
+            ),
+        ),
         content = content,
     )
 }
@@ -115,10 +123,21 @@ private class TvFocusNode(private val source: InteractionSource) : Modifier.Node
     }
 }
 
-private fun drawFocusRing(scope: ContentDrawScope, corner: Dp) = with(scope) {
-    val w = 3.dp.toPx()
+private fun drawFocusRing(scope: ContentDrawScope, corner: Dp, fill: Boolean = true) = with(scope) {
+    val w = 3.5.dp.toPx()
     val c = corner.toPx()
-    drawRect(Color.White.copy(alpha = 0.10f))
+    if (fill) drawRoundRect(Color.White.copy(alpha = 0.14f), cornerRadius = CornerRadius(c, c))
+    // halo autour du contour : on repère la sélection d'un coup d'œil, même de loin
+    for (i in 1..3) {
+        val g = w + i * 2.5.dp.toPx()
+        drawRoundRect(
+            color = AccentBright.copy(alpha = 0.22f / i),
+            topLeft = Offset(-g / 2 + w / 2, -g / 2 + w / 2),
+            size = Size(size.width + g - w, size.height + g - w),
+            cornerRadius = CornerRadius(c + g / 2, c + g / 2),
+            style = Stroke(2.5.dp.toPx()),
+        )
+    }
     drawRoundRect(
         color = AccentBright,
         topLeft = Offset(w / 2, w / 2),
@@ -196,7 +215,13 @@ fun Modifier.okShowsKeyboard(): Modifier = composed {
             }
         }
     if (!isTv) return@composed base
-    base.onPreviewKeyEvent { e ->
+    base
+        // survol à la télécommande : contour bien visible autour du champ (sans le remplir, pour garder le texte lisible)
+        .drawWithContent {
+            drawContent()
+            if (focused) drawFocusRing(this, 8.dp, fill = false)
+        }
+        .onPreviewKeyEvent { e ->
         if (e.nativeKeyEvent.keyCode in OK_KEYS) {
             if (e.nativeKeyEvent.action == android.view.KeyEvent.ACTION_DOWN) {
                 armed = true

@@ -2,6 +2,7 @@
 
 package com.razhalpox.iptvtablette.ui
 
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -64,6 +65,7 @@ fun SetupScreen(vm: AppViewModel, editIndex: Int = -1) {
     var advanced by rememberSaveable { mutableStateOf(false) }
 
     val busy = vm.loadingMessage != null
+    val isTv = LocalIsTv.current
     val canConnect = !busy && if (xtream) server.isNotBlank() && user.isNotBlank() && pass.isNotBlank() else m3u.isNotBlank()
 
     // Boîtier TV : place libre sous le formulaire, pour que le dernier champ puisse remonter au-dessus du clavier
@@ -103,10 +105,12 @@ fun SetupScreen(vm: AppViewModel, editIndex: Int = -1) {
                 SegmentedButton(
                     selected = xtream, onClick = { xtream = true },
                     shape = SegmentedButtonDefaults.itemShape(0, 2),
+                    modifier = Modifier.focusRing(24.dp),
                 ) { Text("Xtream Codes") }
                 SegmentedButton(
                     selected = !xtream, onClick = { xtream = false },
                     shape = SegmentedButtonDefaults.itemShape(1, 2),
+                    modifier = Modifier.focusRing(24.dp),
                 ) { Text("Lien M3U") }
             }
 
@@ -139,16 +143,26 @@ fun SetupScreen(vm: AppViewModel, editIndex: Int = -1) {
                     label = { Text("Mot de passe") }, singleLine = true,
                     visualTransformation = if (showPass) VisualTransformation.None else PasswordVisualTransformation(),
                     keyboardOptions = (KeyboardOptions(keyboardType = KeyboardType.Password)).tvKeyboard(),
-                    trailingIcon = {
-                        IconButton(onClick = { showPass = !showPass }) {
-                            Icon(
-                                if (showPass) Icons.Filled.VisibilityOff else Icons.Filled.Visibility,
-                                contentDescription = "Afficher le mot de passe",
-                            )
+                    // Tactile : l'œil dans le champ. Télécommande : bouton à part (les flèches ne sortent pas d'un champ)
+                    trailingIcon = if (isTv) null else {
+                        {
+                            IconButton(onClick = { showPass = !showPass }) {
+                                Icon(
+                                    if (showPass) Icons.Filled.VisibilityOff else Icons.Filled.Visibility,
+                                    contentDescription = "Afficher le mot de passe",
+                                )
+                            }
                         }
                     },
                     modifier = Modifier.okShowsKeyboard().fillMaxWidth(),
                 )
+                if (isTv) {
+                    TextButton(onClick = { showPass = !showPass }, modifier = Modifier.focusRing(20.dp)) {
+                        Icon(if (showPass) Icons.Filled.VisibilityOff else Icons.Filled.Visibility, contentDescription = null)
+                        Spacer(Modifier.width(8.dp))
+                        Text(if (showPass) "Masquer le mot de passe" else "Afficher le mot de passe")
+                    }
+                }
             } else {
                 OutlinedTextField(
                     value = m3u, onValueChange = { m3u = it },
@@ -164,7 +178,7 @@ fun SetupScreen(vm: AppViewModel, editIndex: Int = -1) {
                 )
             }
 
-            TextButton(onClick = { advanced = !advanced }) {
+            TextButton(onClick = { advanced = !advanced }, modifier = Modifier.focusRing(20.dp)) {
                 Text(if (advanced) "Masquer les options avancées" else "Options avancées")
             }
             if (advanced) {
@@ -189,8 +203,11 @@ fun SetupScreen(vm: AppViewModel, editIndex: Int = -1) {
             vm.error?.let { Text(it, color = LiveRed, fontSize = 15.sp) }
 
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                // Le bouton reste actif pendant la connexion (un bouton grisé perd la sélection, qui sautait
+                // alors dans « Nom d'utilisateur ») : un 2e appui pendant le chargement est simplement ignoré
                 Button(
                     onClick = {
+                        if (busy) return@Button
                         vm.connect(
                             PlaylistConfig(
                                 type = if (xtream) "xtream" else "m3u",
@@ -201,11 +218,11 @@ fun SetupScreen(vm: AppViewModel, editIndex: Int = -1) {
                             editIndex,
                         )
                     },
-                    enabled = canConnect,
-                    modifier = Modifier.height(52.dp),
-                ) { Text("Se connecter", fontSize = 16.sp) }
+                    enabled = canConnect || busy,
+                    modifier = Modifier.focusRing(26.dp).height(52.dp),
+                ) { Text(if (busy) "Connexion…" else "Se connecter", fontSize = 16.sp) }
                 if (vm.stack.size > 1) {
-                    OutlinedButton(onClick = { vm.error = null; vm.back() }, modifier = Modifier.height(52.dp)) { Text("Annuler") }
+                    OutlinedButton(onClick = { vm.error = null; vm.back() }, modifier = Modifier.focusRing(26.dp).height(52.dp)) { Text("Annuler") }
                 }
                 if (busy) {
                     CircularProgressIndicator(Modifier.size(28.dp), color = Accent)
