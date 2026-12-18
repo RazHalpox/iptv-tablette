@@ -281,11 +281,13 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     fun unlockParental(pin: String): Boolean {
         if (!checkPin(pin)) return false
         parentalUnlocked = true
+        rematchHome()
         return true
     }
 
     fun relockParental() {
         parentalUnlocked = false
+        rematchHome()
     }
 
     fun setCategoryLocked(type: String, id: String, locked: Boolean) {
@@ -293,10 +295,11 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         val n = if (locked) cur + id else cur - id
         catLocked = catLocked + (type to n)
         prefs.setLockedCategories(type, n)
+        if (type == TYPE_MOVIE || type == TYPE_SERIES) rematchHome()
     }
 
     private class EffHidden(val hidden: Set<String>, val locked: Set<String>, val result: Set<String>)
-    private val effHiddenCache = HashMap<String, EffHidden>()
+    private val effHiddenCache = java.util.concurrent.ConcurrentHashMap<String, EffHidden>() // lu aussi en arrière-plan
 
     /** Catégories à ne pas montrer : masquées + verrouillées (si le contrôle parental est actif). */
     fun effectiveHidden(type: String): Set<String> {
@@ -614,6 +617,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         catHidden = catHidden + (type to hidden)
         prefs.setCategoryOrder(type, order)
         prefs.setHiddenCategories(type, hidden)
+        if (type == TYPE_MOVIE || type == TYPE_SERIES) rematchHome()
         // Catégories de TV affichées modifiées : le guide est repréparé en arrière-plan pour les bonnes chaînes
         if (type == TYPE_LIVE && hidden != epgHiddenUsed && catalog != null) {
             epgReloadJob?.cancel()
@@ -899,18 +903,28 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         if (indexedCatalog === cat) return@coroutineScope
         val m = async { cat.movies.groupBy { Tmdb.norm(it.name) } }
         val s = async { cat.series.groupBy { Tmdb.norm(it.name) } }
-        val mt = async { cat.movies.filter { it.tmdbId > 0 }.associateBy { it.tmdbId } }
-        val st = async { cat.series.filter { it.tmdbId > 0 }.associateBy { it.tmdbId } }
+        val mt = async { cat.movies.filter { it.tmdbId > 0 }.groupBy { it.tmdbId } }
+        val st = async { cat.series.filter { it.tmdbId > 0 }.groupBy { it.tmdbId } }
         movieTitleIndex = m.await(); seriesTitleIndex = s.await(); movieTmdbIndex = mt.await(); seriesTmdbIndex = st.await()
         indexedCatalog = cat
     }
 
     private var movieTitleIndex: Map<String, List<Movie>> = emptyMap()
     private var seriesTitleIndex: Map<String, List<Series>> = emptyMap()
-    private var movieTmdbIndex: Map<Int, Movie> = emptyMap()
-    private var seriesTmdbIndex: Map<Int, Series> = emptyMap()
+    private var movieTmdbIndex: Map<Int, List<Movie>> = emptyMap()
+    private var seriesTmdbIndex: Map<Int, List<Series>> = emptyMap()
     /** Image de fond TMDB d'un film du catalogue (pour « Reprendre la lecture »). */
     private val trendBackdrops = HashMap<String, String>()
+
+    private var trendJob: kotlinx.coroutines.Job? = null
+    private var rematchJob: kotlinx.coroutines.Job? = null
+
+    /** Catégories affichées ou verrouillées modifiées : les recommandations sont recalculées (sans retélécharger). */
+    private fun rematchHome() {
+        if (catalog == null) return
+        rematchJob?.cancel()
+        rematchJob = viewModelScope.launch { delay(400); loadTrending() }
+    }
 
     fun loadTrending() {
         val key = tmdbKey
@@ -920,7 +934,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             return
         }
         trendLoading = true
-        viewModelScope.launch {
+        trendJob?.cancel()
+        trendJob = viewModelScope.launch {
             // Lancement : l'accueil du dernier lancement s'affiche tout de suite, la mise à jour se fait derrière
             val restored = indexedCatalog !== cat && restoreHomeSnapshot(cat)
             if (restored) trendLoading = false
@@ -979,13 +994,16 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     private suspend fun restoreHomeSnapshot(cat: Catalog): Boolean {
         val snap = withContext(Dispatchers.IO) { com.razhalpox.iptvtablette.data.HomeSnapshotStore.load(homeSnapshotFile) } ?: return false
         if (catalog !== cat) return false
+        val hm = effectiveHidden(TYPE_MOVIE)
+        val hs = effectiveHidden(TYPE_SERIES)
         fun entries(l: List<Pair<TrendItem, String>>) = l.mapNotNull { (t, k) ->
-            if (t.isTv) seriesByKeyMap[k]?.let { RecEntry(t, null, it) } else movieByKeyMap[k]?.let { RecEntry(t, it, null) }
+            if (t.isTv) seriesByKeyMap[k]?.takeIf { it.categoryId !in hs }?.let { RecEntry(t, null, it) }
+            else movieByKeyMap[k]?.takeIf { it.categoryId !in hm }?.let { RecEntry(t, it, null) }
         }
         fun rows(r: List<Triple<String, String, List<Pair<TrendItem, String>>>>) =
             r.mapNotNull { (id, title, e) -> entries(e).takeIf { it.size >= 4 }?.let { RecRow(id, title, it) } }
-        val mv = snap.movies.mapNotNull { (t, k) -> movieByKeyMap[k]?.let { t to it } }
-        val sv = snap.series.mapNotNull { (t, k) -> seriesByKeyMap[k]?.let { t to it } }
+        val mv = snap.movies.mapNotNull { (t, k) -> movieByKeyMap[k]?.takeIf { it.categoryId !in hm }?.let { t to it } }
+        val sv = snap.series.mapNotNull { (t, k) -> seriesByKeyMap[k]?.takeIf { it.categoryId !in hs }?.let { t to it } }
         if (mv.isEmpty() && sv.isEmpty()) return false
         mv.forEach { (t, m) -> t.backdrop?.let { trendBackdrops[m.key] = it } }
         trendMovies = mv
@@ -1162,22 +1180,28 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         return kotlin.math.abs(ty - y.toInt()) <= 1
     }
 
+    /**
+     * Film du catalogue correspondant à un titre TMDB, pris uniquement dans les catégories affichées
+     * (s'il existe en plusieurs langues, c'est la version d'une catégorie visible qui est choisie).
+     */
     private fun matchMovie(t: TrendItem): Movie? {
-        movieTmdbIndex[t.tmdbId]?.let { return it }
+        val h = effectiveHidden(TYPE_MOVIE)
+        movieTmdbIndex[t.tmdbId]?.firstOrNull { it.categoryId !in h }?.let { return it }
         for (title in listOf(t.title, t.originalTitle)) {
             val n = Tmdb.norm(title)
             if (n.length < 2) continue
-            movieTitleIndex[n]?.firstOrNull { yearOk(t, it.name) }?.let { return it }
+            movieTitleIndex[n]?.firstOrNull { it.categoryId !in h && yearOk(t, it.name) }?.let { return it }
         }
         return null
     }
 
     private fun matchSeries(t: TrendItem): Series? {
-        seriesTmdbIndex[t.tmdbId]?.let { return it }
+        val h = effectiveHidden(TYPE_SERIES)
+        seriesTmdbIndex[t.tmdbId]?.firstOrNull { it.categoryId !in h }?.let { return it }
         for (title in listOf(t.title, t.originalTitle)) {
             val n = Tmdb.norm(title)
             if (n.length < 2) continue
-            seriesTitleIndex[n]?.firstOrNull { yearOk(t, it.name) }?.let { return it }
+            seriesTitleIndex[n]?.firstOrNull { it.categoryId !in h && yearOk(t, it.name) }?.let { return it }
         }
         return null
     }
