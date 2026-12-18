@@ -96,9 +96,11 @@ fun AppRoot(vm: AppViewModel) {
     val scaled = Density(density.density, density.fontScale * TEXT_SCALES.getOrElse(vm.textScale) { 1f })
     CompositionLocalProvider(LocalDensity provides scaled) {
     Surface(
-        color = Bg, contentColor = TextMain,
+        color = if (IsCosmos) Color.Transparent else Bg, contentColor = TextMain,
         modifier = Modifier
             .fillMaxSize()
+            // Thème Cosmos : nuit bleu profond avec des halos violets dans les coins, comme le logo
+            .then(if (IsCosmos) Modifier.drawBehind { drawCosmos() } else Modifier)
             .imePadding() // le clavier réduit la zone affichée au lieu de cacher les champs
             .onPreviewKeyEvent { e ->
                 // Touche « Guide » de la télécommande : guide TV, depuis n'importe quel écran (le lecteur s'arrête)
@@ -388,4 +390,28 @@ private fun SideRail(vm: AppViewModel) {
             }
         }
     }
+}
+
+/** Fond du thème Cosmos (dessiné par la carte graphique, sans image). */
+private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawCosmos() {
+    drawRect(androidx.compose.ui.graphics.Brush.verticalGradient(listOf(Color(0xFF07061C), Color(0xFF0A0830))))
+    val r = maxOf(size.width, size.height)
+    drawRect(
+        androidx.compose.ui.graphics.Brush.radialGradient(
+            listOf(Color(0xFF5B1FD6).copy(alpha = 0.45f), Color.Transparent),
+            center = androidx.compose.ui.geometry.Offset(size.width, 0f), radius = r * 0.55f,
+        )
+    )
+    drawRect(
+        androidx.compose.ui.graphics.Brush.radialGradient(
+            listOf(Color(0xFF4A12C8).copy(alpha = 0.40f), Color.Transparent),
+            center = androidx.compose.ui.geometry.Offset(0f, size.height), radius = r * 0.45f,
+        )
+    )
+    drawRect(
+        androidx.compose.ui.graphics.Brush.radialGradient(
+            listOf(Color(0xFF1A2BD6).copy(alpha = 0.18f), Color.Transparent),
+            center = androidx.compose.ui.geometry.Offset(size.width * 0.35f, size.height * 0.55f), radius = r * 0.5f,
+        )
+    )
 }

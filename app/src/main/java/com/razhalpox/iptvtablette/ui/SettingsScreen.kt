@@ -430,7 +430,7 @@ private fun AppearanceSection(vm: AppViewModel) {
             .padding(horizontal = 18.dp, vertical = 14.dp)
     ) {
         Text("Couleur du thème", fontSize = 16.sp)
-        Text("Change toute l'appli : fonds, menu, panneaux, reflets et logo.", color = TextDim, fontSize = 13.sp)
+        Text("Change toute l'appli : fonds, menu, panneaux et reflets. « Cosmos » reprend les couleurs du logo Lunar TV.", color = TextDim, fontSize = 13.sp)
         Spacer(Modifier.height(10.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
             ACCENTS.forEachIndexed { i, (name, color) ->
@@ -439,11 +439,11 @@ private fun AppearanceSection(vm: AppViewModel) {
                         Modifier
                             .size(46.dp)
                             .clip(CircleShape)
-                            .background(color)
+                            .then(if (color == CosmosViolet) Modifier.background(CosmosSwatch) else Modifier.background(color))
                             .border(3.dp, if (vm.accentIndex == i) Color.White else Color.Transparent, CircleShape),
                         contentAlignment = Alignment.Center,
                     ) {
-                        if (vm.accentIndex == i) Icon(Icons.Filled.Check, contentDescription = null, tint = Color.Black)
+                        if (vm.accentIndex == i) Icon(Icons.Filled.Check, contentDescription = null, tint = if (color == CosmosViolet) Color.White else Color.Black)
                     }
                     Text(name, fontSize = 12.sp, color = TextDim, modifier = Modifier.padding(top = 4.dp))
                 }

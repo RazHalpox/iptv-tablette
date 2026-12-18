@@ -21,6 +21,9 @@ import com.razhalpox.iptvtablette.R
 /** Cyan Nexora, la couleur signature. */
 val NexoraCyan = Color(0xFF00C8F0)
 
+/** Thème « Cosmos » : les couleurs et dégradés du logo Lunar TV (nuit bleu profond, halos violets, violet → cyan). */
+val CosmosViolet = Color(0xFF7C4DFF)
+
 /** Couleurs de thème proposées dans Réglages → Apparence. */
 val ACCENTS = listOf(
     "Cyan" to NexoraCyan,
@@ -29,7 +32,15 @@ val ACCENTS = listOf(
     "Vert" to Color(0xFF22C55E),
     "Orange" to Color(0xFFF59E0B),
     "Rose" to Color(0xFFFF4D8D),
+    "Cosmos" to CosmosViolet,
 )
+
+/** Pastille du thème Cosmos dans les réglages : le dégradé du bouton lecture du logo. */
+val CosmosSwatch: androidx.compose.ui.graphics.Brush
+    get() = androidx.compose.ui.graphics.Brush.linearGradient(listOf(Color(0xFFB23CFF), Color(0xFF5B5BFF), Color(0xFF00E5FF)))
+
+/** Vrai quand le thème Cosmos est actif (fond étoilé en dégradé, sélections violet → bleu). */
+val IsCosmos: Boolean get() = paletteState.cosmic
 
 /**
  * Toutes les couleurs de l'appli pour un thème : accent, fonds, panneaux, halos… Le cyan garde les valeurs
@@ -44,6 +55,34 @@ class Palette(
     val cardTop: Color, val cardBottom: Color, val switchTrack: Color, val mutedBorder: Color, val mutedText: Color,
     /** Rotation de teinte à appliquer au logo cyan (degrés, 0 pour le cyan). */
     val logoHueShift: Float,
+    /** Thème Cosmos : fond en dégradé et sélections dégradées. */
+    val cosmic: Boolean = false,
+)
+
+private val COSMOS_PALETTE = Palette(
+    accent = CosmosViolet,                 // violet électrique
+    accentDeep = Color(0xFF2A1B7A),        // indigo profond
+    accentBright = Color(0xFF00E5FF),      // cyan du bouton lecture : titres, contours, reflets
+    accentStart = Color(0xFFB23CFF),       // violet-magenta : début du dégradé du bouton Lecture
+    bg = Color(0xFF07061C),                // nuit bleu profond
+    rail = Color(0xFF0C0A28),
+    surface2 = Color(0xFF17133A),
+    separator = Color(0xFF27214F),
+    abyss = Color(0xFF04031A),
+    petrol = Color(0xFF0E0B33),
+    petrolLight = Color(0xFF1E1757),
+    steel = Color(0xFF4B3F8F),
+    onAccent = Color.White,
+    guideSelected = Color(0xFF8F6BFF),
+    guideNow = Color(0xFF2E2280),
+    glowCore = Color(0xFFE6DDFF),          // blanc lavande du croissant
+    cardTop = Color(0xFF15123A),
+    cardBottom = Color(0xFF0A0822),
+    switchTrack = Color(0xFF1C1840),
+    mutedBorder = Color(0xFF3B3570),
+    mutedText = Color(0xFF9C94C8),
+    logoHueShift = 0f,
+    cosmic = true,
 )
 
 private val CYAN_PALETTE = Palette(
@@ -67,6 +106,7 @@ private fun hueOf(c: Color): Float {
 
 private fun paletteFor(accent: Color): Palette {
     if (accent == NexoraCyan) return CYAN_PALETTE
+    if (accent == CosmosViolet) return COSMOS_PALETTE
     val h = hueOf(accent)
     return Palette(
         accent = accent,
