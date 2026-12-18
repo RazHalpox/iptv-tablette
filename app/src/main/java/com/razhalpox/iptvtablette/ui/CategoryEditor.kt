@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -80,57 +81,75 @@ fun CategoryEditor(vm: AppViewModel, type: String, title: String, count: (String
         properties = DialogProperties(usePlatformDefaultWidth = false),
     ) {
         Surface(color = Bg, contentColor = Color.White, modifier = Modifier.fillMaxSize()) {
-            Column(Modifier.padding(20.dp)) {
+            val phone = LocalIsPhone.current
+            Column(Modifier.padding(if (phone) 14.dp else 20.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text("Organiser les catégories · $title", fontSize = 24.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+                    Text(
+                        "Organiser les catégories · $title", fontSize = if (phone) 19.sp else 24.sp, lineHeight = if (phone) 24.sp else 30.sp,
+                        fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f),
+                    )
+                    Spacer(Modifier.width(10.dp))
                     Button(onClick = { save(); onClose() }) { Text(doneLabel) }
                 }
-                if (hint != null) Text(hint, color = TextDim, fontSize = 14.sp, lineHeight = 19.sp, modifier = Modifier.padding(top = 4.dp))
-                Spacer(Modifier.padding(4.dp))
-                Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
-                    OutlinedButton(onClick = {
-                        val sorted = order.sortedBy { plain(it.name) }
-                        order.clear(); order.addAll(sorted); save()
-                    }) { Text("Trier de A à Z") }
-                    OutlinedButton(onClick = {
-                        vm.saveCategoryLayout(type, emptyList(), hidden)
-                        order.clear(); order.addAll(vm.orderedCategories(type, true))
-                    }) { Text("Ordre du fournisseur") }
-                    OutlinedButton(onClick = {
-                        hidden = if (q.isEmpty()) emptySet() else hidden - shown.map { it.id }.toSet(); save()
-                    }) { Text(if (q.isEmpty()) "Tout afficher" else "Afficher ces résultats") }
-                    OutlinedButton(onClick = {
-                        hidden = hidden + shown.map { it.id }; save()
-                    }) { Text(if (q.isEmpty()) "Tout masquer" else "Masquer ces résultats") }
-                    // Filtre « FR » + ce bouton = ne garder que le français, en un geste
-                    if (q.isNotEmpty()) {
-                        Button(onClick = {
-                            hidden = order.map { it.id }.toSet() - shown.map { it.id }.toSet(); save()
-                        }) { Text("Garder uniquement ces résultats") }
-                    }
-                }
-                OutlinedTextField(
-                    keyboardOptions = androidx.compose.foundation.text.KeyboardOptions.Default.tvKeyboard(),
-                    value = filter, onValueChange = { filter = it },
-                    placeholder = { Text("Filtrer (ex. FR, Sport, 4K…)") },
-                    leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
-                    trailingIcon = {
-                        if (filter.isNotEmpty()) IconButton(onClick = { filter = "" }) { Icon(Icons.Filled.Clear, contentDescription = "Effacer") }
-                    },
-                    singleLine = true,
-                    modifier = Modifier.okShowsKeyboard()
-                        .fillMaxWidth()
-                        .padding(vertical = 10.dp),
-                )
-                Text(
-                    "${order.size - hidden.count { id -> order.any { it.id == id } }} affichées sur ${order.size}. " +
-                        "L'œil masque une catégorie, les flèches la déplacent (double flèche : tout en haut / tout en bas).",
-                    color = TextDim, fontSize = 13.sp,
-                )
-                Spacer(Modifier.padding(4.dp))
+                // Tout le reste défile d'un bloc : sur téléphone, l'en-tête laisse ensuite la place à la liste
                 LazyColumn(Modifier.fillMaxSize()) {
+                    if (hint != null) item {
+                        Text(hint, color = TextDim, fontSize = 14.sp, lineHeight = 19.sp, modifier = Modifier.padding(top = 6.dp))
+                    }
+                    item {
+                        // Les boutons passent à la ligne quand l'écran est étroit (au lieu de s'écraser)
+                        androidx.compose.foundation.layout.FlowRow(
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            verticalArrangement = Arrangement.spacedBy(2.dp),
+                            modifier = Modifier.padding(top = 10.dp),
+                        ) {
+                            OutlinedButton(onClick = {
+                                val sorted = order.sortedBy { plain(it.name) }
+                                order.clear(); order.addAll(sorted); save()
+                            }) { Text("Trier de A à Z") }
+                            OutlinedButton(onClick = {
+                                vm.saveCategoryLayout(type, emptyList(), hidden)
+                                order.clear(); order.addAll(vm.orderedCategories(type, true))
+                            }) { Text("Ordre du fournisseur") }
+                            OutlinedButton(onClick = {
+                                hidden = if (q.isEmpty()) emptySet() else hidden - shown.map { it.id }.toSet(); save()
+                            }) { Text(if (q.isEmpty()) "Tout afficher" else "Afficher ces résultats") }
+                            OutlinedButton(onClick = {
+                                hidden = hidden + shown.map { it.id }; save()
+                            }) { Text(if (q.isEmpty()) "Tout masquer" else "Masquer ces résultats") }
+                            // Filtre « FR » + ce bouton = ne garder que le français, en un geste
+                            if (q.isNotEmpty()) {
+                                Button(onClick = {
+                                    hidden = order.map { it.id }.toSet() - shown.map { it.id }.toSet(); save()
+                                }) { Text("Garder uniquement ces résultats") }
+                            }
+                        }
+                    }
+                    item {
+                        OutlinedTextField(
+                            keyboardOptions = androidx.compose.foundation.text.KeyboardOptions.Default.tvKeyboard(),
+                            value = filter, onValueChange = { filter = it },
+                            placeholder = { Text("Filtrer (ex. FR, Sport, 4K…)") },
+                            leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
+                            trailingIcon = {
+                                if (filter.isNotEmpty()) IconButton(onClick = { filter = "" }) { Icon(Icons.Filled.Clear, contentDescription = "Effacer") }
+                            },
+                            singleLine = true,
+                            modifier = Modifier.okShowsKeyboard()
+                                .fillMaxWidth()
+                                .padding(vertical = 10.dp),
+                        )
+                    }
+                    item {
+                        Text(
+                            "${order.size - hidden.count { id -> order.any { it.id == id } }} affichées sur ${order.size}. " +
+                                "L'œil masque une catégorie, les flèches la déplacent (double flèche : tout en haut / tout en bas).",
+                            color = TextDim, fontSize = 13.sp, modifier = Modifier.padding(bottom = 8.dp),
+                        )
+                    }
                     items(shown) { c ->
                         val isHidden = c.id in hidden
+                        val btn = if (phone) 38.dp else 48.dp
                         Row(
                             Modifier
                                 .fillMaxWidth()
@@ -140,7 +159,7 @@ fun CategoryEditor(vm: AppViewModel, type: String, title: String, count: (String
                         ) {
                             IconButton(onClick = {
                                 hidden = if (isHidden) hidden - c.id else hidden + c.id; save()
-                            }) {
+                            }, modifier = Modifier.size(btn)) {
                                 Icon(
                                     if (isHidden) Icons.Filled.VisibilityOff else Icons.Filled.Visibility,
                                     contentDescription = if (isHidden) "Afficher" else "Masquer",
@@ -148,17 +167,17 @@ fun CategoryEditor(vm: AppViewModel, type: String, title: String, count: (String
                                 )
                             }
                             Text(
-                                c.name, fontSize = 16.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                                c.name, fontSize = if (phone) 15.sp else 16.sp, maxLines = if (phone) 2 else 1, overflow = TextOverflow.Ellipsis,
                                 color = if (isHidden) TextDim else Color.White,
                                 modifier = Modifier.weight(1f),
                             )
-                            Text(count(c.id).toString(), color = TextDim, fontSize = 13.sp, modifier = Modifier.padding(horizontal = 12.dp))
-                            IconButton(onClick = { order.remove(c); order.add(0, c); save() }) {
+                            Text(count(c.id).toString(), color = TextDim, fontSize = 13.sp, modifier = Modifier.padding(horizontal = if (phone) 4.dp else 12.dp))
+                            IconButton(onClick = { order.remove(c); order.add(0, c); save() }, modifier = Modifier.size(btn)) {
                                 Icon(Icons.Filled.VerticalAlignTop, contentDescription = "Tout en haut")
                             }
-                            IconButton(onClick = { move(c, -1) }) { Icon(Icons.Filled.KeyboardArrowUp, contentDescription = "Monter") }
-                            IconButton(onClick = { move(c, +1) }) { Icon(Icons.Filled.KeyboardArrowDown, contentDescription = "Descendre") }
-                            IconButton(onClick = { order.remove(c); order.add(c); save() }) {
+                            IconButton(onClick = { move(c, -1) }, modifier = Modifier.size(btn)) { Icon(Icons.Filled.KeyboardArrowUp, contentDescription = "Monter") }
+                            IconButton(onClick = { move(c, +1) }, modifier = Modifier.size(btn)) { Icon(Icons.Filled.KeyboardArrowDown, contentDescription = "Descendre") }
+                            IconButton(onClick = { order.remove(c); order.add(c); save() }, modifier = Modifier.size(btn)) {
                                 Icon(Icons.Filled.VerticalAlignBottom, contentDescription = "Tout en bas")
                             }
                             Spacer(Modifier.width(4.dp))

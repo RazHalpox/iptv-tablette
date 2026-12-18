@@ -247,7 +247,16 @@ private fun SetChoice(title: String, subtitle: String?, options: List<String>, s
         Text(title, fontSize = 18.sp, fontWeight = FontWeight.SemiBold, color = Color.White)
         if (subtitle != null) Text(subtitle, color = Color(0xFFC9D1DC), fontSize = 14.sp, modifier = Modifier.padding(top = 2.dp))
         Spacer(Modifier.height(12.dp))
-        SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
+        // Téléphone : au-delà de 3 choix (ou avec des libellés longs), des pastilles qui passent à la ligne,
+        // sinon les choix se retrouvent tronqués dans une barre trop étroite
+        if (LocalIsPhone.current && (options.size > 3 || options.sumOf { it.length } > 26)) {
+            androidx.compose.foundation.layout.FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                options.forEachIndexed { i, o -> NxChip(o, { onSelect(i) }, filled = i == selected) }
+            }
+        } else SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
             options.forEachIndexed { i, o ->
                 SegmentedButton(
                     selected = i == selected, onClick = { onSelect(i) },
@@ -361,7 +370,7 @@ private fun PlaylistsSection(vm: AppViewModel) {
                 }
             }
             Spacer(Modifier.height(10.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 if (!active) Button(onClick = { vm.setActivePlaylist(i) }) { Text("Activer") }
                 if (active) Button(onClick = { vm.refresh(force = true) }, enabled = vm.loadingMessage == null) { Text("Mettre à jour") }
                 OutlinedButton(onClick = { vm.error = null; vm.navigate(Screen.Setup(i)) }) { Text("Modifier") }
