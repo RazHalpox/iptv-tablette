@@ -37,7 +37,11 @@ jobs:
         run: gradle :app:assembleRelease --no-daemon --stacktrace
 
       - name: Renommer l'APK
-        run: cp app/build/outputs/apk/release/app-release.apk "Nexora-1.0.${{ github.run_number }}.apk"
+        run: |
+          cp app/build/outputs/apk/release/app-release.apk "Nexora-1.0.${{ github.run_number }}.apk"
+          # Copie au nom fixe : l'adresse .../releases/latest/download/Nexora.apk donne toujours la dernière version
+          # (c'est elle que vise le code Downloader)
+          cp app/build/outputs/apk/release/app-release.apk Nexora.apk
 
       - uses: actions/upload-artifact@v4
         with:
@@ -49,5 +53,7 @@ jobs:
         with:
           tag_name: v1.0.${{ github.run_number }}
           name: Version 1.0.${{ github.run_number }}
-          files: Nexora-1.0.${{ github.run_number }}.apk
+          files: |
+            Nexora-1.0.${{ github.run_number }}.apk
+            Nexora.apk
           body: ${{ github.event.head_commit.message }}
