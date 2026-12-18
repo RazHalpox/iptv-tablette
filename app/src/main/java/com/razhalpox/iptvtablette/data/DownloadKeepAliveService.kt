@@ -25,13 +25,12 @@ class DownloadKeepAliveService : Service() {
     private var wake: PowerManager.WakeLock? = null
     private var wifi: WifiManager.WifiLock? = null
     private val handler = Handler(Looper.getMainLooper())
-    private lateinit var downloader: Downloader
 
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onCreate() {
         super.onCreate()
-        downloader = Downloader(this)
+        DownloadEngine.init(this)
         val nm = getSystemService(NotificationManager::class.java)
         if (Build.VERSION.SDK_INT >= 26 && nm.getNotificationChannel(CHANNEL) == null) {
             nm.createNotificationChannel(NotificationChannel(CHANNEL, "Téléchargements", NotificationManager.IMPORTANCE_LOW))
@@ -56,20 +55,19 @@ class DownloadKeepAliveService : Service() {
 
     private val tick = object : Runnable {
         override fun run() {
-            val items = downloader.load()
-            val st = downloader.states(items)
-            val active = st.values.filter { !it.finished && !it.failed && it.status != -1 }
-            if (active.isEmpty()) {
+            DownloadEngine.kick() // relance le moteur si Android avait arrêté l'appli
+            if (!DownloadEngine.busy()) {
                 stopSelf()
                 return
             }
+            val active = DownloadEngine.states.value.values.filter { it.active }
             val done = active.sumOf { it.done }
             val total = active.sumOf { it.total }
             val pct = if (total > 0 && active.all { it.total > 0 }) (done * 100 / total).toInt() else -1
-            val text = (if (active.size == 1) "1 téléchargement en cours" else "${active.size} téléchargements en cours") +
+            val text = (if (active.size <= 1) "Téléchargement en cours" else "${active.size} téléchargements en file") +
                 (if (pct >= 0) " · $pct %" else "")
             getSystemService(NotificationManager::class.java).notify(NOTIF_ID, notification(text, pct))
-            handler.postDelayed(this, 4000)
+            handler.postDelayed(this, 3000)
         }
     }
 

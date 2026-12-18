@@ -869,119 +869,94 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     // ---------- Téléchargements (regarder sans réseau) ----------
-    val downloader = com.razhalpox.iptvtablette.data.Downloader(app)
-    var downloads by mutableStateOf(downloader.load())
+    private val engine = com.razhalpox.iptvtablette.data.DownloadEngine.also { it.init(app) }
+    var downloads by mutableStateOf(engine.items.value)
         private set
-    var downloadStates by mutableStateOf<Map<Long, com.razhalpox.iptvtablette.data.DownloadState>>(emptyMap())
+    var downloadStates by mutableStateOf(engine.states.value)
         private set
-    var downloadWifiOnly by mutableStateOf(downloader.wifiOnly)
+    var downloadWifiOnly by mutableStateOf(engine.wifiOnly)
         private set
-    fun setDownloadWifiOnlyPref(v: Boolean) { downloadWifiOnly = v; downloader.wifiOnly = v }
-    private var downloadPoll: kotlinx.coroutines.Job? = null
-    private var keepAliveStarted = false
+    fun setDownloadWifiOnlyPref(v: Boolean) { downloadWifiOnly = v; engine.wifiOnly = v }
+    fun freeSpace() = engine.freeSpace()
 
     /** Vitesse lissée de chaque téléchargement en cours (octets par seconde). */
     var downloadSpeeds by mutableStateOf<Map<Long, Double>>(emptyMap())
         private set
     private val lastBytes = HashMap<Long, Pair<Long, Long>>() // octets, instant de la mesure
 
-    /** Relit l'état des téléchargements, chaque seconde tant qu'il y en a en cours. */
-    fun refreshDownloads() {
-        keepAliveStarted = false
-        downloadPoll?.cancel()
-        downloadPoll = viewModelScope.launch {
-            while (true) {
-                val list = downloads
-                val st = withContext(Dispatchers.IO) { downloader.states(list) }
+    init {
+        viewModelScope.launch { engine.items.collect { downloads = it } }
+        viewModelScope.launch {
+            engine.states.collect { st ->
                 // Vitesse : octets reçus depuis la dernière mesure, lissée pour ne pas sauter dans tous les sens
                 val now = System.currentTimeMillis()
                 val speeds = HashMap(downloadSpeeds)
                 for ((id, s) in st) {
                     val prev = lastBytes[id]
-                    if (s.status == android.app.DownloadManager.STATUS_RUNNING && prev != null && now > prev.second) {
-                        val inst = (s.done - prev.first).coerceAtLeast(0) * 1000.0 / (now - prev.second)
-                        val old = speeds[id]
-                        speeds[id] = if (old == null) inst else old * 0.7 + inst * 0.3
-                    } else if (s.status != android.app.DownloadManager.STATUS_RUNNING) {
-                        speeds.remove(id)
+                    if (s.status == android.app.DownloadManager.STATUS_RUNNING) {
+                        if (prev != null && now - prev.second >= 400) {
+                            val inst = (s.done - prev.first).coerceAtLeast(0) * 1000.0 / (now - prev.second)
+                            val old = speeds[id]
+                            speeds[id] = if (old == null) inst else old * 0.7 + inst * 0.3
+                            lastBytes[id] = s.done to now
+                        } else if (prev == null) lastBytes[id] = s.done to now
+                    } else {
+                        speeds.remove(id); lastBytes.remove(id)
                     }
-                    lastBytes[id] = s.done to now
                 }
                 downloadSpeeds = speeds
                 downloadStates = st
-                if (st.values.none { !it.finished && !it.failed && it.status != -1 }) break
-                // Des téléchargements tournent : la garde maintient le Wi-Fi éveillé écran verrouillé
-                if (!keepAliveStarted) { keepAliveStarted = true; com.razhalpox.iptvtablette.data.DownloadKeepAliveService.start(getApplication()) }
-                delay(1000)
             }
         }
+        engine.kick() // reprend les téléchargements en attente
     }
+
+    /** Relit l'état des téléchargements (fichiers sur l'appareil). */
+    fun refreshDownloads() = engine.publish()
 
     fun downloadFor(key: String) = downloads.firstOrNull { it.key == key }
     fun downloadStateFor(key: String) = downloadFor(key)?.let { downloadStates[it.dmId] }
+    fun downloadFile(item: com.razhalpox.iptvtablette.data.DownloadItem) = engine.file(item)
 
     /** Adresse du fichier téléchargé et complet, sinon null. */
     private fun localUri(key: String): String? {
         val d = downloadFor(key) ?: return null
         if (downloadStates[d.dmId]?.finished != true) return null
-        val f = downloader.file(d)
+        val f = engine.file(d)
         return if (f.length() > 0) android.net.Uri.fromFile(f).toString() else null
-    }
-
-    private fun addDownload(item: com.razhalpox.iptvtablette.data.DownloadItem) {
-        downloads = downloads + item
-        downloader.save(downloads)
-        com.razhalpox.iptvtablette.data.DownloadKeepAliveService.start(getApplication())
-        refreshDownloads()
     }
 
     fun downloadMovie(m: Movie) {
         val c = config ?: return
-        if (downloadFor(m.key) != null) return
-        try {
-            addDownload(downloader.start(repo.movieUrl(c, m), repo.userAgentFor(c), downloadWifiOnly, m.key, m.name, "", m.poster, m.key, m.ext))
-        } catch (e: Exception) {
-            error = "Impossible de lancer le téléchargement : ${e.message}"
-        }
+        engine.add(repo.movieUrl(c, m), repo.userAgentFor(c), m.key, m.name, "", m.poster, m.key, m.ext)
     }
 
     fun downloadEpisode(s: Series, e: Episode) {
         val c = config ?: return
-        if (downloadFor("ep:${e.id}") != null) return
-        try {
-            addDownload(downloader.start(repo.episodeUrl(c, e), repo.userAgentFor(c), downloadWifiOnly, "ep:${e.id}", s.name, episodeSubtitle(e), e.image ?: s.cover, s.key, e.ext))
-        } catch (ex: Exception) {
-            error = "Impossible de lancer le téléchargement : ${ex.message}"
-        }
+        engine.add(repo.episodeUrl(c, e), repo.userAgentFor(c), "ep:${e.id}", s.name, episodeSubtitle(e), e.image ?: s.cover, s.key, e.ext)
     }
 
-    /** Toute une saison (les épisodes déjà téléchargés sont ignorés). */
+    /** Toute une saison (les épisodes déjà téléchargés sont ignorés) : ils se téléchargent l'un après l'autre. */
     fun downloadEpisodes(s: Series, list: List<Episode>) = list.forEach { downloadEpisode(s, it) }
 
-    fun deleteDownload(item: com.razhalpox.iptvtablette.data.DownloadItem) {
-        downloader.remove(item)
-        downloads = downloads - item
-        downloader.save(downloads)
-        downloadStates = downloadStates - item.dmId
-    }
+    fun deleteDownload(item: com.razhalpox.iptvtablette.data.DownloadItem) = engine.remove(item)
+    fun pauseDownload(item: com.razhalpox.iptvtablette.data.DownloadItem) = engine.pause(item)
+    fun resumeDownload(item: com.razhalpox.iptvtablette.data.DownloadItem) = engine.resume(item)
 
-    /** Relance un téléchargement qui a échoué. */
+    /** Relance un téléchargement en échec (reprend là où il s'était arrêté si le fournisseur le permet). */
     fun retryDownload(item: com.razhalpox.iptvtablette.data.DownloadItem) {
-        val c = config ?: return
-        val f = downloader.file(item)
-        val ext = f.extension
-        val url = if (item.key.startsWith("ep:")) "${c.server}/series/${c.user}/${c.pass}/${item.key.removePrefix("ep:")}.$ext"
-        else catalog?.movies?.firstOrNull { it.key == item.key }?.let { repo.movieUrl(c, it) } ?: return
-        deleteDownload(item)
-        try {
-            addDownload(downloader.start(url, repo.userAgentFor(c), downloadWifiOnly, item.key, item.title, item.subtitle, item.image, item.parentKey, ext))
-        } catch (e: Exception) {
-            error = "Impossible de relancer le téléchargement : ${e.message}"
+        val c = config
+        val ext = engine.file(item).extension.ifBlank { "mp4" }
+        val url = when {
+            c == null -> null
+            item.key.startsWith("ep:") -> "${c.server}/series/${c.user}/${c.pass}/${item.key.removePrefix("ep:")}.$ext"
+            else -> catalog?.movies?.firstOrNull { it.key == item.key }?.let { repo.movieUrl(c, it) }
         }
+        engine.retry(item, url, c?.let { repo.userAgentFor(it) })
     }
 
     fun playDownload(item: com.razhalpox.iptvtablette.data.DownloadItem) {
-        val f = downloader.file(item)
+        val f = engine.file(item)
         navigate(Screen.Player(PlayRequest.Vod(item.title, item.subtitle, android.net.Uri.fromFile(f).toString(), item.key, item.image, item.parentKey)))
     }
 

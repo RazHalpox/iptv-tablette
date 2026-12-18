@@ -317,7 +317,7 @@ private fun GeneralSection(vm: AppViewModel) {
         SetSwitch(
             "Télécharger uniquement en Wi-Fi",
             "Les films et épisodes téléchargés attendent le Wi-Fi pour ne pas consommer les données mobiles. " +
-                "Place libre sur l'appareil : ${com.razhalpox.iptvtablette.data.DownloadState.sizeText(vm.downloader.freeSpace())}.",
+                "Place libre sur l'appareil : ${com.razhalpox.iptvtablette.data.DownloadState.sizeText(vm.freeSpace())}.",
             vm.downloadWifiOnly,
         ) { vm.setDownloadWifiOnlyPref(it) }
     }

@@ -23,6 +23,7 @@ import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.DownloadDone
 import androidx.compose.material.icons.filled.ErrorOutline
 import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
@@ -58,7 +59,7 @@ fun DownloadsScreen(vm: AppViewModel) {
     Column(Modifier.fillMaxSize().padding(horizontal = if (phone) 12.dp else 28.dp)) {
         Row(Modifier.fillMaxWidth().padding(top = 20.dp, bottom = 6.dp), verticalAlignment = Alignment.Bottom) {
             Text("Téléchargements", fontSize = if (phone) 24.sp else 32.sp, fontWeight = FontWeight.Bold, color = Color.White, modifier = Modifier.weight(1f))
-            Text("Place libre : ${DownloadState.sizeText(vm.downloader.freeSpace())}", color = TextDim, fontSize = 14.sp)
+            Text("Place libre : ${DownloadState.sizeText(vm.freeSpace())}", color = TextDim, fontSize = 14.sp)
         }
         Text(
             if (vm.downloadWifiOnly) "Les téléchargements se font uniquement en Wi-Fi (modifiable dans Réglages → Général)."
@@ -134,13 +135,19 @@ private fun DownloadRow(vm: AppViewModel, d: DownloadItem, st: DownloadState?, p
                 },
                 modifier = Modifier.padding(top = 3.dp),
             )
-            if (st != null && !ready && !st.failed && st.status != -1) {
+            if (st != null && !ready && !st.failed && st.status != -1) {  // progression (aussi en pause)
                 GlowProgress(st.progress, Modifier.fillMaxWidth(0.8f).padding(top = 6.dp))
             }
         }
-        if (st != null && (st.failed || st.status == -1)) {
-            IconButton(onClick = { vm.retryDownload(d) }, modifier = Modifier.focusRing(24.dp)) {
+        when {
+            st != null && (st.failed || st.status == -1) -> IconButton(onClick = { vm.retryDownload(d) }, modifier = Modifier.focusRing(24.dp)) {
                 Icon(Icons.Filled.Refresh, contentDescription = "Réessayer", tint = AccentBright)
+            }
+            st != null && st.pausedByUser -> IconButton(onClick = { vm.resumeDownload(d) }, modifier = Modifier.focusRing(24.dp)) {
+                Icon(Icons.Filled.PlayArrow, contentDescription = "Reprendre le téléchargement", tint = AccentBright)
+            }
+            st != null && st.active -> IconButton(onClick = { vm.pauseDownload(d) }, modifier = Modifier.focusRing(24.dp)) {
+                Icon(Icons.Filled.Pause, contentDescription = "Mettre en pause", tint = Color(0xFFDCE3EC))
             }
         }
         IconButton(onClick = onDelete, modifier = Modifier.focusRing(24.dp)) {
