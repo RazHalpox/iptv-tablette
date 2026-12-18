@@ -1,3 +1,5 @@
+@file:OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
+
 package com.razhalpox.iptvtablette.ui
 
 import androidx.compose.foundation.background
@@ -451,110 +453,121 @@ fun SeriesDetailScreen(vm: AppViewModel, series: Series) {
                 }
             }
             Spacer(Modifier.width(40.dp))
-            Column(
-                Modifier
-                    .weight(1f)
-                    .padding(top = 48.dp)
-            ) {
-                Text(series.name, fontSize = 34.sp, lineHeight = 40.sp, fontWeight = FontWeight.Bold, color = Color.White)
-                val i = info
+            val i = info
+            val isTv = LocalIsTv.current
+            val firstEpFocus = remember { androidx.compose.ui.focus.FocusRequester() }
+            val seasons = i?.seasons?.keys?.toList().orEmpty()
+            val idx = seasonIdx.coerceIn(0, (seasons.size - 1).coerceAtLeast(0))
+            val episodes = if (i == null || seasons.isEmpty()) emptyList() else i.seasons[seasons[idx]] ?: emptyList()
+            LaunchedEffect(episodes.isNotEmpty()) {
+                if (isTv && episodes.isNotEmpty()) {
+                    kotlinx.coroutines.delay(150)
+                    try { firstEpFocus.requestFocus() } catch (_: IllegalStateException) { }
+                }
+            }
+            // Une seule liste qui défile : le titre, le résumé et le casting remontent et disparaissent
+            // pour laisser la place aux épisodes ; la ligne des saisons reste collée en haut.
+            LazyColumn(Modifier.weight(1f).fillMaxSize()) {
+                item { Spacer(Modifier.height(48.dp)) }
+                item {
+                    Text(series.name, fontSize = 34.sp, lineHeight = 40.sp, fontWeight = FontWeight.Bold, color = Color.White)
+                }
                 when {
-                    failed -> Text("Impossible de charger les épisodes.", color = LiveRed)
-                    i == null -> CircularProgressIndicator(color = Accent, modifier = Modifier.padding(16.dp))
+                    failed -> item { Text("Impossible de charger les épisodes.", color = LiveRed) }
+                    i == null -> item { CircularProgressIndicator(color = Accent, modifier = Modifier.padding(16.dp)) }
                     else -> {
-                        val meta = listOfNotNull(
-                            yearOf(i.releaseDate), i.genre.ifBlank { null }, ratingBadge(i.rating),
-                        ).joinToString("  ·  ")
-                        if (meta.isNotBlank()) Text(meta, color = AccentBright, fontSize = 18.sp, fontWeight = FontWeight.Medium, modifier = Modifier.padding(top = 6.dp))
-                        val plot = i.plot.ifBlank { extra?.overview.orEmpty() }
-                        if (plot.isNotBlank()) {
-                            Text(
-                                plot, fontSize = 17.sp, lineHeight = 25.sp, color = Color(0xFFE6EBF2), maxLines = 4,
-                                overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(vertical = 10.dp),
-                            )
+                        item {
+                            Column {
+                                val meta = listOfNotNull(
+                                    yearOf(i.releaseDate), i.genre.ifBlank { null }, ratingBadge(i.rating),
+                                ).joinToString("  ·  ")
+                                if (meta.isNotBlank()) Text(meta, color = AccentBright, fontSize = 18.sp, fontWeight = FontWeight.Medium, modifier = Modifier.padding(top = 6.dp))
+                                val plot = i.plot.ifBlank { extra?.overview.orEmpty() }
+                                if (plot.isNotBlank()) {
+                                    Text(
+                                        plot, fontSize = 17.sp, lineHeight = 25.sp, color = Color(0xFFE6EBF2), maxLines = 4,
+                                        overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(vertical = 10.dp),
+                                    )
+                                }
+                                extra?.cast?.takeIf { it.isNotEmpty() }?.let { CastRow(it, big = false) }
+                            }
                         }
-                        extra?.cast?.takeIf { it.isNotEmpty() }?.let { CastRow(it, big = false) }
-                        val seasons = i.seasons.keys.toList()
                         if (seasons.isEmpty()) {
-                            Text("Aucun épisode disponible.", color = TextDim)
+                            item { Text("Aucun épisode disponible.", color = TextDim) }
                         } else {
-                            val idx = seasonIdx.coerceIn(0, seasons.lastIndex)
-                            val episodes = i.seasons[seasons[idx]] ?: emptyList()
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                LazyRow(
-                                    contentPadding = PaddingValues(vertical = 10.dp, horizontal = 4.dp),
-                                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                                    modifier = Modifier.weight(1f),
+                            stickyHeader {
+                                Row(
+                                    Modifier
+                                        .fillMaxWidth()
+                                        .background(Bg.copy(alpha = 0.94f)),
+                                    verticalAlignment = Alignment.CenterVertically,
                                 ) {
-                                    items(seasons.size) { k ->
-                                        NxChip("Saison ${seasons[k]}", { seasonIdx = k }, filled = k == idx)
-                                    }
-                                }
-                                if (!LocalIsTv.current && episodes.any { vm.downloadFor("ep:${it.id}") == null }) {
-                                    NxChip("Télécharger la saison", { vm.downloadEpisodes(series, episodes) }, filled = false)
-                                }
-                            }
-                            val firstEpFocus = remember { androidx.compose.ui.focus.FocusRequester() }
-                            val isTv = LocalIsTv.current
-                            LaunchedEffect(Unit) {
-                                if (isTv) {
-                                    kotlinx.coroutines.delay(150)
-                                    try { firstEpFocus.requestFocus() } catch (_: IllegalStateException) { }
-                                }
-                            }
-                            LazyColumn(Modifier.fillMaxSize()) {
-                                items(episodes) { e ->
-                                    val resume = remember(refreshKey, e.id) { vm.prefs.getResume("ep:${e.id}") }
-                                    Row(
-                                        Modifier
-                                            .fillMaxWidth()
-                                            .then(if (e === episodes.firstOrNull()) Modifier.focusRequester(firstEpFocus) else Modifier)
-                                            .clip(RoundedCornerShape(10.dp))
-                                            .clickable { vm.playEpisode(series, e) }
-                                            .padding(8.dp),
-                                        verticalAlignment = Alignment.CenterVertically,
+                                    LazyRow(
+                                        contentPadding = PaddingValues(vertical = 10.dp, horizontal = 4.dp),
+                                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                        modifier = Modifier.weight(1f),
                                     ) {
-                                        val thumbShape = RoundedCornerShape(12.dp)
-                                        Box(
-                                            Modifier
-                                                .width(210.dp)
-                                                .aspectRatio(16f / 9f)
-                                                .clip(thumbShape)
-                                                .background(Surface2)
-                                                .border(1.dp, Color.White.copy(alpha = 0.12f), thumbShape),
-                                            contentAlignment = Alignment.Center,
-                                        ) {
-                                            if (!e.image.isNullOrBlank()) {
-                                                AsyncImage(model = e.image, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
-                                            }
-                                            Box(
-                                                Modifier
-                                                    .align(Alignment.BottomEnd)
-                                                    .padding(8.dp)
-                                                    .size(36.dp)
-                                                    .clip(androidx.compose.foundation.shape.CircleShape)
-                                                    .background(Color.Black.copy(alpha = 0.65f)),
-                                                contentAlignment = Alignment.Center,
-                                            ) { Icon(Icons.Filled.PlayArrow, contentDescription = null, tint = Color.White, modifier = Modifier.size(24.dp)) }
+                                        items(seasons.size) { k ->
+                                            NxChip("Saison ${seasons[k]}", { seasonIdx = k }, filled = k == idx)
                                         }
-                                        Spacer(Modifier.width(20.dp))
-                                        Column(Modifier.weight(1f)) {
-                                            Text(
-                                                "${e.number}. ${e.title.ifBlank { "Épisode ${e.number}" }}",
-                                                fontSize = 18.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                                                color = Color.White,
-                                            )
-                                            if (e.duration.isNotBlank()) Text(e.duration, color = Color(0xFFC9D1DC), fontSize = 14.sp)
-                                            if (resume > 0) Text("Reprendre à ${formatDuration(resume)}", color = AccentBright, fontSize = 14.sp)
-                                            if (e.plot.isNotBlank()) {
-                                                Text(e.plot, color = Color(0xFFC9D1DC), fontSize = 15.sp, lineHeight = 21.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                                            }
-                                        }
-                                        if (!isTv) EpisodeDownloadIcon(vm, "ep:${e.id}") { vm.downloadEpisode(series, e) }
                                     }
-                                    HorizontalDivider(color = Separator)
+                                    if (!isTv && episodes.any { vm.downloadFor("ep:${it.id}") == null }) {
+                                        NxChip("Télécharger la saison", { vm.downloadEpisodes(series, episodes) }, filled = false)
+                                    }
                                 }
                             }
+                            items(episodes) { e ->
+                        val resume = remember(refreshKey, e.id) { vm.prefs.getResume("ep:${e.id}") }
+                        Row(
+                            Modifier
+                                .fillMaxWidth()
+                                .then(if (e === episodes.firstOrNull()) Modifier.focusRequester(firstEpFocus) else Modifier)
+                                .clip(RoundedCornerShape(10.dp))
+                                .clickable { vm.playEpisode(series, e) }
+                                .padding(8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            val thumbShape = RoundedCornerShape(12.dp)
+                            Box(
+                                Modifier
+                                    .width(210.dp)
+                                    .aspectRatio(16f / 9f)
+                                    .clip(thumbShape)
+                                    .background(Surface2)
+                                    .border(1.dp, Color.White.copy(alpha = 0.12f), thumbShape),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                if (!e.image.isNullOrBlank()) {
+                                    AsyncImage(model = e.image, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+                                }
+                                Box(
+                                    Modifier
+                                        .align(Alignment.BottomEnd)
+                                        .padding(8.dp)
+                                        .size(36.dp)
+                                        .clip(androidx.compose.foundation.shape.CircleShape)
+                                        .background(Color.Black.copy(alpha = 0.65f)),
+                                    contentAlignment = Alignment.Center,
+                                ) { Icon(Icons.Filled.PlayArrow, contentDescription = null, tint = Color.White, modifier = Modifier.size(24.dp)) }
+                            }
+                            Spacer(Modifier.width(20.dp))
+                            Column(Modifier.weight(1f)) {
+                                Text(
+                                    "${e.number}. ${e.title.ifBlank { "Épisode ${e.number}" }}",
+                                    fontSize = 18.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                                    color = Color.White,
+                                )
+                                if (e.duration.isNotBlank()) Text(e.duration, color = Color(0xFFC9D1DC), fontSize = 14.sp)
+                                if (resume > 0) Text("Reprendre à ${formatDuration(resume)}", color = AccentBright, fontSize = 14.sp)
+                                if (e.plot.isNotBlank()) {
+                                    Text(e.plot, color = Color(0xFFC9D1DC), fontSize = 15.sp, lineHeight = 21.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                                }
+                            }
+                            if (!isTv) EpisodeDownloadIcon(vm, "ep:${e.id}") { vm.downloadEpisode(series, e) }
+                        }
+                        HorizontalDivider(color = Separator)
+                            }
+                            item { Spacer(Modifier.height(24.dp)) }
                         }
                     }
                 }
