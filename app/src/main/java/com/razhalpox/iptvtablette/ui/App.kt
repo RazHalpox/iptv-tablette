@@ -23,6 +23,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -95,6 +96,7 @@ fun AppRoot(vm: AppViewModel) {
         color = Bg, contentColor = TextMain,
         modifier = Modifier
             .fillMaxSize()
+            .imePadding() // le clavier réduit la zone affichée au lieu de cacher les champs
             .onPreviewKeyEvent { e ->
                 // Touche « Guide » de la télécommande : guide TV, depuis n'importe quel écran (le lecteur s'arrête)
                 if (!vm.isGuideKey(e.nativeKeyEvent.keyCode) || vm.current is Screen.Setup) return@onPreviewKeyEvent false

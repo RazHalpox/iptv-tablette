@@ -66,13 +66,15 @@ fun SetupScreen(vm: AppViewModel, editIndex: Int = -1) {
     val busy = vm.loadingMessage != null
     val canConnect = !busy && if (xtream) server.isNotBlank() && user.isNotBlank() && pass.isNotBlank() else m3u.isNotBlank()
 
+    // Boîtier TV : place libre sous le formulaire, pour que le dernier champ puisse remonter au-dessus du clavier
+    val bottomRoom = if (LocalIsTv.current) 360.dp else 32.dp
     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
         Column(
             Modifier
                 .widthIn(max = 640.dp)
                 .fillMaxWidth()
                 .verticalScroll(rememberScrollState())
-                .padding(32.dp),
+                .padding(start = 32.dp, end = 32.dp, top = 32.dp, bottom = bottomRoom),
             verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
             Image(
@@ -211,7 +213,7 @@ fun SetupScreen(vm: AppViewModel, editIndex: Int = -1) {
             }
             Spacer(Modifier.height(8.dp))
             Text(
-                "Tes identifiants restent uniquement sur cette tablette.",
+                "Tes identifiants restent uniquement sur cet appareil.",
                 color = Color(0xFF6B7684), fontSize = 12.sp,
             )
         }

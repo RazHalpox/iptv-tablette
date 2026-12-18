@@ -21,6 +21,8 @@ import androidx.compose.ui.composed
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.focus.onFocusEvent
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
@@ -153,32 +155,54 @@ fun androidx.compose.foundation.text.KeyboardOptions.tvKeyboard(): androidx.comp
     if (LocalIsTv.current) copy(showKeyboardOnFocus = false) else this
 
 /**
- * Sur boîtier TV : la zone de texte peut être survolée à la télécommande sans ouvrir le clavier ;
- * le clavier s'ouvre quand on appuie sur OK. Sur la tablette : ne change rien.
+ * Zone de texte : quand le clavier s'ouvre, l'écran défile pour garder le champ bien visible au-dessus du clavier.
+ * Sur boîtier TV, en plus : le champ peut être survolé à la télécommande sans ouvrir le clavier ;
+ * le clavier s'ouvre quand on appuie sur OK.
  */
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class, androidx.compose.foundation.ExperimentalFoundationApi::class)
 fun Modifier.okShowsKeyboard(): Modifier = composed {
-    if (!LocalIsTv.current) return@composed this
+    val isTv = LocalIsTv.current
     val kb = androidx.compose.ui.platform.LocalSoftwareKeyboardController.current
     val scope = androidx.compose.runtime.rememberCoroutineScope()
+    val density = LocalDensity.current
+    val requester = remember { androidx.compose.foundation.relocation.BringIntoViewRequester() }
+    var size by remember { mutableStateOf(androidx.compose.ui.unit.IntSize.Zero) }
+    var focused by remember { mutableStateOf(false) }
     var armed by remember { mutableStateOf(false) }
-    this
+    val imeVisible = androidx.compose.foundation.layout.WindowInsets.isImeVisible
+    androidx.compose.runtime.LaunchedEffect(focused, imeVisible, armed) {
+        if (focused && (imeVisible || armed)) {
+            kotlinx.coroutines.delay(250) // le temps que le clavier finisse de s'ouvrir
+            // On demande à voir le champ ET la place en dessous : il remonte ainsi au-dessus du clavier
+            val below = with(density) { (if (isTv) 340.dp else 140.dp).toPx() }
+            try {
+                requester.bringIntoView(androidx.compose.ui.geometry.Rect(0f, 0f, size.width.toFloat(), size.height + below))
+            } catch (_: Exception) {
+            }
+        }
+    }
+    val base = this
+        .bringIntoViewRequester(requester)
+        .onSizeChanged { size = it }
         .onFocusChanged { s ->
-            if (s.hasFocus || s.isFocused) {
-                // simple survol : on referme le clavier si le système l'a ouvert quand même
-                if (!armed) scope.launch { kotlinx.coroutines.delay(40); kb?.hide() }
+            focused = s.hasFocus || s.isFocused
+            if (focused) {
+                // simple survol au boîtier : on referme le clavier si le système l'a ouvert quand même
+                if (isTv && !armed) scope.launch { kotlinx.coroutines.delay(40); kb?.hide() }
             } else {
                 armed = false
             }
         }
-        .onPreviewKeyEvent { e ->
-            if (e.nativeKeyEvent.keyCode in OK_KEYS) {
-                if (e.nativeKeyEvent.action == android.view.KeyEvent.ACTION_DOWN) {
-                    armed = true
-                    kb?.show()
-                }
-                true
-            } else false
-        }
+    if (!isTv) return@composed base
+    base.onPreviewKeyEvent { e ->
+        if (e.nativeKeyEvent.keyCode in OK_KEYS) {
+            if (e.nativeKeyEvent.action == android.view.KeyEvent.ACTION_DOWN) {
+                armed = true
+                kb?.show()
+            }
+            true
+        } else false
+    }
 }
 
 /**
