@@ -304,7 +304,7 @@ private fun ConfirmDialog(title: String, text: String, confirm: String, onConfir
 private fun GeneralSection(vm: AppViewModel) {
     SetSwitch(
         "Démarrer sur la dernière chaîne regardée",
-        "Au lancement de Nexora, la dernière chaîne s'ouvre directement.",
+        "Au lancement de Lunar TV, la dernière chaîne s'ouvre directement.",
         vm.startOnLastChannel,
     ) { vm.setStartOnLastChannelPref(it) }
     SetChoice(
@@ -376,7 +376,7 @@ private fun PlaylistsSection(vm: AppViewModel) {
     if (toDelete >= 0) {
         val name = vm.playlists.getOrNull(toDelete)?.displayName() ?: ""
         ConfirmDialog(
-            "Supprimer « $name » ?", "La playlist sera retirée de Nexora. Tes favoris restent enregistrés.", "Supprimer",
+            "Supprimer « $name » ?", "La playlist sera retirée de Lunar TV. Tes favoris restent enregistrés.", "Supprimer",
             onConfirm = { vm.deletePlaylist(toDelete) }, onDismiss = { toDelete = -1 },
         )
     }
@@ -700,10 +700,10 @@ private fun AboutSection(vm: AppViewModel) {
         }
     }
     Row(verticalAlignment = Alignment.CenterVertically) {
-        Image(painterResource(R.drawable.logo_nexora), contentDescription = "Nexora", modifier = Modifier.size(140.dp), colorFilter = logoColorFilter())
+        Image(painterResource(R.drawable.logo_lunar), contentDescription = "Lunar TV", modifier = Modifier.width(230.dp))
         Spacer(Modifier.width(20.dp))
         Column {
-            Text("Nexora", fontSize = 28.sp, fontWeight = FontWeight.Bold)
+            Text("Lunar TV", fontSize = 28.sp, fontWeight = FontWeight.Bold)
             Text("Version $version", color = Accent, fontSize = 16.sp)
             Text("Lecteur IPTV personnel pour tablette et TV", color = TextDim, fontSize = 14.sp)
         }
@@ -715,7 +715,7 @@ private fun AboutSection(vm: AppViewModel) {
     SetInfo("Android", Build.VERSION.RELEASE)
     SetInfo("Lecteurs", "ExoPlayer (Media3) et VLC (libVLC)")
     Spacer(Modifier.height(8.dp))
-    Hint("Nexora ne fournit aucune chaîne ni aucun contenu : l'appli lit uniquement la playlist de ton fournisseur.")
+    Hint("Lunar TV ne fournit aucune chaîne ni aucun contenu : l'appli lit uniquement la playlist de ton fournisseur.")
 }
 
 /** Boutons segmentés à la charte : choix actif en cyan profond, contour clair. */

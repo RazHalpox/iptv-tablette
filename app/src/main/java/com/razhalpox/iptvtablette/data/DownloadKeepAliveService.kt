@@ -80,7 +80,7 @@ class DownloadKeepAliveService : Service() {
         @Suppress("DEPRECATION")
         val b = if (Build.VERSION.SDK_INT >= 26) Notification.Builder(this, CHANNEL) else Notification.Builder(this)
         return b.setSmallIcon(android.R.drawable.stat_sys_download)
-            .setContentTitle("Nexora")
+            .setContentTitle("Lunar TV")
             .setContentText(text)
             .setOngoing(true)
             .setOnlyAlertOnce(true)

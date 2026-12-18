@@ -80,11 +80,11 @@ fun SetupScreen(vm: AppViewModel, editIndex: Int = -1) {
             verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
             Image(
-                painter = painterResource(R.drawable.logo_nexora),
-                colorFilter = logoColorFilter(), // logo aux couleurs du thème
-                contentDescription = "Nexora",
+                painter = painterResource(R.drawable.logo_lunar),
+                contentDescription = "Lunar TV",
                 modifier = Modifier
-                    .size(200.dp)
+                    .padding(vertical = 10.dp)
+                    .width(340.dp)
                     .align(Alignment.CenterHorizontally),
             )
             Text(

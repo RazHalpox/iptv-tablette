@@ -85,7 +85,7 @@ fun UpdateBanner(vm: AppViewModel) {
         Column(Modifier.weight(1f)) {
             when (s) {
                 is UpdateState.Available -> {
-                    Text("Nexora ${s.info.versionName} est disponible", fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
+                    Text("Lunar TV ${s.info.versionName} est disponible", fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
                     if (s.info.notes.isNotBlank()) {
                         Text(s.info.notes.lines().first(), color = TextDim, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
@@ -128,7 +128,7 @@ fun UpdateSettings(vm: AppViewModel) {
         val (msg, color) = when (s) {
             UpdateState.Idle -> "Vérification automatique au lancement, au plus toutes les 12 h." to TextDim
             UpdateState.Checking -> "Recherche d'une nouvelle version…" to TextDim
-            UpdateState.UpToDate -> "Nexora est à jour." to Color(0xFF2ED47A)
+            UpdateState.UpToDate -> "Lunar TV est à jour." to Color(0xFF2ED47A)
             is UpdateState.Available -> "Version ${s.info.versionName} disponible." to Accent
             is UpdateState.Downloading -> "Téléchargement… ${(s.progress * 100).toInt()} %" to Accent
             is UpdateState.Ready -> "Version ${s.info.versionName} téléchargée." to Accent
@@ -153,7 +153,7 @@ fun UpdateSettings(vm: AppViewModel) {
             else -> Unit
         }
         Text(
-            "À la première installation, Android te demandera d'autoriser Nexora à installer des applis : accepte, puis appuie à nouveau sur Installer.",
+            "À la première installation, Android te demandera d'autoriser Lunar TV à installer des applis : accepte, puis appuie à nouveau sur Installer.",
             color = TextDim, fontSize = 13.sp, lineHeight = 18.sp,
         )
     }

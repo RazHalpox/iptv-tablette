@@ -1567,7 +1567,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 prefs.vlcBlocked = vlcBlocked
                 if (r.vlcChannelKey in vlcChannels) { vlcChannels = vlcChannels - r.vlcChannelKey; prefs.vlcChannels = vlcChannels }
                 parts.add(
-                    "Nexora s'est fermée pendant que VLC lisait « ${r.vlcChannelName} ». " +
+                    "Lunar TV s'est fermé pendant que VLC lisait « ${r.vlcChannelName} ». " +
                         "Cette chaîne restera désormais sur ExoPlayer (tu peux encore essayer VLC avec le bouton EXO/VLC)."
                 )
             }

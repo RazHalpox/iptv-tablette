@@ -126,7 +126,7 @@ fun AppRoot(vm: AppViewModel) {
             androidx.compose.material3.AlertDialog(
                 onDismissRequest = { vm.crashMessage = null },
                 containerColor = Surface2,
-                title = { Text("Nexora s'est fermée de façon inattendue") },
+                title = { Text("Lunar TV s'est fermé de façon inattendue") },
                 text = {
                     androidx.compose.foundation.layout.Column(
                         Modifier
@@ -326,10 +326,9 @@ private fun SideRail(vm: AppViewModel) {
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             Image(
-                painter = painterResource(R.drawable.logo_nexora),
-                colorFilter = logoColorFilter(), // logo aux couleurs du thème
-                contentDescription = "Nexora",
-                modifier = Modifier.width(146.dp).height(111.dp),
+                painter = painterResource(R.drawable.logo_lunar),
+                contentDescription = "Lunar TV",
+                modifier = Modifier.padding(top = 18.dp, bottom = 10.dp).width(150.dp).height(58.dp),
             )
             Spacer(Modifier.height(18.dp))
             val isTv = LocalIsTv.current

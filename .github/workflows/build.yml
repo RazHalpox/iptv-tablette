@@ -40,15 +40,15 @@ jobs:
         run: |
           BASE=$(tr -d ' \n\r' < version.txt)
           echo "BASE=$BASE" >> "$GITHUB_ENV"
-          cp app/build/outputs/apk/release/app-release.apk "Nexora-$BASE-build${{ github.run_number }}.apk"
+          cp app/build/outputs/apk/release/app-release.apk "LunarTV-$BASE-build${{ github.run_number }}.apk"
           # Copie au nom fixe : l'adresse .../releases/latest/download/Nexora.apk donne toujours la dernière version
-          # (c'est elle que vise le code Downloader)
+          # (c'est elle que vise le code Downloader : nom technique gardé pour ne pas casser le code)
           cp app/build/outputs/apk/release/app-release.apk Nexora.apk
 
       - uses: actions/upload-artifact@v4
         with:
-          name: Nexora-${{ env.BASE }}-build${{ github.run_number }}
-          path: Nexora-${{ env.BASE }}-build${{ github.run_number }}.apk
+          name: LunarTV-${{ env.BASE }}-build${{ github.run_number }}
+          path: LunarTV-${{ env.BASE }}-build${{ github.run_number }}.apk
 
       - name: Notes de version
         env:
@@ -60,9 +60,9 @@ jobs:
         with:
           # L'étiquette finit toujours par le numéro de compilation : c'est lui que compare la mise à jour intégrée
           tag_name: v${{ env.BASE }}.${{ github.run_number }}
-          name: Nexora ${{ env.BASE }} (build ${{ github.run_number }})
+          name: Lunar TV ${{ env.BASE }} (build ${{ github.run_number }})
           files: |
-            Nexora-${{ env.BASE }}-build${{ github.run_number }}.apk
+            LunarTV-${{ env.BASE }}-build${{ github.run_number }}.apk
             Nexora.apk
           body_path: notes.md
 

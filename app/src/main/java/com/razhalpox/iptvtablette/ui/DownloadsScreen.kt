@@ -185,7 +185,7 @@ private fun BatteryHint() {
         Column(Modifier.weight(1f)) {
             Text("Téléchargements écran verrouillé", color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
             Text(
-                "Ta tablette met Nexora en veille pour économiser la batterie, ce qui peut couper les téléchargements quand l'écran se verrouille. Autorise Nexora à fonctionner en arrière-plan.",
+                "Ta tablette met Lunar TV en veille pour économiser la batterie, ce qui peut couper les téléchargements quand l'écran se verrouille. Autorise Lunar TV à fonctionner en arrière-plan.",
                 color = TextDim, fontSize = 13.sp, lineHeight = 18.sp,
             )
         }
