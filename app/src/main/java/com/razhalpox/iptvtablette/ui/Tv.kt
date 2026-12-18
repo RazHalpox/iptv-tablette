@@ -22,6 +22,8 @@ import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.focus.onFocusEvent
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.isImeVisible
 import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.geometry.CornerRadius
@@ -169,7 +171,7 @@ fun Modifier.okShowsKeyboard(): Modifier = composed {
     var size by remember { mutableStateOf(androidx.compose.ui.unit.IntSize.Zero) }
     var focused by remember { mutableStateOf(false) }
     var armed by remember { mutableStateOf(false) }
-    val imeVisible = androidx.compose.foundation.layout.WindowInsets.isImeVisible
+    val imeVisible = WindowInsets.isImeVisible
     androidx.compose.runtime.LaunchedEffect(focused, imeVisible, armed) {
         if (focused && (imeVisible || armed)) {
             kotlinx.coroutines.delay(250) // le temps que le clavier finisse de s'ouvrir
