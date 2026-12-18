@@ -225,10 +225,7 @@ fun CategoryColumn(
                         fontSize = 16.sp, lineHeight = 20.sp,
                         modifier = Modifier.weight(1f),
                     )
-                    Text(
-                        count(c.id).toString(), fontSize = 13.sp, modifier = Modifier.padding(start = 8.dp),
-                        color = if (isSel) Color.White else TextDim,
-                    )
+
                 }
             }
         }

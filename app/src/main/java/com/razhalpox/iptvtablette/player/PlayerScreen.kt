@@ -254,6 +254,9 @@ fun PlayerScreen(vm: AppViewModel, request: PlayRequest) {
     var showEpgInfo by remember { mutableStateOf(false) }
     // Guide TV dans le lecteur (touche Guide) : la vidéo se réduit en haut à gauche
     var guideMode by remember { mutableStateOf(live?.guide == true) }
+    // Touche qui vient d'ouvrir le guide ou le menu : ignorée jusqu'à ce qu'elle soit relâchée
+    // (sinon un appui un peu long « valide » aussitôt dans ce qui vient de s'ouvrir)
+    var swallowKey by remember { mutableIntStateOf(-1) }
     var numEntry by remember { mutableStateOf("") }
 
     fun zap(delta: Int) {
@@ -285,6 +288,10 @@ fun PlayerScreen(vm: AppViewModel, request: PlayRequest) {
     fun onRemoteKey(e: androidx.compose.ui.input.key.KeyEvent): Boolean {
         val code = e.nativeKeyEvent.keyCode
         val down = e.type == KeyEventType.KeyDown
+        if (code == swallowKey) {
+            if (!down) swallowKey = -1
+            return true
+        }
         if (guideMode) {
             // Dans le guide : les flèches et OK s'y déplacent ; Guide ou Retour le referment
             if (code == AndroidKey.KEYCODE_BACK || vm.isGuideKey(code)) {
@@ -294,7 +301,7 @@ fun PlayerScreen(vm: AppViewModel, request: PlayRequest) {
             return false
         }
         if (vm.isGuideKey(code) && live != null) {
-            if (down) { controlsVisible = false; showEpgInfo = false; guideMode = true }
+            if (down) { controlsVisible = false; showEpgInfo = false; guideMode = true; swallowKey = code }
             return true
         }
         // Touche Favoris : ajoute ou retire la chaîne en cours
@@ -349,14 +356,14 @@ fun PlayerScreen(vm: AppViewModel, request: PlayRequest) {
             AndroidKey.KEYCODE_MENU -> { if (down) enterNav(); return true }
             // Haut / bas : entrer dans le menu du bas (infos, format de l'image, sous-titres…). Zapper : touche Ch/Pg
             AndroidKey.KEYCODE_DPAD_UP, AndroidKey.KEYCODE_DPAD_DOWN -> {
-                if (down) enterNav()
+                if (down) { enterNav(); swallowKey = code }
                 return true
             }
             AndroidKey.KEYCODE_DPAD_LEFT -> { if (down) { if (live == null) seekBy(-step) else showList = true }; return true }
             AndroidKey.KEYCODE_DPAD_RIGHT -> { if (down) { if (live == null) seekBy(step) else enterNav() }; return true }
             AndroidKey.KEYCODE_DPAD_CENTER, AndroidKey.KEYCODE_ENTER, AndroidKey.KEYCODE_NUMPAD_ENTER -> {
                 if (down) {
-                    if (live != null) { controlsVisible = false; showEpgInfo = false; guideMode = true } else togglePlay()
+                    if (live != null) { controlsVisible = false; showEpgInfo = false; guideMode = true; swallowKey = code } else togglePlay()
                 }
                 return true
             }

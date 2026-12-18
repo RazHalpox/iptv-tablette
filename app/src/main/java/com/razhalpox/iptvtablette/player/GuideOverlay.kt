@@ -1,10 +1,10 @@
 package com.razhalpox.iptvtablette.player
 
+import android.view.KeyEvent as AndroidKey
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.focusable
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.horizontalScroll
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -32,19 +32,23 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.input.key.onKeyEvent
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -65,9 +69,10 @@ import com.razhalpox.iptvtablette.ui.TextDim
 import com.razhalpox.iptvtablette.ui.formatDay
 import com.razhalpox.iptvtablette.ui.formatTime
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
 
-// ======================= Guide TV dans le lecteur (touche Guide) =======================
+// ======================= Guide TV dans le lecteur (OK / touche Guide) =======================
 
 /** Emplacement de la vidéo réduite, en haut à gauche, pendant que le guide est ouvert. */
 val GUIDE_VIDEO_PAD = 22.dp
@@ -79,6 +84,24 @@ private val G_CHANNEL_COL = 320.dp
 private val G_ROW_H = 54.dp
 private const val MIN = 60_000L
 private const val HALF_HOUR = 30 * MIN
+
+/**
+ * Sélection du guide : une chaîne (ligne) et un instant. Le programme sélectionné est celui qui couvre
+ * cet instant sur la ligne. Elle est gérée par le guide lui-même (pas par le système de focus d'Android) :
+ * chaque appui déplace d'une case, instantanément, sans recherche ni animation.
+ */
+private class GuideSel(row: Int, time: Long) {
+    var row by mutableIntStateOf(row)
+    var time by mutableLongStateOf(time)
+}
+
+private fun progAt(progs: List<Programme>, t: Long): Programme? = progs.firstOrNull { it.start <= t && it.stop > t }
+
+private val GUIDE_KEYS = setOf(
+    AndroidKey.KEYCODE_DPAD_UP, AndroidKey.KEYCODE_DPAD_DOWN, AndroidKey.KEYCODE_DPAD_LEFT, AndroidKey.KEYCODE_DPAD_RIGHT,
+    AndroidKey.KEYCODE_DPAD_CENTER, AndroidKey.KEYCODE_ENTER, AndroidKey.KEYCODE_NUMPAD_ENTER,
+    AndroidKey.KEYCODE_CHANNEL_UP, AndroidKey.KEYCODE_CHANNEL_DOWN, AndroidKey.KEYCODE_PAGE_UP, AndroidKey.KEYCODE_PAGE_DOWN,
+)
 
 /**
  * Guide façon TiviMate : la chaîne continue en petit en haut à gauche, la fiche du programme sélectionné
@@ -93,6 +116,7 @@ fun GuideOverlay(
     onCatchup: (Channel, Programme) -> Unit,
 ) {
     val density = LocalDensity.current
+    val scope = rememberCoroutineScope()
     val now = vm.now
     // Grille : 2 h de passé (replay) et 12 h à venir
     val gridStart = remember { (System.currentTimeMillis() - 2 * 60 * MIN) / HALF_HOUR * HALF_HOUR }
@@ -110,18 +134,84 @@ fun GuideOverlay(
     val visTo = gridStart + (viewHour + 4) * 60 * MIN
 
     val categoryNames = remember(vm.catalog) { vm.liveCategories().associate { it.id to it.name } }
-    // Lu uniquement par la fiche du haut : bouger la sélection ne redessine pas toute la grille
-    val focused = remember { mutableStateOf(playingIndex to vm.nowProgramme(channels[playingIndex])) }
-    // Touche maintenue : on limite la cadence, sinon les déplacements s'accumulent et le guide décroche
-    var lastMove by remember { mutableStateOf(0L) }
-    val startFocus = remember { FocusRequester() }
+    val sel = remember { GuideSel(playingIndex, System.currentTimeMillis()) }
     val listState = rememberLazyListState(initialFirstVisibleItemIndex = (playingIndex - 3).coerceAtLeast(0))
+    val keyFocus = remember { FocusRequester() }
     LaunchedEffect(Unit) {
-        delay(120)
-        try { startFocus.requestFocus() } catch (_: IllegalStateException) { }
+        delay(60)
+        try { keyFocus.requestFocus() } catch (_: IllegalStateException) { }
     }
 
-    Column(Modifier.fillMaxSize()) {
+    /** Garde la ligne sélectionnée visible, sans animation. */
+    fun keepRowVisible() {
+        val first = listState.firstVisibleItemIndex
+        val count = listState.layoutInfo.visibleItemsInfo.size.coerceAtLeast(3)
+        val target = when {
+            sel.row <= first -> (sel.row - 1).coerceAtLeast(0)
+            sel.row >= first + count - 2 -> (sel.row - count + 3).coerceAtLeast(0)
+            else -> return
+        }
+        scope.launch { listState.scrollToItem(target) }
+    }
+
+    /** Garde le programme sélectionné visible horizontalement, sans animation. */
+    fun keepProgVisible(p: Programme) {
+        val startPx = with(density) { xOf(maxOf(p.start, gridStart)).toPx() }
+        val view = hScroll.viewportSize.toFloat()
+        val margin = with(density) { 60.dp.toPx() }
+        if (startPx >= hScroll.value && startPx <= hScroll.value + view - margin * 2) return
+        scope.launch { hScroll.scrollTo((startPx - margin).roundToInt().coerceIn(0, hScroll.maxValue)) }
+    }
+
+    fun moveRow(delta: Int) {
+        if (channels.isEmpty()) return
+        sel.row = (sel.row + delta).coerceIn(0, channels.lastIndex)
+        keepRowVisible()
+    }
+
+    fun moveProg(dir: Int) {
+        val progs = vm.programmes(channels.getOrNull(sel.row) ?: return)
+        val cur = progAt(progs, sel.time)
+        val next = if (dir > 0) progs.firstOrNull { it.start >= (cur?.stop ?: sel.time) && it.start < gridEnd }
+        else progs.lastOrNull { it.stop <= (cur?.start ?: sel.time) && it.stop > gridStart }
+        if (next != null) {
+            // Instant de référence : maintenant si le programme est en cours, sinon son début
+            val t = System.currentTimeMillis()
+            sel.time = if (next.start <= t && next.stop > t) t else maxOf(next.start, gridStart)
+            keepProgVisible(next)
+        }
+    }
+
+    fun activate() {
+        val ch = channels.getOrNull(sel.row) ?: return
+        val p = progAt(vm.programmes(ch), sel.time)
+        if (p != null && p.stop <= System.currentTimeMillis() && vm.canCatchup(ch, p)) onCatchup(ch, p) else onZap(sel.row)
+    }
+
+    Column(
+        Modifier
+            .fillMaxSize()
+            .focusRequester(keyFocus)
+            .onKeyEvent { e ->
+                val code = e.nativeKeyEvent.keyCode
+                if (e.nativeKeyEvent.action != AndroidKey.ACTION_DOWN) return@onKeyEvent code in GUIDE_KEYS
+                when (code) {
+                    AndroidKey.KEYCODE_DPAD_UP -> moveRow(-1)
+                    AndroidKey.KEYCODE_DPAD_DOWN -> moveRow(+1)
+                    AndroidKey.KEYCODE_CHANNEL_UP, AndroidKey.KEYCODE_PAGE_UP -> moveRow(-8)
+                    AndroidKey.KEYCODE_CHANNEL_DOWN, AndroidKey.KEYCODE_PAGE_DOWN -> moveRow(+8)
+                    AndroidKey.KEYCODE_DPAD_LEFT -> moveProg(-1)
+                    AndroidKey.KEYCODE_DPAD_RIGHT -> moveProg(+1)
+                    AndroidKey.KEYCODE_DPAD_CENTER, AndroidKey.KEYCODE_ENTER, AndroidKey.KEYCODE_NUMPAD_ENTER -> {
+                        // une touche OK maintenue (répétition) ne valide pas
+                        if (e.nativeKeyEvent.repeatCount == 0) activate()
+                    }
+                    else -> return@onKeyEvent false
+                }
+                true
+            }
+            .focusable()
+    ) {
         // ---- Haut : vidéo (transparent) + fiche du programme sélectionné ----
         Row(
             Modifier
@@ -129,7 +219,7 @@ fun GuideOverlay(
                 .height(GUIDE_VIDEO_H + GUIDE_VIDEO_PAD * 2)
         ) {
             Spacer(Modifier.width(GUIDE_VIDEO_W + GUIDE_VIDEO_PAD * 2))
-            GuideDetails(vm, channels, focused, categoryNames, now, Modifier.weight(1f))
+            GuideDetails(vm, channels, { sel.row }, { sel.time }, categoryNames, now, Modifier.weight(1f))
         }
 
         // ---- Grille ----
@@ -156,7 +246,7 @@ fun GuideOverlay(
                         .weight(1f)
                         .fillMaxHeight()
                         .clipToBounds()
-                        .horizontalScroll(hScroll)
+                        .horizontalScroll(hScroll, enabled = false)
                 ) {
                     Box(Modifier.width(totalWidth).fillMaxHeight()) {
                         var t = maxOf(gridStart, visFrom / HALF_HOUR * HALF_HOUR)
@@ -174,22 +264,10 @@ fun GuideOverlay(
                 }
             }
 
-            Box(
-                Modifier
-                    .fillMaxSize()
-                    .onPreviewKeyEvent { e ->
-                        val code = e.nativeKeyEvent.keyCode
-                        if (code != android.view.KeyEvent.KEYCODE_DPAD_UP && code != android.view.KeyEvent.KEYCODE_DPAD_DOWN) return@onPreviewKeyEvent false
-                        if (e.nativeKeyEvent.action != android.view.KeyEvent.ACTION_DOWN) return@onPreviewKeyEvent false
-                        val t = android.os.SystemClock.uptimeMillis()
-                        if (e.nativeKeyEvent.repeatCount > 0 && t - lastMove < 110) return@onPreviewKeyEvent true
-                        lastMove = t
-                        false
-                    }
-            ) {
+            Box(Modifier.fillMaxSize()) {
                 LazyColumn(state = listState, modifier = Modifier.fillMaxSize()) {
                     itemsIndexed(channels) { index, ch ->
-                        var rowFocused by remember { mutableStateOf(false) }
+                        val isSelRow by remember(index) { derivedStateOf { sel.row == index } }
                         val playing = index == playingIndex
                         Row(
                             Modifier
@@ -197,8 +275,7 @@ fun GuideOverlay(
                                 .height(G_ROW_H)
                                 .padding(horizontal = 16.dp, vertical = 2.dp)
                                 .clip(RoundedCornerShape(8.dp))
-                                .background(if (rowFocused) Color(0xFF16324A) else Color(0xFF0D1620))
-                                .onFocusChanged { rowFocused = it.hasFocus },
+                                .background(if (isSelRow) Color(0xFF16324A) else Color(0xFF0D1620)),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             // Chaîne : numéro, logo, nom, lecture en cours, replay
@@ -206,6 +283,7 @@ fun GuideOverlay(
                                 Modifier
                                     .width(G_CHANNEL_COL)
                                     .fillMaxHeight()
+                                    .pointerInput(index) { detectTapGestures { onZap(index) } }
                                     .padding(start = 8.dp, end = 8.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
@@ -223,39 +301,36 @@ fun GuideOverlay(
                                 Modifier
                                     .weight(1f)
                                     .fillMaxHeight()
-                                    .horizontalScroll(hScroll)
+                                    .horizontalScroll(hScroll, enabled = false)
                             ) {
                                 Box(Modifier.width(totalWidth).fillMaxHeight()) {
                                     val progs = vm.programmes(ch)
                                     val shown = progs.filter { it.stop > maxOf(gridStart, visFrom) && it.start < minOf(gridEnd, visTo) }
+                                    // Programme sélectionné sur cette ligne (l'instant n'est lu que par la ligne sélectionnée)
+                                    val selProg = if (isSelRow) progAt(progs, sel.time) else null
                                     if (shown.isEmpty()) {
                                         // Pas de guide pour cette chaîne : une seule case, qui lance la chaîne
                                         GuideCell(
                                             title = "Pas d'information", now = false, past = false,
+                                            selected = isSelRow,
                                             modifier = Modifier
                                                 .offset { IntOffset(hScroll.value, 0) }
-                                                .width(with(density) { (hScroll.viewportSize.coerceAtLeast(1)).toDp() })
-                                                .then(if (playing) Modifier.focusRequester(startFocus) else Modifier),
-                                            onFocus = { focused.value = index to null },
-                                            onClick = { onZap(index) },
+                                                .width(with(density) { hScroll.viewportSize.coerceAtLeast(1).toDp() }),
+                                            onTap = { onZap(index) },
                                         )
                                     } else {
                                         for (p in shown) {
                                             val s = maxOf(p.start, gridStart)
                                             val e = minOf(p.stop, gridEnd)
-                                            val isNow = p.start <= now && p.stop > now
                                             GuideCell(
-                                                title = p.title.ifBlank { "Sans titre" }, now = isNow, past = p.stop <= now,
+                                                title = p.title.ifBlank { "Sans titre" },
+                                                now = p.start <= now && p.stop > now, past = p.stop <= now,
+                                                selected = selProg === p,
                                                 modifier = Modifier
                                                     .offset(x = xOf(s))
-                                                    .width(G_DP_PER_MIN * ((e - s).toFloat() / MIN))
-                                                    .then(if (playing && isNow) Modifier.focusRequester(startFocus) else Modifier),
-                                                onFocus = { focused.value = index to p },
-                                                onClick = {
-                                                    when {
-                                                        p.stop <= now && vm.canCatchup(ch, p) -> onCatchup(ch, p)
-                                                        else -> onZap(index)
-                                                    }
+                                                    .width(G_DP_PER_MIN * ((e - s).toFloat() / MIN)),
+                                                onTap = {
+                                                    if (p.stop <= System.currentTimeMillis() && vm.canCatchup(ch, p)) onCatchup(ch, p) else onZap(index)
                                                 },
                                             )
                                         }
@@ -291,7 +366,8 @@ fun GuideOverlay(
 private fun GuideDetails(
     vm: AppViewModel,
     channels: List<Channel>,
-    focused: androidx.compose.runtime.State<Pair<Int, Programme?>>,
+    rowProvider: () -> Int,
+    timeProvider: () -> Long,
     categoryNames: Map<String, String>,
     now: Long,
     modifier: Modifier,
@@ -302,8 +378,8 @@ private fun GuideDetails(
             .background(Bg)
             .padding(top = GUIDE_VIDEO_PAD, end = 28.dp, bottom = 12.dp)
     ) {
-        val (ci, p) = focused.value
-        val ch = channels.getOrNull(ci)
+        val ch = channels.getOrNull(rowProvider())
+        val p = ch?.let { progAt(vm.programmes(it), timeProvider()) }
         Column {
             Text(
                 p?.title ?: ch?.name.orEmpty(), color = Color.White, fontSize = 26.sp, fontWeight = FontWeight.Bold,
@@ -346,44 +422,39 @@ private fun GuideCell(
     title: String,
     now: Boolean,
     past: Boolean,
+    selected: Boolean,
     modifier: Modifier,
-    onFocus: () -> Unit,
-    onClick: () -> Unit,
+    onTap: () -> Unit,
 ) {
-    var isFocused by remember { mutableStateOf(false) }
-    val shape = RoundedCornerShape(6.dp)
     val fill = when {
-        isFocused -> Color(0xFF5DB6E0)
+        selected -> Color(0xFF5DB6E0)
         now -> Color(0xFF1D4A66)
         past -> Color(0xFF111B25)
         else -> Color(0xFF16222E)
     }
-    val line = if (isFocused) AccentBright else Separator
+    val line = if (selected) AccentBright else Separator
+    val tap by androidx.compose.runtime.rememberUpdatedState(onTap)
     Box(
         modifier
             .fillMaxHeight()
             .padding(horizontal = 1.dp, vertical = 2.dp)
             .drawBehind {
-                val r = androidx.compose.ui.geometry.CornerRadius(6.dp.toPx())
+                val r = CornerRadius(6.dp.toPx())
                 drawRoundRect(fill, cornerRadius = r)
-                drawRoundRect(line, cornerRadius = r, style = androidx.compose.ui.graphics.drawscope.Stroke(1.dp.toPx()))
+                drawRoundRect(line, cornerRadius = r, style = Stroke(if (selected) 2.dp.toPx() else 1.dp.toPx()))
             }
-            .onFocusChanged {
-                isFocused = it.isFocused
-                if (it.isFocused) onFocus()
-            }
-            .clickable(onClick = onClick)
+            .pointerInput(Unit) { detectTapGestures { tap() } }
             .padding(horizontal = 10.dp),
         contentAlignment = Alignment.CenterStart,
     ) {
         Text(
             title, fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
             color = when {
-                isFocused -> Color(0xFF04121A)
+                selected -> Color(0xFF04121A)
                 past -> TextDim
                 else -> Color.White
             },
-            fontWeight = if (now || isFocused) FontWeight.SemiBold else FontWeight.Normal,
+            fontWeight = if (now || selected) FontWeight.SemiBold else FontWeight.Normal,
         )
     }
 }
