@@ -334,11 +334,9 @@ fun PlayerScreen(vm: AppViewModel, request: PlayRequest) {
         }
         when (code) {
             AndroidKey.KEYCODE_MENU -> { if (down) enterNav(); return true }
-            // En direct, haut / bas / OK ouvrent le guide pour parcourir les chaînes (le zapping direct reste sur Ch/Pg)
+            // Haut / bas : entrer dans le menu du bas (infos, format de l'image, sous-titres…). Zapper : touche Ch/Pg
             AndroidKey.KEYCODE_DPAD_UP, AndroidKey.KEYCODE_DPAD_DOWN -> {
-                if (down) {
-                    if (live != null) { controlsVisible = false; showEpgInfo = false; guideMode = true } else enterNav()
-                }
+                if (down) enterNav()
                 return true
             }
             AndroidKey.KEYCODE_DPAD_LEFT -> { if (down) { if (live == null) seekBy(-step) else showList = true }; return true }
@@ -900,7 +898,7 @@ fun PlayerScreen(vm: AppViewModel, request: PlayRequest) {
                         Spacer(Modifier.weight(1f))
                         Text(
                             when {
-                                isTv && live != null -> if (navMode) "Retour : quitter les commandes" else "OK ou ▲▼ : guide · Ch/Pg : zapper · ◀ : liste · ☰ : commandes · Info"
+                                isTv && live != null -> if (navMode) "Retour : quitter les commandes" else "OK : guide · ▲▼ : menu · Ch/Pg : zapper · ◀ : liste · Info"
                                 isTv -> if (navMode) "Retour : quitter les commandes" else "OK : pause · ◀ ▶ : reculer / avancer · ☰ : commandes"
                                 vm.swipeMode == 0 -> "Glisser à droite : volume · à gauche : luminosité"
                                 live != null -> "Glisse vers le haut ou le bas pour changer de chaîne"
