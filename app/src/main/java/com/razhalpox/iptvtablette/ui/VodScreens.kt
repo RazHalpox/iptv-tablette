@@ -32,6 +32,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.Sort
 import androidx.compose.material.icons.filled.PlayArrow
@@ -527,7 +528,7 @@ fun SeriesDetailScreen(vm: AppViewModel, series: Series) {
                                         }
                                     }
                                     if (!isTv && episodes.any { vm.downloadFor("ep:${it.id}") == null }) {
-                                        NxChip("Télécharger la saison", { vm.downloadEpisodes(series, episodes) }, filled = false)
+                                        PrimaryButton("Télécharger la saison", { vm.downloadEpisodes(series, episodes) }, icon = Icons.Filled.Download, height = 44.dp)
                                     }
                                 }
                             }
@@ -662,7 +663,7 @@ private fun SeriesDetailPhone(
                                 items(seasons.size) { k -> NxChip("Saison ${seasons[k]}", { onSeason(k) }, filled = k == idx) }
                             }
                             if (episodes.any { vm.downloadFor("ep:${it.id}") == null }) {
-                                NxChip("Télécharger la saison", { vm.downloadEpisodes(series, episodes) }, filled = false, modifier = Modifier.padding(bottom = 6.dp))
+                                PrimaryButton("Télécharger la saison", { vm.downloadEpisodes(series, episodes) }, icon = Icons.Filled.Download, height = 44.dp, modifier = Modifier.padding(bottom = 6.dp))
                             }
                         }
                         items(episodes) { e ->
