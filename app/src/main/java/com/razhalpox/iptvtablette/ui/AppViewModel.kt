@@ -1206,6 +1206,51 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         return null
     }
 
+    /** Une version d'un film : le film du catalogue et son étiquette (« 4K », « 1080p · MULTI », nom de la catégorie…). */
+    class MovieVersion(val movie: Movie, val label: String)
+
+    /**
+     * Toutes les versions d'un même film dans tes catégories affichées (1080p, 4K, 4K Light, VOSTFR…) :
+     * même identifiant TMDB, ou même titre et même année.
+     */
+    suspend fun movieVersions(movie: Movie): List<MovieVersion> {
+        val cat = catalog ?: return emptyList()
+        return withContext(Dispatchers.Default) {
+            ensureTitleIndexes(cat)
+            val h = effectiveHidden(TYPE_MOVIE)
+            val year = Tmdb.yearOf(movie.name)
+            val same = LinkedHashMap<String, Movie>()
+            same[movie.key] = movie
+            if (movie.tmdbId > 0) movieTmdbIndex[movie.tmdbId]?.forEach { if (it.categoryId !in h) same.putIfAbsent(it.key, it) }
+            movieTitleIndex[Tmdb.norm(movie.name)]?.forEach { m ->
+                val y = Tmdb.yearOf(m.name)
+                val tmdbOk = movie.tmdbId <= 0 || m.tmdbId <= 0 || m.tmdbId == movie.tmdbId
+                if (m.categoryId !in h && tmdbOk && (year == null || y == null || y == year)) same.putIfAbsent(m.key, m)
+            }
+            if (same.size < 2) return@withContext emptyList()
+            val catNames = cat.movieCategories.associate { it.id to it.name }
+            same.values.map { MovieVersion(it, versionLabel(it.name, catNames[it.categoryId].orEmpty())) }
+        }
+    }
+
+    private fun versionLabel(name: String, category: String): String {
+        val t = " ${name.uppercase()} | ${category.uppercase()} "
+        val tags = ArrayList<String>()
+        when {
+            Regex("""\b(4K|UHD|2160P?)\b""").containsMatchIn(t) -> tags.add(if (Regex("""\b(LIGHT|LITE)\b""").containsMatchIn(t)) "4K Light" else "4K")
+            Regex("""\b(1080P?|FHD|FULL ?HD)\b""").containsMatchIn(t) -> tags.add("1080p")
+            Regex("""\b(720P?|HD)\b""").containsMatchIn(t) -> tags.add("720p")
+            Regex("""\b(SD|480P?)\b""").containsMatchIn(t) -> tags.add("SD")
+        }
+        if (Regex("""\bHDR\b""").containsMatchIn(t)) tags.add("HDR")
+        if (Regex("""\b(DOLBY ?VISION|DV)\b""").containsMatchIn(t)) tags.add("Dolby Vision")
+        when {
+            Regex("""\bMULTI\b""").containsMatchIn(t) -> tags.add("MULTI")
+            Regex("""\bVOSTFR|VOST\b""").containsMatchIn(t) -> tags.add("VOSTFR")
+        }
+        return if (tags.isEmpty()) Tmdb.displayTitle(category).ifBlank { "Version" } else tags.joinToString(" · ")
+    }
+
     /** Tendances visibles (sans les catégories masquées ou verrouillées). */
     fun visibleTrendMovies(): List<Pair<TrendItem, Movie>> {
         val h = effectiveHidden(TYPE_MOVIE)

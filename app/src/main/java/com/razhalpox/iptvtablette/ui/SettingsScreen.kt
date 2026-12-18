@@ -649,7 +649,7 @@ private fun AboutSection(vm: AppViewModel) {
         Column {
             Text("Nexora", fontSize = 28.sp, fontWeight = FontWeight.Bold)
             Text("Version $version", color = Accent, fontSize = 16.sp)
-            Text("Lecteur IPTV personnel pour tablette", color = TextDim, fontSize = 14.sp)
+            Text("Lecteur IPTV personnel pour tablette et TV", color = TextDim, fontSize = 14.sp)
         }
     }
     Group("Mises à jour")

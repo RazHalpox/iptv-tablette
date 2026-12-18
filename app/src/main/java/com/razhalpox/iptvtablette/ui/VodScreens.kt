@@ -191,8 +191,11 @@ fun MovieDetailScreen(vm: AppViewModel, movie: Movie) {
     }
     // Casting, bande-annonce, résumé et image de TMDB
     val extra by produceState<com.razhalpox.iptvtablette.data.TmdbDetails?>(initialValue = null, movie.key) { value = vm.tmdbDetails(movie, null) }
+    // Autres versions du même film (1080p, 4K, 4K Light…) : on choisit celle à lancer
+    val versions by produceState(initialValue = emptyList<AppViewModel.MovieVersion>(), movie.key) { value = vm.movieVersions(movie) }
+    var chosen by remember(movie.key) { mutableStateOf(movie) }
     // relu à chaque retour du lecteur
-    val resume = remember(vm.stack.size) { vm.prefs.getResume(movie.key) }
+    val resume = remember(vm.stack.size, chosen.key) { vm.prefs.getResume(chosen.key) }
     val fav = vm.isFavorite(movie.key)
 
     Box(Modifier.fillMaxSize()) {
@@ -228,6 +231,17 @@ fun MovieDetailScreen(vm: AppViewModel, movie: Movie) {
                     ).joinToString("  ·  ")
                     if (meta.isNotBlank()) Text(meta, color = AccentBright, fontSize = 18.sp, fontWeight = FontWeight.Medium)
                 }
+                if (versions.size > 1) {
+                    Text("Version", color = TextDim, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+                    LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        items(versions) { v ->
+                            NxChip(
+                                v.label, { chosen = v.movie },
+                                filled = v.movie.key == chosen.key,
+                            )
+                        }
+                    }
+                }
                 Row(
                     horizontalArrangement = Arrangement.spacedBy(16.dp),
                     verticalAlignment = Alignment.CenterVertically,
@@ -243,12 +257,12 @@ fun MovieDetailScreen(vm: AppViewModel, movie: Movie) {
                     }
                     PrimaryButton(
                         if (resume > 0) "Reprendre à ${formatDuration(resume)}" else "Lecture",
-                        { vm.playMovie(movie) }, icon = Icons.Filled.PlayArrow, height = 58.dp,
+                        { vm.playMovie(chosen) }, icon = Icons.Filled.PlayArrow, height = 58.dp,
                         modifier = Modifier.focusRequester(playFocus),
                     )
                     if (resume > 0) {
                         GhostButton(
-                            "Depuis le début", { vm.prefs.setResume(movie.key, 0, 0); vm.playMovie(movie) },
+                            "Depuis le début", { vm.prefs.setResume(chosen.key, 0, 0); vm.playMovie(chosen) },
                             icon = Icons.Filled.Replay, height = 58.dp,
                         )
                     }

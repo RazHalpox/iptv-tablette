@@ -120,32 +120,9 @@ fun UpdateBanner(vm: AppViewModel) {
 @Composable
 fun UpdateSettings(vm: AppViewModel) {
     val context = LocalContext.current
-    var token by rememberSaveable { mutableStateOf(vm.githubToken) }
-    var show by remember { mutableStateOf(false) }
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        OutlinedTextField(
-            keyboardOptions = androidx.compose.foundation.text.KeyboardOptions.Default.tvKeyboard(),
-            value = token, onValueChange = { token = it.trim() },
-            label = { Text("Jeton GitHub (facultatif)") },
-            singleLine = true,
-            visualTransformation = if (show) VisualTransformation.None else PasswordVisualTransformation(),
-            trailingIcon = {
-                IconButton(onClick = { show = !show }) {
-                    Icon(if (show) Icons.Filled.VisibilityOff else Icons.Filled.Visibility, contentDescription = "Afficher le jeton")
-                }
-            },
-            modifier = Modifier.okShowsKeyboard().fillMaxWidth(),
-        )
-        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            Button(onClick = { vm.checkForUpdate(manual = true) }) {
-                Text("Vérifier maintenant")
-            }
-            OutlinedButton(onClick = { vm.setGithubTokenPref(token); vm.checkForUpdate(manual = true) }, enabled = token != vm.githubToken) {
-                Text("Enregistrer le jeton")
-            }
-            if (vm.githubToken.isNotBlank()) OutlinedButton(onClick = { token = ""; vm.setGithubTokenPref(""); vm.checkForUpdate(manual = true) }) {
-                Text("Retirer le jeton")
-            }
+        Button(onClick = { vm.checkForUpdate(manual = true) }) {
+            Text("Vérifier maintenant")
         }
         val s = vm.updateState
         val (msg, color) = when (s) {
@@ -176,9 +153,7 @@ fun UpdateSettings(vm: AppViewModel) {
             else -> Unit
         }
         Text(
-            "Le dépôt de Nexora est public : aucun jeton n'est nécessaire. Le jeton ne sert que si le dépôt redevient privé " +
-                "(github.com → Settings → Developer settings → Fine-grained tokens, accès à iptv-tablette, Contents en lecture seule).\n" +
-                "À la première installation, Android te demandera d'autoriser Nexora à installer des applis : accepte, puis appuie à nouveau sur Installer.",
+            "À la première installation, Android te demandera d'autoriser Nexora à installer des applis : accepte, puis appuie à nouveau sur Installer.",
             color = TextDim, fontSize = 13.sp, lineHeight = 18.sp,
         )
     }
