@@ -1,5 +1,6 @@
 package com.razhalpox.iptvtablette.ui
 
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.Image
 import androidx.compose.ui.res.painterResource
@@ -171,21 +172,47 @@ fun MainScreen(vm: AppViewModel) {
         // Retour (ou Gauche à la télécommande, ou le bouton menu) le fait revenir.
         val collapsed = vm.tab in COLLAPSING_TABS && vm.railCollapsed
         BackHandler(enabled = collapsed && vm.stack.size <= 1) { vm.railCollapsed = false }
-        Row(Modifier.fillMaxSize()) {
-            androidx.compose.animation.AnimatedVisibility(
-                visible = !collapsed,
-                enter = androidx.compose.animation.expandHorizontally(expandFrom = Alignment.Start) + androidx.compose.animation.fadeIn(),
-                exit = androidx.compose.animation.shrinkHorizontally(shrinkTowards = Alignment.Start) + androidx.compose.animation.fadeOut(),
-            ) {
-                SideRail(vm)
+        // Animation légère : la mise en page change une seule fois, le glissement est fait par la carte graphique
+        // (aucun recalcul de l'écran à chaque image, indispensable sur les boîtiers TV peu puissants)
+        val isTv = LocalIsTv.current
+        val progress by androidx.compose.animation.core.animateFloatAsState(
+            if (collapsed) 1f else 0f,
+            androidx.compose.animation.core.tween(if (isTv) 200 else 260, easing = androidx.compose.animation.core.FastOutSlowInEasing),
+            label = "menu",
+        )
+        val railW = RAIL_WIDTH
+        val railPx = with(LocalDensity.current) { railW.toPx() }
+        Box(Modifier.fillMaxSize()) {
+            Row(Modifier.fillMaxSize()) {
+                if (!collapsed) Spacer(Modifier.width(railW))
+                val menu = if (collapsed) RailMenu(vm.tab.label) { vm.railCollapsed = false } else null
+                androidx.compose.runtime.CompositionLocalProvider(LocalRailMenu provides menu) {
+                    MainContent(
+                        vm, tabHolder,
+                        Modifier
+                            .weight(1f)
+                            .graphicsLayer { translationX = if (collapsed) (1f - progress) * railPx else -progress * railPx },
+                    )
+                }
             }
-            val menu = if (collapsed) RailMenu(vm.tab.label) { vm.railCollapsed = false } else null
-            androidx.compose.runtime.CompositionLocalProvider(LocalRailMenu provides menu) {
-                MainContent(vm, tabHolder, Modifier.weight(1f))
+            // Le menu reste affiché le temps de glisser hors de l'écran
+            if (!collapsed || progress < 1f) {
+                Box(
+                    Modifier
+                        .width(railW)
+                        .fillMaxHeight()
+                        .graphicsLayer {
+                            translationX = -progress * railPx
+                            alpha = 1f - progress * 0.5f
+                        }
+                ) { SideRail(vm) }
             }
         }
     }
 }
+
+/** Largeur du menu de gauche. */
+val RAIL_WIDTH = 168.dp
 
 /** Rubriques où le menu de gauche s'efface au profit des catégories. */
 val COLLAPSING_TABS = setOf(Tab.LIVE, Tab.MOVIES, Tab.SERIES)
@@ -277,7 +304,7 @@ private val PHONE_TAB_LABELS = mapOf(Tab.LIVE to "TV", Tab.SEARCH to "Chercher")
 private fun SideRail(vm: AppViewModel) {
     Box(
         Modifier
-            .width(168.dp)
+            .width(RAIL_WIDTH)
             .fillMaxHeight()
             .background(RailBg)
             .clipToBounds()
