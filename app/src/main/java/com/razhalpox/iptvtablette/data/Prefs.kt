@@ -72,6 +72,14 @@ class Prefs(context: Context) {
         get() = sp.getBoolean("numeros", false)
         set(value) = sp.edit().putBoolean("numeros", value).apply()
 
+    /** Tri des films et des séries (numéro du mode, voir SortMode). */
+    var movieSort: Int
+        get() = sp.getInt("tri_films", 0)
+        set(value) = sp.edit().putInt("tri_films", value).apply()
+    var seriesSort: Int
+        get() = sp.getInt("tri_series", 0)
+        set(value) = sp.edit().putInt("tri_series", value).apply()
+
     var showNextProgramme: Boolean
         get() = sp.getBoolean("programme_suivant", true)
         set(value) = sp.edit().putBoolean("programme_suivant", value).apply()

@@ -89,6 +89,7 @@ data class Movie(
     val url: String,
     val added: Long,
     val tmdbId: Int = 0,
+    val year: Int = 0,
 )
 
 data class Series(
@@ -100,6 +101,8 @@ data class Series(
     val rating: String,
     val plot: String,
     val tmdbId: Int = 0,
+    val added: Long = 0L,   // dernière mise à jour chez le fournisseur (secondes)
+    val year: Int = 0,
 )
 
 data class Episode(

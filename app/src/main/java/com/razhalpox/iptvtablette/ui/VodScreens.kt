@@ -31,6 +31,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.Sort
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Replay
 import androidx.compose.material.icons.filled.Star
@@ -87,7 +88,8 @@ fun MoviesScreen(vm: AppViewModel) {
     }
     val categories = remember(vm.catalog, vm.favorites, vm.catOrders, vm.catHidden, vm.catLocked, vm.parentalUnlocked, vm.parentalPin) { vm.movieCategories() }
     val cat = vm.movieCategory.takeIf { id -> categories.any { it.id == id } } ?: CAT_ALL
-    val movies = remember(vm.catalog, cat, vm.favorites, vm.catHidden, vm.catLocked, vm.parentalUnlocked, vm.parentalPin) { vm.moviesFor(cat) }
+    val raw = remember(vm.catalog, cat, vm.favorites, vm.catHidden, vm.catLocked, vm.parentalUnlocked, vm.parentalPin) { vm.moviesFor(cat) }
+    val movies = remember(raw, vm.movieSort) { vm.sortMovies(raw, vm.movieSort) }
     Row(Modifier.fillMaxSize()) {
         var editing by rememberSaveable { mutableStateOf(false) }
         val catFocus = remember { androidx.compose.ui.focus.FocusRequester() }
@@ -105,12 +107,16 @@ fun MoviesScreen(vm: AppViewModel) {
             val state = rememberLazyGridState()
             var lastCat by rememberSaveable { mutableStateOf(cat) }
             LaunchedEffect(cat) { if (cat != lastCat) { state.scrollToItem(0); lastCat = cat } }
+            LaunchedEffect(vm.movieSort) { state.scrollToItem(0) }
             LazyVerticalGrid(
                 columns = GridCells.Adaptive(168.dp),
                 state = state,
                 contentPadding = PaddingValues(start = 10.dp, end = 12.dp, top = 10.dp, bottom = 16.dp),
                 modifier = Modifier.weight(1f),
             ) {
+                item(span = { androidx.compose.foundation.lazy.grid.GridItemSpan(maxLineSpan) }, key = "tri") {
+                    SortBar(vm.movieSort) { vm.setMovieSortPref(it) }
+                }
                 items(movies) { m ->
                     PosterCard(
                         title = m.name, image = m.poster, favorite = vm.isFavorite(m.key),
@@ -119,6 +125,24 @@ fun MoviesScreen(vm: AppViewModel) {
                     )
                 }
             }
+        }
+    }
+}
+
+/** Barre de tri au-dessus des affiches : par défaut, ajout récent, note, année, A → Z. */
+@Composable
+private fun SortBar(current: SortMode, onPick: (SortMode) -> Unit) {
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(start = 4.dp, bottom = 10.dp),
+    ) {
+        Icon(Icons.AutoMirrored.Filled.Sort, contentDescription = null, tint = TextDim, modifier = Modifier.size(22.dp))
+        Text("Trier", color = TextDim, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+        LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            items(SortMode.entries) { m -> NxChip(m.label, { onPick(m) }, filled = m == current) }
         }
     }
 }
@@ -306,7 +330,8 @@ fun SeriesScreen(vm: AppViewModel) {
     }
     val categories = remember(vm.catalog, vm.favorites, vm.catOrders, vm.catHidden, vm.catLocked, vm.parentalUnlocked, vm.parentalPin) { vm.seriesCategories() }
     val cat = vm.seriesCategory.takeIf { id -> categories.any { it.id == id } } ?: CAT_ALL
-    val list = remember(vm.catalog, cat, vm.favorites, vm.catHidden, vm.catLocked, vm.parentalUnlocked, vm.parentalPin) { vm.seriesFor(cat) }
+    val raw = remember(vm.catalog, cat, vm.favorites, vm.catHidden, vm.catLocked, vm.parentalUnlocked, vm.parentalPin) { vm.seriesFor(cat) }
+    val list = remember(raw, vm.seriesSort) { vm.sortSeries(raw, vm.seriesSort) }
     Row(Modifier.fillMaxSize()) {
         var editing by rememberSaveable { mutableStateOf(false) }
         val catFocus = remember { androidx.compose.ui.focus.FocusRequester() }
@@ -324,12 +349,16 @@ fun SeriesScreen(vm: AppViewModel) {
             val state = rememberLazyGridState()
             var lastCat by rememberSaveable { mutableStateOf(cat) }
             LaunchedEffect(cat) { if (cat != lastCat) { state.scrollToItem(0); lastCat = cat } }
+            LaunchedEffect(vm.seriesSort) { state.scrollToItem(0) }
             LazyVerticalGrid(
                 columns = GridCells.Adaptive(168.dp),
                 state = state,
                 contentPadding = PaddingValues(start = 10.dp, end = 12.dp, top = 10.dp, bottom = 16.dp),
                 modifier = Modifier.weight(1f),
             ) {
+                item(span = { androidx.compose.foundation.lazy.grid.GridItemSpan(maxLineSpan) }, key = "tri") {
+                    SortBar(vm.seriesSort) { vm.setSeriesSortPref(it) }
+                }
                 items(list) { s ->
                     PosterCard(
                         title = s.name, image = s.cover, favorite = vm.isFavorite(s.key),

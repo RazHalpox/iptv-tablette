@@ -14,7 +14,7 @@ import java.io.FileOutputStream
  * beaucoup sur les boîtiers TV, moins puissants qu'une tablette.
  */
 object CatalogStore {
-    private const val MAGIC = 0x4E58_4301 // « NXC » + version 1
+    private const val MAGIC = 0x4E58_4302 // « NXC » + version 2 (année et date d'ajout des séries)
 
     /** Le catalogue enregistré, s'il est plus récent que toutes ses sources ; null sinon (ou s'il est illisible). */
     fun readIfFresh(file: File, sources: List<File>): Catalog? {
@@ -54,12 +54,12 @@ object CatalogStore {
         o.writeInt(c.movies.size)
         for (m in c.movies) {
             o.str(m.key); o.str(m.streamId); o.str(m.name); o.str(m.poster); o.str(m.categoryId)
-            o.str(m.rating); o.str(m.ext); o.str(m.url); o.writeLong(m.added); o.writeInt(m.tmdbId)
+            o.str(m.rating); o.str(m.ext); o.str(m.url); o.writeLong(m.added); o.writeInt(m.tmdbId); o.writeInt(m.year)
         }
         o.writeInt(c.series.size)
         for (s in c.series) {
             o.str(s.key); o.str(s.seriesId); o.str(s.name); o.str(s.cover); o.str(s.categoryId)
-            o.str(s.rating); o.str(s.plot); o.writeInt(s.tmdbId)
+            o.str(s.rating); o.str(s.plot); o.writeInt(s.tmdbId); o.writeLong(s.added); o.writeInt(s.year)
         }
     }
 
@@ -104,7 +104,7 @@ object CatalogStore {
                 Movie(
                     key = i.s().orEmpty(), streamId = i.s().orEmpty(), name = i.s().orEmpty(), poster = i.s(),
                     categoryId = i.s().orEmpty(), rating = i.s().orEmpty(), ext = i.s().orEmpty(), url = i.s().orEmpty(),
-                    added = i.readLong(), tmdbId = i.readInt(),
+                    added = i.readLong(), tmdbId = i.readInt(), year = i.readInt(),
                 )
             )
         }
@@ -115,6 +115,7 @@ object CatalogStore {
                 Series(
                     key = i.s().orEmpty(), seriesId = i.s().orEmpty(), name = i.s().orEmpty(), cover = i.s(),
                     categoryId = i.s().orEmpty(), rating = i.s().orEmpty(), plot = i.s().orEmpty(), tmdbId = i.readInt(),
+                    added = i.readLong(), year = i.readInt(),
                 )
             )
         }

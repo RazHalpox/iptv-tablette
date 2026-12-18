@@ -75,6 +75,11 @@ data class RecEntry(val t: TrendItem, val movie: Movie?, val series: Series?) {
     val key: String get() = movie?.key ?: series?.key.orEmpty()
 }
 
+/** Tri des grilles de films et de séries. */
+enum class SortMode(val label: String) {
+    DEFAULT("Par défaut"), ADDED("Ajout récent"), RATING("Note"), YEAR("Année"), AZ("A → Z")
+}
+
 /** Une rangée de recommandations de l'accueil. */
 data class RecRow(val id: String, val title: String, val entries: List<RecEntry>)
 
@@ -381,6 +386,30 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     var liveCategory by mutableStateOf(prefs.lastLiveCategory.ifBlank { CAT_ALL })
     var movieCategory by mutableStateOf(CAT_ALL)
     var seriesCategory by mutableStateOf(CAT_ALL)
+
+    // ---------- Tri des films et séries ----------
+    var movieSort by mutableStateOf(SortMode.entries.getOrElse(prefs.movieSort) { SortMode.DEFAULT })
+        private set
+    var seriesSort by mutableStateOf(SortMode.entries.getOrElse(prefs.seriesSort) { SortMode.DEFAULT })
+        private set
+    fun setMovieSortPref(m: SortMode) { movieSort = m; prefs.movieSort = m.ordinal }
+    fun setSeriesSortPref(m: SortMode) { seriesSort = m; prefs.seriesSort = m.ordinal }
+
+    fun sortMovies(list: List<Movie>, mode: SortMode): List<Movie> = when (mode) {
+        SortMode.DEFAULT -> list
+        SortMode.ADDED -> list.sortedByDescending { it.added }
+        SortMode.RATING -> list.sortedByDescending { ratingValue(it.rating) ?: -1.0 }
+        SortMode.YEAR -> list.sortedWith(compareByDescending<Movie> { it.year }.thenByDescending { it.added })
+        SortMode.AZ -> list.map { it to Tmdb.norm(it.name) }.sortedBy { it.second }.map { it.first }
+    }
+
+    fun sortSeries(list: List<Series>, mode: SortMode): List<Series> = when (mode) {
+        SortMode.DEFAULT -> list
+        SortMode.ADDED -> list.sortedByDescending { it.added }
+        SortMode.RATING -> list.sortedByDescending { ratingValue(it.rating) ?: -1.0 }
+        SortMode.YEAR -> list.sortedWith(compareByDescending<Series> { it.year }.thenByDescending { it.added })
+        SortMode.AZ -> list.map { it to Tmdb.norm(it.name) }.sortedBy { it.second }.map { it.first }
+    }
 
     val stack = mutableStateListOf<Screen>()
 

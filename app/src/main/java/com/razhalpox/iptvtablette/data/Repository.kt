@@ -174,7 +174,7 @@ class Repository(context: Context) {
             val moviesJob = async { val movies = ArrayList<Movie>()
             JsonStream.readList(
                 vodF,
-                setOf("name", "stream_id", "stream_icon", "rating", "category_id", "container_extension", "added", "tmdb", "tmdb_id")
+                setOf("name", "stream_id", "stream_icon", "rating", "category_id", "container_extension", "added", "tmdb", "tmdb_id", "year")
             ) { m ->
                 val sid = m["stream_id"] ?: return@readList
                 movies.add(
@@ -184,13 +184,14 @@ class Repository(context: Context) {
                         rating = m["rating"] ?: "", ext = m["container_extension"] ?: "mp4", url = "",
                         added = m["added"]?.toLongOrNull() ?: 0L,
                         tmdbId = (m["tmdb"] ?: m["tmdb_id"])?.trim()?.toIntOrNull() ?: 0,
+                        year = yearNum(m["year"]) ?: yearNum(m["name"]) ?: 0,
                     )
                 )
             }
 
             movies }
             val seriesJob = async { val series = ArrayList<Series>()
-            JsonStream.readList(serF, setOf("name", "series_id", "cover", "rating", "category_id", "plot", "tmdb", "tmdb_id")) { m ->
+            JsonStream.readList(serF, setOf("name", "series_id", "cover", "rating", "category_id", "plot", "tmdb", "tmdb_id", "last_modified", "releaseDate", "release_date", "year")) { m ->
                 val sid = m["series_id"] ?: return@readList
                 series.add(
                     Series(
@@ -198,6 +199,8 @@ class Repository(context: Context) {
                         cover = m["cover"]?.ifBlank { null }, categoryId = m["category_id"] ?: "",
                         rating = m["rating"] ?: "", plot = m["plot"] ?: "",
                         tmdbId = (m["tmdb"] ?: m["tmdb_id"])?.trim()?.toIntOrNull() ?: 0,
+                        added = m["last_modified"]?.trim()?.toLongOrNull() ?: 0L,
+                        year = yearNum(m["releaseDate"]) ?: yearNum(m["release_date"]) ?: yearNum(m["year"]) ?: yearNum(m["name"]) ?: 0,
                     )
                 )
             }
@@ -208,6 +211,10 @@ class Repository(context: Context) {
         withContext(Dispatchers.IO) { CatalogStore.write(store, decoded) }
         return decoded
     }
+
+    private val yearRx = Regex("""(?<!\d)(19[2-9]\d|20[0-4]\d)(?!\d)""")
+    /** Année trouvée dans un champ (« 2024-05-01 », « 2024 », « Titre (2024) »), null sinon. */
+    private fun yearNum(s: String?): Int? = s?.let { yearRx.find(it)?.value?.toIntOrNull() }
 
     // ---------- Adresses de lecture ----------
 
