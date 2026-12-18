@@ -14,6 +14,7 @@ import com.razhalpox.iptvtablette.ui.LocalIsTv
 import androidx.compose.material.icons.filled.DateRange
 import com.razhalpox.iptvtablette.data.CrashGuard
 import com.razhalpox.iptvtablette.ui.focusRing
+import com.razhalpox.iptvtablette.ui.pillClickable
 
 import android.app.Activity
 import android.content.Context
@@ -1209,9 +1210,10 @@ private fun RoundButton(icon: ImageVector, desc: String, sizeDp: Int, modifier: 
     Box(
         modifier
             .size(sizeDp.dp)
+            .focusRing((sizeDp / 2).dp)
             .clip(CircleShape)
             .background(Color.Black.copy(alpha = 0.45f))
-            .clickable(onClick = onClick),
+            .pillClickable(onClick),
         contentAlignment = Alignment.Center,
     ) {
         Icon(icon, contentDescription = desc, tint = Color.White, modifier = Modifier.size((sizeDp * 0.6f).dp))

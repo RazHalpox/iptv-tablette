@@ -125,7 +125,8 @@ private class TvFocusNode(private val source: InteractionSource) : Modifier.Node
 
 private fun drawFocusRing(scope: ContentDrawScope, corner: Dp, fill: Boolean = true) = with(scope) {
     val w = 3.5.dp.toPx()
-    val c = corner.toPx()
+    // jamais plus arrondi que la forme elle-même (une pastille = demi-hauteur)
+    val c = minOf(corner.toPx(), size.height / 2f, size.width / 2f)
     if (fill) drawRoundRect(Color.White.copy(alpha = 0.14f), cornerRadius = CornerRadius(c, c))
     // halo autour du contour : on repère la sélection d'un coup d'œil, même de loin
     for (i in 1..3) {

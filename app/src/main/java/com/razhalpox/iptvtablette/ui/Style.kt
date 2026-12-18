@@ -3,6 +3,8 @@ package com.razhalpox.iptvtablette.ui
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.runtime.remember
+import androidx.compose.ui.composed
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -108,6 +110,19 @@ fun Modifier.selection(corner: Dp = 14.dp, glowRadius: Dp = 16.dp): Modifier {
         .border(1.5.dp, AccentBright.copy(alpha = 0.9f), shape)
 }
 
+/**
+ * Clic d'une pastille : sur boîtier TV, le contour de sélection est dessiné par focusRing (placé avant
+ * le découpage arrondi, donc il épouse la forme) au lieu de l'effet standard, qui se faisait rogner aux bouts.
+ */
+internal fun Modifier.pillClickable(onClick: () -> Unit): Modifier = composed {
+    val tv = LocalIsTv.current
+    clickable(
+        interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() },
+        indication = if (tv) null else androidx.compose.foundation.LocalIndication.current,
+        onClick = onClick,
+    )
+}
+
 /** Bouton principal (Lecture) : dégradé bleu électrique → cyan lumineux. */
 @Composable
 fun PrimaryButton(
@@ -122,9 +137,10 @@ fun PrimaryButton(
         modifier
             .height(height)
             .glow(Accent, 16.dp, height / 2, 0.30f)
+            .focusRing(height / 2)
             .clip(shape)
             .background(PlayBrush)
-            .clickable(onClick = onClick)
+            .pillClickable(onClick)
             .padding(horizontal = 28.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -151,10 +167,11 @@ fun GhostButton(
     Row(
         modifier
             .height(height)
+            .focusRing(height / 2)
             .clip(shape)
             .background(if (accent) Accent.copy(alpha = 0.06f) else Color.White.copy(alpha = 0.08f))
             .border(if (accent) 1.5.dp else 1.dp, if (accent) AccentBright.copy(alpha = 0.8f) else Color.White.copy(alpha = 0.22f), shape)
-            .clickable(onClick = onClick)
+            .pillClickable(onClick)
             .padding(horizontal = 24.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = androidx.compose.foundation.layout.Arrangement.Center,
@@ -189,9 +206,10 @@ fun NxChip(
     }
     Box(
         modifier
+            .focusRing(100.dp)
             .then(m)
             .clip(shape)
-            .clickable(onClick = onClick)
+            .pillClickable(onClick)
             .padding(horizontal = 18.dp, vertical = 9.dp),
         contentAlignment = Alignment.Center,
     ) {
