@@ -29,6 +29,11 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
@@ -116,7 +121,9 @@ fun AppRoot(vm: AppViewModel) {
         holder.SaveableStateProvider(key) {
             when (screen) {
                 is Screen.Setup -> Box(Modifier.safeDrawingPadding()) { SetupScreen(vm, screen.editIndex) }
-                Screen.Main -> Box(Modifier.safeDrawingPadding()) { MainScreen(vm) }
+                // Tablette / TV : le menu de gauche descend jusqu'en bas de l'écran (sous la barre de gestes),
+                // seul le contenu évite les barres système
+                Screen.Main -> Box(if (LocalIsPhone.current) Modifier.safeDrawingPadding() else Modifier) { MainScreen(vm) }
                 is Screen.Player -> PlayerScreen(vm, screen.request)
                 is Screen.MovieDetail -> Box(Modifier.safeDrawingPadding()) { MovieDetailScreen(vm, screen.movie) }
                 is Screen.SeriesDetail -> Box(Modifier.safeDrawingPadding()) { SeriesDetailScreen(vm, screen.series) }
@@ -190,7 +197,7 @@ fun MainScreen(vm: AppViewModel) {
         val railW = RAIL_WIDTH
         val railPx = with(LocalDensity.current) { railW.toPx() }
         Box(Modifier.fillMaxSize()) {
-            Row(Modifier.fillMaxSize()) {
+            Row(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing)) {
                 if (!collapsed) Spacer(Modifier.width(railW))
                 val menu = if (collapsed) RailMenu(vm.tab.label) { vm.railCollapsed = false } else null
                 androidx.compose.runtime.CompositionLocalProvider(LocalRailMenu provides menu) {
@@ -325,6 +332,7 @@ private fun SideRail(vm: AppViewModel) {
         Column(
             Modifier
                 .fillMaxSize()
+                .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Vertical))
                 .padding(vertical = 14.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
