@@ -671,13 +671,16 @@ fun PlayerScreen(vm: AppViewModel, request: PlayRequest) {
         if (vod != null && vm.autoNextEpisode) nextEp = vm.nextEpisodeFor(vod)
     }
     // Dans les 20 dernières secondes : la carte apparaît, compte à rebours de 10 s puis lancement
-    LaunchedEffect(nextEp, position, duration) {
+    // (la position est suivie dans l'effet, pas en clé : sinon tout le lecteur se recomposait deux fois par seconde)
+    LaunchedEffect(nextEp) {
         val n = nextEp ?: return@LaunchedEffect
-        if (nextCancelled || nextLaunched || duration < 120_000) return@LaunchedEffect
-        if (duration - position <= 20_000 && nextShownAt == 0L) nextShownAt = System.currentTimeMillis()
-        if (nextShownAt > 0 && System.currentTimeMillis() - nextShownAt >= 10_000) {
-            nextLaunched = true
-            n.play()
+        androidx.compose.runtime.snapshotFlow { position to duration }.collect { (pos, dur) ->
+            if (nextCancelled || nextLaunched || dur < 120_000) return@collect
+            if (dur - pos <= 20_000 && nextShownAt == 0L) nextShownAt = System.currentTimeMillis()
+            if (nextShownAt > 0 && System.currentTimeMillis() - nextShownAt >= 10_000) {
+                nextLaunched = true
+                n.play()
+            }
         }
     }
 

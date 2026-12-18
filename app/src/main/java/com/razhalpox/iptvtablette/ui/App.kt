@@ -189,7 +189,7 @@ fun MainScreen(vm: AppViewModel) {
         // Animation légère : la mise en page change une seule fois, le glissement est fait par la carte graphique
         // (aucun recalcul de l'écran à chaque image, indispensable sur les boîtiers TV peu puissants)
         val isTv = LocalIsTv.current
-        val progress by androidx.compose.animation.core.animateFloatAsState(
+        val progressState = androidx.compose.animation.core.animateFloatAsState(
             if (collapsed) 1f else 0f,
             androidx.compose.animation.core.tween(if (isTv) 200 else 260, easing = androidx.compose.animation.core.FastOutSlowInEasing),
             label = "menu",
@@ -205,17 +205,24 @@ fun MainScreen(vm: AppViewModel) {
                         vm, tabHolder,
                         Modifier
                             .weight(1f)
-                            .graphicsLayer { translationX = if (collapsed) (1f - progress) * railPx else -progress * railPx },
+                            .graphicsLayer {
+                                val progress = progressState.value
+                                translationX = if (collapsed) (1f - progress) * railPx else -progress * railPx
+                            },
                     )
                 }
             }
             // Le menu reste affiché le temps de glisser hors de l'écran
-            if (!collapsed || progress < 1f) {
+            // La position de l'animation n'est lue qu'au dessin (graphicsLayer) : l'écran n'est pas
+            // recomposé à chaque image du glissement, seulement quand le menu finit de sortir.
+            val railGone by remember { androidx.compose.runtime.derivedStateOf { progressState.value >= 1f } }
+            if (!collapsed || !railGone) {
                 Box(
                     Modifier
                         .width(railW)
                         .fillMaxHeight()
                         .graphicsLayer {
+                            val progress = progressState.value
                             translationX = -progress * railPx
                             alpha = 1f - progress * 0.5f
                         }
