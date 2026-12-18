@@ -222,6 +222,14 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     fun setTextScalePref(v: Int) { textScale = v; prefs.textScale = v }
     fun setAccentPref(v: Int) { accentIndex = v; prefs.accentIndex = v; applyAccent(v) }
     fun setShowChannelNumbersPref(v: Boolean) { showChannelNumbers = v; prefs.showChannelNumbers = v }
+
+    /** Catégories affichées en tête de TV en direct (1 Toutes les chaînes, 2 Favoris, 4 Récentes). */
+    var liveHeads by androidx.compose.runtime.mutableIntStateOf(prefs.liveHeads)
+        private set
+    fun setLiveHeadPref(bit: Int, on: Boolean) {
+        liveHeads = if (on) liveHeads or bit else liveHeads and bit.inv()
+        prefs.liveHeads = liveHeads
+    }
     fun setShowNextProgrammePref(v: Boolean) { showNextProgramme = v; prefs.showNextProgramme = v }
     fun setBufferSizePref(v: Int) { bufferSize = v; prefs.bufferSize = v }
     fun setVlcHardwarePref(v: Boolean) { vlcHardware = v; prefs.vlcHardware = v }
@@ -619,8 +627,11 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     fun liveCategories(): List<Category> {
         if (catalog == null) return emptyList()
-        return listOf(Category(CAT_ALL, "Toutes les chaînes"), Category(CAT_FAV, "Favoris"), Category(CAT_RECENT, "Récentes")) +
-            orderedCategories(TYPE_LIVE, false)
+        val heads = ArrayList<Category>(3)
+        if (liveHeads and 1 != 0) heads.add(Category(CAT_ALL, "Toutes les chaînes"))
+        if (liveHeads and 2 != 0) heads.add(Category(CAT_FAV, "Favoris"))
+        if (liveHeads and 4 != 0) heads.add(Category(CAT_RECENT, "Récentes"))
+        return heads + orderedCategories(TYPE_LIVE, false)
     }
 
     fun channelsFor(catId: String): List<Channel> {

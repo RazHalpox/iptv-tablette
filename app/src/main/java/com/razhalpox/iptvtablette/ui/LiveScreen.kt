@@ -49,8 +49,9 @@ fun LiveScreen(vm: AppViewModel) {
         EmptyMessage(if (vm.loadingMessage != null) "Chargement des chaînes…" else "Aucune chaîne chargée. Va dans Réglages pour actualiser.")
         return
     }
-    val categories = remember(vm.catalog, vm.favorites, vm.recents, vm.catOrders, vm.catHidden, vm.catLocked, vm.parentalUnlocked, vm.parentalPin) { vm.liveCategories() }
-    val cat = vm.liveCategory.takeIf { id -> categories.any { it.id == id } } ?: CAT_ALL
+    val categories = remember(vm.catalog, vm.favorites, vm.recents, vm.catOrders, vm.catHidden, vm.catLocked, vm.parentalUnlocked, vm.parentalPin, vm.liveHeads) { vm.liveCategories() }
+    // Catégorie enregistrée, sinon la première affichée (« Toutes les chaînes » peut être masquée)
+    val cat = vm.liveCategory.takeIf { id -> categories.any { it.id == id } } ?: categories.firstOrNull()?.id ?: CAT_ALL
     val channels = remember(vm.catalog, cat, vm.favorites, vm.recents, vm.catHidden, vm.catLocked, vm.parentalUnlocked, vm.parentalPin) { vm.channelsFor(cat) }
 
     Row(Modifier.fillMaxSize()) {

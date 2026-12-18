@@ -431,6 +431,9 @@ private fun AppearanceSection(vm: AppViewModel) {
         }
     }
     Group("Listes de chaînes")
+    SetSwitch("Afficher « Toutes les chaînes »", "En tête des catégories de TV en direct", vm.liveHeads and 1 != 0) { vm.setLiveHeadPref(1, it) }
+    SetSwitch("Afficher « Favoris »", "En tête des catégories de TV en direct", vm.liveHeads and 2 != 0) { vm.setLiveHeadPref(2, it) }
+    SetSwitch("Afficher « Récentes »", "En tête des catégories de TV en direct", vm.liveHeads and 4 != 0) { vm.setLiveHeadPref(4, it) }
     SetSwitch("Afficher les numéros de chaîne", null, vm.showChannelNumbers) { vm.setShowChannelNumbersPref(it) }
     SetSwitch("Afficher le programme suivant", "Sous le programme en cours, dans la liste des chaînes", vm.showNextProgramme) {
         vm.setShowNextProgrammePref(it)

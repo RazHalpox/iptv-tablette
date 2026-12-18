@@ -63,6 +63,11 @@ class Prefs(context: Context) {
         get() = sp.getInt("couleur_theme", 0)
         set(value) = sp.edit().putInt("couleur_theme", value).apply()
 
+    /** Catégories en tête de TV en direct : 1 = Toutes les chaînes, 2 = Favoris, 4 = Récentes (toutes par défaut). */
+    var liveHeads: Int
+        get() = sp.getInt("tetes_direct", 7)
+        set(value) = sp.edit().putInt("tetes_direct", value).apply()
+
     var showChannelNumbers: Boolean
         get() = sp.getBoolean("numeros", false)
         set(value) = sp.edit().putBoolean("numeros", value).apply()
