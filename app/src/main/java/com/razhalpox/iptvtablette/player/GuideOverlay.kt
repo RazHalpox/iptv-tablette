@@ -39,6 +39,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
@@ -104,11 +106,14 @@ fun GuideOverlay(
     }
     // On ne dessine que les programmes autour de la partie visible
     val viewHour by remember { derivedStateOf { (hScroll.value / pxPerMin / 60f).toLong() } }
-    val visFrom = gridStart + (viewHour - 2) * 60 * MIN
-    val visTo = gridStart + (viewHour + 5) * 60 * MIN
+    val visFrom = gridStart + (viewHour - 1) * 60 * MIN
+    val visTo = gridStart + (viewHour + 4) * 60 * MIN
 
     val categoryNames = remember(vm.catalog) { vm.liveCategories().associate { it.id to it.name } }
-    var focused by remember { mutableStateOf(playingIndex to vm.nowProgramme(channels[playingIndex])) }
+    // Lu uniquement par la fiche du haut : bouger la sélection ne redessine pas toute la grille
+    val focused = remember { mutableStateOf(playingIndex to vm.nowProgramme(channels[playingIndex])) }
+    // Touche maintenue : on limite la cadence, sinon les déplacements s'accumulent et le guide décroche
+    var lastMove by remember { mutableStateOf(0L) }
     val startFocus = remember { FocusRequester() }
     val listState = rememberLazyListState(initialFirstVisibleItemIndex = (playingIndex - 3).coerceAtLeast(0))
     LaunchedEffect(Unit) {
@@ -124,50 +129,7 @@ fun GuideOverlay(
                 .height(GUIDE_VIDEO_H + GUIDE_VIDEO_PAD * 2)
         ) {
             Spacer(Modifier.width(GUIDE_VIDEO_W + GUIDE_VIDEO_PAD * 2))
-            Box(
-                Modifier
-                    .weight(1f)
-                    .fillMaxHeight()
-                    .background(Bg)
-                    .padding(top = GUIDE_VIDEO_PAD, end = 28.dp, bottom = 12.dp)
-            ) {
-                val (ci, p) = focused
-                val ch = channels.getOrNull(ci)
-                Column {
-                    Text(
-                        p?.title ?: ch?.name.orEmpty(), color = Color.White, fontSize = 26.sp, fontWeight = FontWeight.Bold,
-                        maxLines = 1, overflow = TextOverflow.Ellipsis,
-                    )
-                    if (p != null) {
-                        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 6.dp)) {
-                            Text(
-                                "${formatDay(p.start).replaceFirstChar { it.uppercase() }}, ${formatTime(p.start)} – ${formatTime(p.stop)}",
-                                color = Color(0xFFDCE3EC), fontSize = 16.sp,
-                            )
-                            if (p.start <= now && p.stop > now) {
-                                Spacer(Modifier.width(14.dp))
-                                GlowProgress(((now - p.start).toFloat() / (p.stop - p.start)), Modifier.width(90.dp))
-                                Spacer(Modifier.width(10.dp))
-                                Text("${((p.stop - now) / MIN).coerceAtLeast(1)} min", color = Color(0xFFDCE3EC), fontSize = 16.sp)
-                            }
-                        }
-                        if (p.desc.isNotBlank()) {
-                            Text(
-                                p.desc, color = Color(0xFFC9D1DC), fontSize = 15.sp, lineHeight = 21.sp, maxLines = 6,
-                                overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 10.dp),
-                            )
-                        }
-                    } else {
-                        Text("Pas d'informations de programme.", color = TextDim, fontSize = 16.sp, modifier = Modifier.padding(top = 8.dp))
-                    }
-                }
-                if (ch != null) {
-                    Column(Modifier.align(Alignment.TopEnd), horizontalAlignment = Alignment.End) {
-                        if (vm.isFavorite(ch.key)) Icon(Icons.Filled.Star, contentDescription = "Favori", tint = Color(0xFFFFC94D), modifier = Modifier.size(22.dp))
-                        Text(categoryNames[ch.categoryId].orEmpty(), color = Color(0xFFDCE3EC), fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
-                    }
-                }
-            }
+            GuideDetails(vm, channels, focused, categoryNames, now, Modifier.weight(1f))
         }
 
         // ---- Grille ----
@@ -212,7 +174,19 @@ fun GuideOverlay(
                 }
             }
 
-            Box(Modifier.fillMaxSize()) {
+            Box(
+                Modifier
+                    .fillMaxSize()
+                    .onPreviewKeyEvent { e ->
+                        val code = e.nativeKeyEvent.keyCode
+                        if (code != android.view.KeyEvent.KEYCODE_DPAD_UP && code != android.view.KeyEvent.KEYCODE_DPAD_DOWN) return@onPreviewKeyEvent false
+                        if (e.nativeKeyEvent.action != android.view.KeyEvent.ACTION_DOWN) return@onPreviewKeyEvent false
+                        val t = android.os.SystemClock.uptimeMillis()
+                        if (e.nativeKeyEvent.repeatCount > 0 && t - lastMove < 110) return@onPreviewKeyEvent true
+                        lastMove = t
+                        false
+                    }
+            ) {
                 LazyColumn(state = listState, modifier = Modifier.fillMaxSize()) {
                     itemsIndexed(channels) { index, ch ->
                         var rowFocused by remember { mutableStateOf(false) }
@@ -262,7 +236,7 @@ fun GuideOverlay(
                                                 .offset { IntOffset(hScroll.value, 0) }
                                                 .width(with(density) { (hScroll.viewportSize.coerceAtLeast(1)).toDp() })
                                                 .then(if (playing) Modifier.focusRequester(startFocus) else Modifier),
-                                            onFocus = { focused = index to null },
+                                            onFocus = { focused.value = index to null },
                                             onClick = { onZap(index) },
                                         )
                                     } else {
@@ -276,7 +250,7 @@ fun GuideOverlay(
                                                     .offset(x = xOf(s))
                                                     .width(G_DP_PER_MIN * ((e - s).toFloat() / MIN))
                                                     .then(if (playing && isNow) Modifier.focusRequester(startFocus) else Modifier),
-                                                onFocus = { focused = index to p },
+                                                onFocus = { focused.value = index to p },
                                                 onClick = {
                                                     when {
                                                         p.stop <= now && vm.canCatchup(ch, p) -> onCatchup(ch, p)
@@ -312,6 +286,61 @@ fun GuideOverlay(
     }
 }
 
+/** Fiche du programme sélectionné (en haut à droite). Seule elle se redessine quand la sélection bouge. */
+@Composable
+private fun GuideDetails(
+    vm: AppViewModel,
+    channels: List<Channel>,
+    focused: androidx.compose.runtime.State<Pair<Int, Programme?>>,
+    categoryNames: Map<String, String>,
+    now: Long,
+    modifier: Modifier,
+) {
+    Box(
+        modifier
+            .fillMaxHeight()
+            .background(Bg)
+            .padding(top = GUIDE_VIDEO_PAD, end = 28.dp, bottom = 12.dp)
+    ) {
+        val (ci, p) = focused.value
+        val ch = channels.getOrNull(ci)
+        Column {
+            Text(
+                p?.title ?: ch?.name.orEmpty(), color = Color.White, fontSize = 26.sp, fontWeight = FontWeight.Bold,
+                maxLines = 1, overflow = TextOverflow.Ellipsis,
+            )
+            if (p != null) {
+                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 6.dp)) {
+                    Text(
+                        "${formatDay(p.start).replaceFirstChar { it.uppercase() }}, ${formatTime(p.start)} – ${formatTime(p.stop)}",
+                        color = Color(0xFFDCE3EC), fontSize = 16.sp,
+                    )
+                    if (p.start <= now && p.stop > now) {
+                        Spacer(Modifier.width(14.dp))
+                        GlowProgress(((now - p.start).toFloat() / (p.stop - p.start)), Modifier.width(90.dp))
+                        Spacer(Modifier.width(10.dp))
+                        Text("${((p.stop - now) / MIN).coerceAtLeast(1)} min", color = Color(0xFFDCE3EC), fontSize = 16.sp)
+                    }
+                }
+                if (p.desc.isNotBlank()) {
+                    Text(
+                        p.desc, color = Color(0xFFC9D1DC), fontSize = 15.sp, lineHeight = 21.sp, maxLines = 6,
+                        overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 10.dp),
+                    )
+                }
+            } else {
+                Text("Pas d'informations de programme.", color = TextDim, fontSize = 16.sp, modifier = Modifier.padding(top = 8.dp))
+            }
+        }
+        if (ch != null) {
+            Column(Modifier.align(Alignment.TopEnd), horizontalAlignment = Alignment.End) {
+                if (vm.isFavorite(ch.key)) Icon(Icons.Filled.Star, contentDescription = "Favori", tint = Color(0xFFFFC94D), modifier = Modifier.size(22.dp))
+                Text(categoryNames[ch.categoryId].orEmpty(), color = Color(0xFFDCE3EC), fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+            }
+        }
+    }
+}
+
 @Composable
 private fun GuideCell(
     title: String,
@@ -323,20 +352,22 @@ private fun GuideCell(
 ) {
     var isFocused by remember { mutableStateOf(false) }
     val shape = RoundedCornerShape(6.dp)
+    val fill = when {
+        isFocused -> Color(0xFF5DB6E0)
+        now -> Color(0xFF1D4A66)
+        past -> Color(0xFF111B25)
+        else -> Color(0xFF16222E)
+    }
+    val line = if (isFocused) AccentBright else Separator
     Box(
         modifier
             .fillMaxHeight()
             .padding(horizontal = 1.dp, vertical = 2.dp)
-            .clip(shape)
-            .background(
-                when {
-                    isFocused -> Color(0xFF5DB6E0)
-                    now -> Color(0xFF1D4A66)
-                    past -> Color(0xFF111B25)
-                    else -> Color(0xFF16222E)
-                }
-            )
-            .border(1.dp, if (isFocused) AccentBright else Separator, shape)
+            .drawBehind {
+                val r = androidx.compose.ui.geometry.CornerRadius(6.dp.toPx())
+                drawRoundRect(fill, cornerRadius = r)
+                drawRoundRect(line, cornerRadius = r, style = androidx.compose.ui.graphics.drawscope.Stroke(1.dp.toPx()))
+            }
             .onFocusChanged {
                 isFocused = it.isFocused
                 if (it.isFocused) onFocus()

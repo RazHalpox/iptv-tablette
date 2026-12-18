@@ -1017,17 +1017,28 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     // ---------- Recherche ----------
 
+    /** Noms déjà normalisés (minuscules, sans accents), calculés une fois par catalogue : la recherche ne refait plus ce travail à chaque lettre. */
+    private class SearchIndex(val cat: Catalog, val channels: Array<String>, val movies: Array<String>, val series: Array<String>)
+    @Volatile private var searchIndex: SearchIndex? = null
+
     suspend fun search(query: String): SearchResults = withContext(Dispatchers.Default) {
         val q = normalize(query)
         val cat = catalog
         if (q.length < 2 || cat == null) return@withContext SearchResults(emptyList(), emptyList(), emptyList())
-        val lc = lockedNow(TYPE_LIVE)
-        val lm = lockedNow(TYPE_MOVIE)
-        val ls = lockedNow(TYPE_SERIES)
+        val idx = searchIndex?.takeIf { it.cat === cat } ?: coroutineScope {
+            val c = async { Array(cat.channels.size) { normalize(cat.channels[it].name) } }
+            val m = async { Array(cat.movies.size) { normalize(cat.movies[it].name) } }
+            val s = async { Array(cat.series.size) { normalize(cat.series[it].name) } }
+            SearchIndex(cat, c.await(), m.await(), s.await()).also { searchIndex = it }
+        }
+        // Uniquement dans les groupes visibles (ni masqués, ni verrouillés par le contrôle parental)
+        val hc = effectiveHidden(TYPE_LIVE)
+        val hm = effectiveHidden(TYPE_MOVIE)
+        val hs = effectiveHidden(TYPE_SERIES)
         SearchResults(
-            cat.channels.asSequence().filter { it.categoryId !in lc && normalize(it.name).contains(q) }.take(100).toList(),
-            cat.movies.asSequence().filter { it.categoryId !in lm && normalize(it.name).contains(q) }.take(100).toList(),
-            cat.series.asSequence().filter { it.categoryId !in ls && normalize(it.name).contains(q) }.take(100).toList(),
+            cat.channels.indices.asSequence().filter { cat.channels[it].categoryId !in hc && idx.channels[it].contains(q) }.map { cat.channels[it] }.take(100).toList(),
+            cat.movies.indices.asSequence().filter { cat.movies[it].categoryId !in hm && idx.movies[it].contains(q) }.map { cat.movies[it] }.take(100).toList(),
+            cat.series.indices.asSequence().filter { cat.series[it].categoryId !in hs && idx.series[it].contains(q) }.map { cat.series[it] }.take(100).toList(),
         )
     }
 
