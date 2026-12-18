@@ -862,6 +862,10 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         private set
     private var trendRaw: Pair<List<TrendItem>, List<TrendItem>>? = null
     private var trendFetchedAt = 0L
+    private val trendFile get() = java.io.File(getApplication<Application>().filesDir, "tendances.json")
+    /** Vrai pendant la recherche des tendances : l'accueil garde la place du bandeau au lieu d'afficher autre chose entre-temps. */
+    var trendLoading by mutableStateOf(false)
+        private set
     private var indexedCatalog: Catalog? = null
 
     /** Index pour retrouver les films et séries tendance dans le catalogue (calculés une fois par catalogue). */
@@ -896,12 +900,21 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             trendMovies = emptyList(); trendSeries = emptyList(); trendStatus = ""
             return
         }
+        trendLoading = true
         viewModelScope.launch {
             try {
+                if (trendRaw == null) {
+                    // Tendances déjà téléchargées lors d'un lancement précédent
+                    withContext(Dispatchers.IO) { com.razhalpox.iptvtablette.data.TrendCache.load(trendFile) }?.let { (m, s, t) ->
+                        trendRaw = m to s
+                        trendFetchedAt = t
+                    }
+                }
                 val raw = trendRaw?.takeIf { System.currentTimeMillis() - trendFetchedAt < 6 * 3600_000L }
                     ?: (Tmdb.trending(key, tv = false) to Tmdb.trending(key, tv = true)).also {
                         trendRaw = it
                         trendFetchedAt = System.currentTimeMillis()
+                        withContext(Dispatchers.IO) { com.razhalpox.iptvtablette.data.TrendCache.save(trendFile, it.first, it.second, trendFetchedAt) }
                     }
                 val (mv, tv) = withContext(Dispatchers.Default) {
                     ensureTitleIndexes(cat)
@@ -919,6 +932,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 throw e
             } catch (e: Exception) {
                 trendStatus = e.message ?: "Tendances indisponibles."
+            } finally {
+                trendLoading = false
             }
         }
     }

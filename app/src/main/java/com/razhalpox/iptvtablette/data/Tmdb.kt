@@ -20,6 +20,41 @@ data class TrendItem(
     val rating: Double,
 )
 
+/** Copie locale des tendances téléchargées (pour les avoir dès le lancement suivant). */
+object TrendCache {
+    fun save(file: java.io.File, movies: List<TrendItem>, series: List<TrendItem>, time: Long) {
+        try {
+            fun arr(l: List<TrendItem>) = org.json.JSONArray().apply {
+                l.forEach { t ->
+                    put(
+                        org.json.JSONObject()
+                            .put("id", t.tmdbId).put("tv", t.isTv).put("t", t.title).put("o", t.originalTitle)
+                            .put("y", t.year).put("d", t.overview).put("b", t.backdrop ?: "").put("p", t.poster ?: "").put("r", t.rating)
+                    )
+                }
+            }
+            file.writeText(org.json.JSONObject().put("time", time).put("m", arr(movies)).put("s", arr(series)).toString())
+        } catch (_: Exception) {
+        }
+    }
+
+    fun load(file: java.io.File): Triple<List<TrendItem>, List<TrendItem>, Long>? = try {
+        if (!file.exists()) null else {
+            val o = org.json.JSONObject(file.readText())
+            fun list(a: org.json.JSONArray) = (0 until a.length()).map { i ->
+                val j = a.getJSONObject(i)
+                TrendItem(
+                    j.optInt("id"), j.optBoolean("tv"), j.optString("t"), j.optString("o"), j.optString("y"), j.optString("d"),
+                    j.optString("b").ifBlank { null }, j.optString("p").ifBlank { null }, j.optDouble("r", 0.0),
+                )
+            }
+            Triple(list(o.getJSONArray("m")), list(o.getJSONArray("s")), o.optLong("time"))
+        }
+    } catch (_: Exception) {
+        null
+    }
+}
+
 /** Tendances mondiales de la semaine (The Movie Database), en français. */
 object Tmdb {
     private const val IMG = "https://image.tmdb.org/t/p/"

@@ -68,6 +68,7 @@ import com.razhalpox.iptvtablette.data.Series
 import kotlinx.coroutines.delay
 
 private val HERO_H = 460.dp
+private val TOP_ROW_H = 290.dp
 private val ROW_PAD = PaddingValues(horizontal = 28.dp)
 
 /** Accueil façon plateforme de streaming : film à la une puis rangées qui défilent. */
@@ -80,7 +81,7 @@ fun HomeScreen(vm: AppViewModel) {
     val k = listOf(vm.catalog, vm.favorites, vm.catOrders, vm.catHidden, vm.catLocked, vm.parentalUnlocked, vm.parentalPin)
     val trendM = remember(k, vm.trendMovies) { vm.visibleTrendMovies() }
     val trendS = remember(k, vm.trendSeries) { vm.visibleTrendSeries() }
-    val hero = remember(k, trendM, trendS, vm.heroInfo.size) { buildHero(vm, trendM, trendS) }
+    val hero = remember(k, trendM, trendS, vm.heroInfo.size, vm.trendLoading) { buildHero(vm, trendM, trendS) }
     val news = remember(k) { vm.moviesFor(CAT_NEW).take(30) }
     val topRated = remember(k) { vm.topRatedMovies() }
     val favMovies = remember(k) { vm.favoriteMovies().take(30) }
@@ -92,7 +93,13 @@ fun HomeScreen(vm: AppViewModel) {
     val cont = vm.continueForCurrent()
 
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 40.dp)) {
-        if (hero.isNotEmpty()) item(key = "hero") { HeroBanner(vm, hero) }
+        // Tendances en cours de recherche : on garde la place du bandeau et des Top 10 (rien ne s'affiche puis ne change)
+        val waitingTrends = vm.tmdbKey.isNotEmpty() && vm.trendLoading && trendM.isEmpty() && trendS.isEmpty()
+        if (waitingTrends) {
+            item(key = "hero") { Spacer(Modifier.fillMaxWidth().height(HERO_H)) }
+            item(key = "topm") { Spacer(Modifier.fillMaxWidth().height(TOP_ROW_H)) }
+            item(key = "tops") { Spacer(Modifier.fillMaxWidth().height(TOP_ROW_H)) }
+        } else if (hero.isNotEmpty()) item(key = "hero") { HeroBanner(vm, hero) }
 
         if (trendM.isNotEmpty()) item(key = "topm") {
             Section("Top 10 des films cette semaine") {
@@ -193,6 +200,7 @@ private class HeroItem(
 private fun stars(r: Double?): String? = r?.takeIf { it > 0 }?.let { "★ " + if (it % 1.0 == 0.0) it.toInt() else "%.1f".format(it) }
 
 private fun buildHero(vm: AppViewModel, trendM: List<Pair<com.razhalpox.iptvtablette.data.TrendItem, Movie>>, trendS: List<Pair<com.razhalpox.iptvtablette.data.TrendItem, Series>>): List<HeroItem> {
+    if (vm.tmdbKey.isNotEmpty() && vm.trendLoading && trendM.isEmpty() && trendS.isEmpty()) return emptyList()
     if (trendM.isNotEmpty() || trendS.isNotEmpty()) {
         val films = trendM.take(4).mapIndexed { n, (t, m) ->
             HeroItem(
@@ -255,7 +263,8 @@ private fun HeroBanner(vm: AppViewModel, hero: List<HeroItem>) {
             .height(HERO_H)
             .onFocusChanged { heroHasFocus = it.hasFocus }
     ) {
-        Crossfade(targetState = hero[i], animationSpec = tween(800), label = "une") { h ->
+        // contentKey : on ne refait un fondu que quand le film change, pas quand ses infos (image, résumé) arrivent
+        Crossfade(targetState = hero[i], animationSpec = tween(800), label = "une", contentKey = { it.key }) { h ->
             Box(Modifier.fillMaxSize()) {
                 if (h.backdrop != null) {
                     AsyncImage(
