@@ -149,11 +149,30 @@ class Prefs(context: Context) {
         get() = sp.getString("code_parental", "") ?: ""
         set(value) = sp.edit().putString("code_parental", value).apply()
 
-    fun lockedCategories(type: String): Set<String> =
-        sp.getStringSet("verrou_$type", emptySet())?.toSet() ?: emptySet()
+    fun lockedCategories(scope: String, type: String): Set<String> =
+        sp.getStringSet(scoped("verrou_$type", scope), emptySet())?.toSet() ?: emptySet()
 
-    fun setLockedCategories(type: String, ids: Set<String>) =
-        sp.edit().putStringSet("verrou_$type", ids).apply()
+    fun setLockedCategories(scope: String, type: String, ids: Set<String>) =
+        sp.edit().putStringSet(writeKey("verrou_$type", scope), ids).apply()
+
+    /**
+     * Les catégories (ordre, masquées, verrouillées) sont propres à chaque playlist : les numéros de
+     * catégorie de deux fournisseurs se ressemblent (1, 2, 3…). Les réglages d'avant (une seule
+     * playlist à l'époque) restent à la playlist qui les utilisait.
+     */
+    private fun scoped(base: String, scope: String): String {
+        if (scope.isEmpty()) return base
+        val k = writeKey(base, scope)
+        if (sp.contains(k)) return k
+        var owner = sp.getString("categories_proprietaire", "") ?: ""
+        if (owner.isEmpty()) {
+            owner = scope
+            sp.edit().putString("categories_proprietaire", scope).apply()
+        }
+        return if (owner == scope && sp.contains(base)) base else k
+    }
+
+    private fun writeKey(base: String, scope: String) = if (scope.isEmpty()) base else "${base}__$scope"
 
     var favorites: Set<String>
         get() = sp.getStringSet("favoris", emptySet())?.toSet() ?: emptySet()
@@ -179,17 +198,17 @@ class Prefs(context: Context) {
         set(value) = sp.edit().putString("derniere_categorie", value).apply()
 
     /** Ordre personnalisé des catégories ("live", "movie", "series"). */
-    fun categoryOrder(type: String): List<String> =
-        sp.getString("ordre_$type", "")!!.split('\n').filter { it.isNotEmpty() }
+    fun categoryOrder(scope: String, type: String): List<String> =
+        (sp.getString(scoped("ordre_$type", scope), "") ?: "").split('\n').filter { it.isNotEmpty() }
 
-    fun setCategoryOrder(type: String, ids: List<String>) =
-        sp.edit().putString("ordre_$type", ids.joinToString("\n")).apply()
+    fun setCategoryOrder(scope: String, type: String, ids: List<String>) =
+        sp.edit().putString(writeKey("ordre_$type", scope), ids.joinToString("\n")).apply()
 
-    fun hiddenCategories(type: String): Set<String> =
-        sp.getStringSet("masquees_$type", emptySet())?.toSet() ?: emptySet()
+    fun hiddenCategories(scope: String, type: String): Set<String> =
+        sp.getStringSet(scoped("masquees_$type", scope), emptySet())?.toSet() ?: emptySet()
 
-    fun setHiddenCategories(type: String, ids: Set<String>) =
-        sp.edit().putStringSet("masquees_$type", ids).apply()
+    fun setHiddenCategories(scope: String, type: String, ids: Set<String>) =
+        sp.edit().putStringSet(writeKey("masquees_$type", scope), ids).apply()
 
     /** Chaînes qui ne marchent qu'avec l'autre format (TS / HLS). */
     var altFormatChannels: Set<String>

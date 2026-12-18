@@ -371,6 +371,7 @@ private fun PlaylistsSection(vm: AppViewModel) {
         Spacer(Modifier.height(4.dp))
     }
     SetAction("Ajouter une liste de lecture", "Xtream Codes ou lien M3U") { vm.error = null; vm.navigate(Screen.Setup(-1)) }
+    SetAction("Trier les catégories de cette playlist", "Bilan de la playlist, puis ce que tu gardes en TV, films et séries") { vm.sortWizard = 1 }
 
     if (toDelete >= 0) {
         val name = vm.playlists.getOrNull(toDelete)?.displayName() ?: ""

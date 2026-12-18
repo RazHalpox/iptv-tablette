@@ -54,7 +54,7 @@ private fun plain(s: String) = Normalizer.normalize(s.lowercase(), Normalizer.Fo
  * revenir à l'ordre du fournisseur. Tout est enregistré immédiatement.
  */
 @Composable
-fun CategoryEditor(vm: AppViewModel, type: String, title: String, count: (String) -> Int, onClose: () -> Unit) {
+fun CategoryEditor(vm: AppViewModel, type: String, title: String, count: (String) -> Int, doneLabel: String = "Terminé", hint: String? = null, onClose: () -> Unit) {
     val order = remember { mutableStateListOf<Category>().apply { addAll(vm.orderedCategories(type, true)) } }
     var hidden by remember { mutableStateOf(vm.catHidden[type].orEmpty()) }
     var filter by remember { mutableStateOf("") }
@@ -83,8 +83,9 @@ fun CategoryEditor(vm: AppViewModel, type: String, title: String, count: (String
             Column(Modifier.padding(20.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text("Organiser les catégories · $title", fontSize = 24.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
-                    Button(onClick = { save(); onClose() }) { Text("Terminé") }
+                    Button(onClick = { save(); onClose() }) { Text(doneLabel) }
                 }
+                if (hint != null) Text(hint, color = TextDim, fontSize = 14.sp, lineHeight = 19.sp, modifier = Modifier.padding(top = 4.dp))
                 Spacer(Modifier.padding(4.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
                     OutlinedButton(onClick = {
@@ -101,6 +102,12 @@ fun CategoryEditor(vm: AppViewModel, type: String, title: String, count: (String
                     OutlinedButton(onClick = {
                         hidden = hidden + shown.map { it.id }; save()
                     }) { Text(if (q.isEmpty()) "Tout masquer" else "Masquer ces résultats") }
+                    // Filtre « FR » + ce bouton = ne garder que le français, en un geste
+                    if (q.isNotEmpty()) {
+                        Button(onClick = {
+                            hidden = order.map { it.id }.toSet() - shown.map { it.id }.toSet(); save()
+                        }) { Text("Garder uniquement ces résultats") }
+                    }
                 }
                 OutlinedTextField(
                     keyboardOptions = androidx.compose.foundation.text.KeyboardOptions.Default.tvKeyboard(),

@@ -120,6 +120,8 @@ fun AppRoot(vm: AppViewModel) {
                 is Screen.Replay -> Box(Modifier.safeDrawingPadding()) { ReplayScreen(vm, screen.channel) }
             }
         }
+        // Assistant de tri après l'ajout d'une playlist
+        if (vm.sortWizard > 0 && vm.catalog != null && vm.stack.lastOrNull() is Screen.Main) SortWizard(vm)
         vm.crashMessage?.let { msg ->
             androidx.compose.material3.AlertDialog(
                 onDismissRequest = { vm.crashMessage = null },

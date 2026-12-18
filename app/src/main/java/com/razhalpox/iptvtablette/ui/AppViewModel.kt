@@ -117,11 +117,11 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         private set
 
     var catOrders by mutableStateOf(
-        listOf(TYPE_LIVE, TYPE_MOVIE, TYPE_SERIES).associateWith { prefs.categoryOrder(it) }
+        listOf(TYPE_LIVE, TYPE_MOVIE, TYPE_SERIES).associateWith { prefs.categoryOrder(catScope(), it) }
     )
         private set
     var catHidden by mutableStateOf(
-        listOf(TYPE_LIVE, TYPE_MOVIE, TYPE_SERIES).associateWith { prefs.hiddenCategories(it) }
+        listOf(TYPE_LIVE, TYPE_MOVIE, TYPE_SERIES).associateWith { prefs.hiddenCategories(catScope(), it) }
     )
         private set
     private var altFormats = prefs.altFormatChannels
@@ -266,7 +266,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     var parentalPin by mutableStateOf(prefs.parentalPin)
         private set
     var catLocked by mutableStateOf(
-        listOf(TYPE_LIVE, TYPE_MOVIE, TYPE_SERIES).associateWith { prefs.lockedCategories(it) }
+        listOf(TYPE_LIVE, TYPE_MOVIE, TYPE_SERIES).associateWith { prefs.lockedCategories(catScope(), it) }
     )
         private set
     /** Déverrouillé avec le code pour cette session. */
@@ -299,7 +299,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         val cur = catLocked[type].orEmpty()
         val n = if (locked) cur + id else cur - id
         catLocked = catLocked + (type to n)
-        prefs.setLockedCategories(type, n)
+        prefs.setLockedCategories(catScope(), type, n)
         if (type == TYPE_MOVIE || type == TYPE_SERIES) rematchHome()
     }
 
@@ -477,6 +477,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 stack.add(Screen.Main)
                 tab = Tab.HOME
                 loadingMessage = null
+                // Nouvelle playlist : bilan puis tri des catégories
+                if (editIndex == -1) sortWizard = 1
                 loadEpg(force = true)
             } catch (e: kotlinx.coroutines.CancellationException) {
                 throw e
@@ -613,7 +615,23 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    /** Identifiant de la playlist active, pour ses réglages de catégories. */
+    private fun catScope(): String = config?.cacheId() ?: ""
+
+    /** Recharge l'ordre, les masquées et les verrouillées de la playlist active. */
+    private fun reloadCategoryPrefs() {
+        val types = listOf(TYPE_LIVE, TYPE_MOVIE, TYPE_SERIES)
+        catOrders = types.associateWith { prefs.categoryOrder(catScope(), it) }
+        catHidden = types.associateWith { prefs.hiddenCategories(catScope(), it) }
+        catLocked = types.associateWith { prefs.lockedCategories(catScope(), it) }
+    }
+
+    // ---------- Assistant de tri après l'ajout d'une playlist ----------
+    /** 0 : rien ; 1 : bilan de la playlist ; 2, 3, 4 : tri des catégories TV, films, séries. */
+    var sortWizard by mutableStateOf(0)
+
     private suspend fun setCatalog(cat: Catalog) {
+        reloadCategoryPrefs()
         withContext(Dispatchers.Default) {
             // Construites en parallèle ; les index des tendances TMDB viennent plus tard (loadTrending),
             // pour afficher le catalogue sans attendre
@@ -652,8 +670,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     fun saveCategoryLayout(type: String, order: List<String>, hidden: Set<String>) {
         catOrders = catOrders + (type to order)
         catHidden = catHidden + (type to hidden)
-        prefs.setCategoryOrder(type, order)
-        prefs.setHiddenCategories(type, hidden)
+        prefs.setCategoryOrder(catScope(), type, order)
+        prefs.setHiddenCategories(catScope(), type, hidden)
         if (type == TYPE_MOVIE || type == TYPE_SERIES) rematchHome()
         // Catégories de TV affichées modifiées : le guide est repréparé en arrière-plan pour les bonnes chaînes
         if (type == TYPE_LIVE && hidden != epgHiddenUsed && catalog != null) {
