@@ -392,11 +392,13 @@ private fun TopCard(rank: Int, poster: String?, title: String, onClick: () -> Un
             .clickable(interactionSource = source, indication = null, onClick = onClick),
     ) {
         // Chiffre en acier bleuté, avec un liseré clair
+        // Graisse ExtraBold (fournie avec l'appli) : « Black » n'existe pas dans la police, Android
+        // l'épaississait artificiellement et le contour ne tombait plus sur le chiffre (double trait).
         // (dégradé posé au dessin sur le chiffre blanc : sur certains boîtiers, le dégradé « dans le texte »
         //  se décalait sur les cartes réaffichées en faisant défiler, et le chiffre paraissait creux)
         Text(
             rank.toString(),
-            fontSize = 170.sp, fontWeight = FontWeight.Black, lineHeight = 170.sp,
+            fontSize = 170.sp, fontWeight = FontWeight.ExtraBold, lineHeight = 170.sp,
             color = Color.White,
             modifier = Modifier
                 .align(Alignment.BottomStart)
@@ -411,7 +413,7 @@ private fun TopCard(rank: Int, poster: String?, title: String, onClick: () -> Un
         )
         Text(
             rank.toString(),
-            fontSize = 170.sp, fontWeight = FontWeight.Black, lineHeight = 170.sp,
+            fontSize = 170.sp, fontWeight = FontWeight.ExtraBold, lineHeight = 170.sp,
             color = lerp(Steel, Color.White, 0.6f).copy(alpha = 0.35f),
             style = androidx.compose.ui.text.TextStyle(drawStyle = androidx.compose.ui.graphics.drawscope.Stroke(width = 3f)),
             modifier = Modifier.align(Alignment.BottomStart),

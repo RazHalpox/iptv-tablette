@@ -54,7 +54,37 @@ object CrashGuard {
         val sp = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         val vlc = sp.getString(KEY_VLC, null)
         if (vlc != null) sp.edit().remove(KEY_VLC).commit()
+        // Plantage « natif » (VLC, pilote vidéo…) : Android 11+ garde la raison de la fermeture
+        val native = if (vlc != null) exitReason(context) else null
         if (err == null && vlc == null) return null
-        return Report(err, vlc?.substringBefore('\t'), vlc?.substringAfter('\t', ""))
+        val text = listOfNotNull(err, native).joinToString("\n\n").ifBlank { null }
+        return Report(text, vlc?.substringBefore('\t'), vlc?.substringAfter('\t', ""))
+    }
+
+    /** Raison de la dernière fermeture de l'appli, telle qu'Android l'a notée (null si rien d'utile). */
+    private fun exitReason(context: Context): String? {
+        if (Build.VERSION.SDK_INT < 30) return null
+        return try {
+            val am = context.getSystemService(android.app.ActivityManager::class.java)
+            val info = am.getHistoricalProcessExitReasons(context.packageName, 0, 1).firstOrNull() ?: return null
+            val reason = when (info.reason) {
+                android.app.ApplicationExitInfo.REASON_CRASH_NATIVE -> "plantage natif (VLC ou pilote vidéo)"
+                android.app.ApplicationExitInfo.REASON_CRASH -> "plantage"
+                android.app.ApplicationExitInfo.REASON_ANR -> "appli bloquée (ANR)"
+                android.app.ApplicationExitInfo.REASON_LOW_MEMORY -> "mémoire insuffisante"
+                android.app.ApplicationExitInfo.REASON_SIGNALED -> "arrêtée par un signal"
+                android.app.ApplicationExitInfo.REASON_USER_REQUESTED -> "arrêtée par l'utilisateur"
+                else -> "raison ${info.reason}"
+            }
+            val trace = try {
+                info.traceInputStream?.bufferedReader()?.useLines { l -> l.filter { it.isNotBlank() }.take(25).joinToString("\n") }
+            } catch (_: Exception) { null }
+            buildString {
+                appendLine("${Build.MANUFACTURER} ${Build.MODEL} · Android ${Build.VERSION.RELEASE}")
+                append("Fermeture : $reason")
+                if (!info.description.isNullOrBlank()) append(" · ${info.description}")
+                if (!trace.isNullOrBlank()) append("\n").append(trace)
+            }
+        } catch (_: Exception) { null }
     }
 }
