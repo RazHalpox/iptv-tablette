@@ -491,6 +491,14 @@ private fun PlayerSection(vm: AppViewModel) {
             steps.map { "$it %" }, steps.indexOf(vm.guideOpacity).coerceAtLeast(0),
         ) { vm.setGuideOpacityPref(steps[it]) }
     }
+    if (LocalIsTv.current) {
+        Group("Image")
+        SetSwitch(
+            "Fréquence d'image automatique (AFR)",
+            "La télé passe en 50 Hz pour les chaînes françaises, en 24 Hz pour un film… pour une image sans saccade. Un court écran noir peut apparaître quand la fréquence change.",
+            vm.afrEnabled,
+        ) { vm.setAfrPref(it) }
+    }
     Group("Séries")
     SetSwitch(
         "Épisode suivant automatique",

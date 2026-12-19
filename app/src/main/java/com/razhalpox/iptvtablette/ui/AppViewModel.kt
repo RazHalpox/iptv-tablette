@@ -1091,6 +1091,9 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     fun setAudioLangPref(v: Int) { audioLang = v; prefs.audioLang = v }
     fun setSubtitleModePref(v: Int) { subtitleMode = v; prefs.subtitleMode = v }
     fun setAutoNextEpisodePref(v: Boolean) { autoNextEpisode = v; prefs.autoNextEpisode = v }
+    var afrEnabled by mutableStateOf(prefs.afr)
+        private set
+    fun setAfrPref(v: Boolean) { afrEnabled = v; prefs.afr = v }
     var skipIntroMode by mutableStateOf(prefs.skipIntroMode)
         private set
     fun setSkipIntroModePref(v: Int) { skipIntroMode = v; prefs.skipIntroMode = v }

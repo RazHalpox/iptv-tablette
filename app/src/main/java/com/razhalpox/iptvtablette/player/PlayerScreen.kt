@@ -14,6 +14,7 @@ import com.razhalpox.iptvtablette.ui.LocalIsTv
 import androidx.compose.material.icons.filled.DateRange
 import com.razhalpox.iptvtablette.data.CrashGuard
 import com.razhalpox.iptvtablette.ui.focusRing
+import com.razhalpox.iptvtablette.ui.findActivityOrNull
 import com.razhalpox.iptvtablette.ui.pillClickable
 
 import android.app.Activity
@@ -678,6 +679,28 @@ fun PlayerScreen(vm: AppViewModel, request: PlayRequest) {
                 }
             }
         }
+    }
+
+    // AFR (boîtiers TV) : une fois l'image lancée, la sortie HDMI prend la fréquence de la vidéo.
+    // Rien ne change entre deux chaînes de même fréquence ; à la sortie du lecteur, le système reprend la main.
+    val afrActivity = remember(context) { context.findActivityOrNull() }
+    androidx.compose.runtime.DisposableEffect(afrActivity) {
+        onDispose { if (afrActivity != null) Afr.apply(afrActivity, 0) }
+    }
+    LaunchedEffect(engine, liveIndex, vod, useAlt) {
+        val act = afrActivity ?: return@LaunchedEffect
+        if (!isTv || !vm.afrEnabled) return@LaunchedEffect
+        var fps = 0f
+        for (i in 0 until 20) { // jusqu'à 20 s pour que le moteur connaisse la cadence
+            delay(1000)
+            if (!readySeen) continue
+            fps = engine.videoFrameRate()
+            if (fps > 0f) break
+        }
+        if (fps <= 0f) return@LaunchedEffect
+        val d = Afr.display(act) ?: return@LaunchedEffect
+        val mode = Afr.pickMode(d, fps) ?: return@LaunchedEffect
+        if (Afr.apply(act, mode.modeId)) infoToast = "AFR : ${"%.2f".format(mode.refreshRate).trimEnd('0').trimEnd('.', ',')} Hz"
     }
 
     // Minutages des génériques : demandés une fois la durée connue (elle aide TheIntroDB à choisir la bonne version)

@@ -88,6 +88,10 @@ class Prefs(context: Context) {
     var skipIntroMode: Int
         get() = sp.getInt("passer_generique", 0)
         set(value) = sp.edit().putInt("passer_generique", value).apply()
+    /** AFR : fréquence de la sortie HDMI calée sur la vidéo (boîtiers TV). */
+    var afr: Boolean
+        get() = sp.getBoolean("afr", false)
+        set(value) = sp.edit().putBoolean("afr", value).apply()
     /** Épisode suivant automatique. */
     var autoNextEpisode: Boolean
         get() = sp.getBoolean("episode_suivant", true)

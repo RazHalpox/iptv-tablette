@@ -60,6 +60,8 @@ interface Engine {
     fun frameStats(): Pair<Long, Long>
     /** Codec vidéo en cours (texte, vide si inconnu). */
     fun videoCodec(): String
+    /** Images par seconde de la vidéo (0 si inconnu), pour l'AFR. */
+    fun videoFrameRate(): Float
     fun release()
 }
 
@@ -184,6 +186,7 @@ class ExoEngine(context: Context, userAgent: String, bufferSize: Int) : Engine {
     override fun frameStats(): Pair<Long, Long> = 0L to dropped
 
     override fun videoCodec(): String = if (released) "" else player.videoFormat?.sampleMimeType ?: ""
+    override fun videoFrameRate(): Float = if (released) 0f else player.videoFormat?.frameRate?.takeIf { it > 0f } ?: 0f
 
     override fun release() {
         if (released) return
@@ -386,6 +389,11 @@ class VlcEngine(
     }
 
     override fun isTextDisabled() = !released && mp.spuTrack < 0
+
+    override fun videoFrameRate(): Float = try {
+        val t = videoTrack(requireSize = false)
+        if (t != null && t.frameRateDen > 0 && t.frameRateNum > 0) t.frameRateNum.toFloat() / t.frameRateDen else 0f
+    } catch (_: Exception) { 0f }
 
     override fun techInfo(): String = buildString {
         append("Lecteur : VLC")
