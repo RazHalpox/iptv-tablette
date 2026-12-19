@@ -1,0 +1,30 @@
+# Ménage à la demande : supprime toutes les versions publiées (et leurs étiquettes) sauf celle indiquée.
+# Lancé à la main (onglet Actions, ou API) ; aucune compilation.
+name: menage
+
+on:
+  workflow_dispatch:
+    inputs:
+      garder:
+        description: "Étiquette de la version à garder (ex. v1.0.80)"
+        required: true
+
+permissions:
+  contents: write
+
+jobs:
+  menage:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Supprimer les autres versions
+        env:
+          GH_TOKEN: ${{ github.token }}
+          KEEP: ${{ inputs.garder }}
+        run: |
+          gh release view "$KEEP" --repo "$GITHUB_REPOSITORY" >/dev/null || { echo "Version $KEEP introuvable : rien n'est supprimé"; exit 1; }
+          gh release list --repo "$GITHUB_REPOSITORY" --limit 200 --json tagName --jq '.[].tagName' | while read -r t; do
+            if [ -n "$t" ] && [ "$t" != "$KEEP" ]; then
+              echo "Suppression de $t"
+              gh release delete "$t" --repo "$GITHUB_REPOSITORY" --yes --cleanup-tag
+            fi
+          done
