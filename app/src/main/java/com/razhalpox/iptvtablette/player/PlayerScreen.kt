@@ -700,7 +700,7 @@ fun PlayerScreen(vm: AppViewModel, request: PlayRequest) {
         // Chaque cas affiche un court message : ça permet de savoir pourquoi l'AFR agit ou non
         fun hz(r: Float) = "%.2f".format(r).trimEnd('0').trimEnd('.', ',')
         if (fps <= 0f) {
-            infoToast = "AFR : cadence de la vidéo inconnue (${engine.label})"
+            infoToast = if (useVlc) "AFR : fonctionne avec le moteur EXO (pas avec VLC)" else "AFR : cadence de la vidéo inconnue"
             return@LaunchedEffect
         }
         val d = Afr.display(act) ?: return@LaunchedEffect

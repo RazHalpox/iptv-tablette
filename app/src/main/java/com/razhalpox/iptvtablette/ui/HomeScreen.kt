@@ -52,6 +52,8 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
@@ -390,13 +392,22 @@ private fun TopCard(rank: Int, poster: String?, title: String, onClick: () -> Un
             .clickable(interactionSource = source, indication = null, onClick = onClick),
     ) {
         // Chiffre en acier bleuté, avec un liseré clair
+        // (dégradé posé au dessin sur le chiffre blanc : sur certains boîtiers, le dégradé « dans le texte »
+        //  se décalait sur les cartes réaffichées en faisant défiler, et le chiffre paraissait creux)
         Text(
             rank.toString(),
             fontSize = 170.sp, fontWeight = FontWeight.Black, lineHeight = 170.sp,
-            style = androidx.compose.ui.text.TextStyle(
-                brush = Brush.verticalGradient(listOf(lerp(Steel, Color.White, 0.25f), PetrolLight, Abyss)),
-            ),
-            modifier = Modifier.align(Alignment.BottomStart),
+            color = Color.White,
+            modifier = Modifier
+                .align(Alignment.BottomStart)
+                .graphicsLayer { compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.Offscreen }
+                .drawWithContent {
+                    drawContent()
+                    drawRect(
+                        Brush.verticalGradient(listOf(lerp(Steel, Color.White, 0.25f), PetrolLight, Abyss)),
+                        blendMode = androidx.compose.ui.graphics.BlendMode.SrcIn,
+                    )
+                },
         )
         Text(
             rank.toString(),

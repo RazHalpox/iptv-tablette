@@ -1692,6 +1692,10 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 vlcBlocked = vlcBlocked + r.vlcChannelKey
                 prefs.vlcBlocked = vlcBlocked
                 if (r.vlcChannelKey in vlcChannels) { vlcChannels = vlcChannels - r.vlcChannelKey; prefs.vlcChannels = vlcChannels }
+                if (channelEngines[r.vlcChannelKey] == true) {
+                    channelEngines = channelEngines - r.vlcChannelKey
+                    prefs.channelEngines = channelEngines.map { (k, v) -> k + "|" + (if (v) "vlc" else "exo") }.toSet()
+                }
                 parts.add(
                     "Lunar TV s'est fermé pendant que VLC lisait « ${r.vlcChannelName} ». " +
                         "Cette chaîne restera désormais sur ExoPlayer (tu peux encore essayer VLC avec le bouton EXO/VLC)."

@@ -127,6 +127,7 @@ class ExoEngine(context: Context, userAgent: String, bufferSize: Int) : Engine {
     }
 
     override fun load(url: String, startMs: Long) {
+        lastPtsUs = -1L; deltaSumUs = 0L; deltaCount = 0
         if (released) return
         dropped = 0
         player.setMediaItem(MediaItem.fromUri(url), startMs)
@@ -186,7 +187,26 @@ class ExoEngine(context: Context, userAgent: String, bufferSize: Int) : Engine {
     override fun frameStats(): Pair<Long, Long> = 0L to dropped
 
     override fun videoCodec(): String = if (released) "" else player.videoFormat?.sampleMimeType ?: ""
-    override fun videoFrameRate(): Float = if (released) 0f else player.videoFormat?.frameRate?.takeIf { it > 0f } ?: 0f
+    // Cadence mesurée sur les images réellement décodées (les flux TS en direct l'annoncent rarement)
+    @Volatile private var lastPtsUs = -1L
+    @Volatile private var deltaSumUs = 0L
+    @Volatile private var deltaCount = 0
+    private val frameListener = androidx.media3.exoplayer.video.VideoFrameMetadataListener { pts, _, _, _ ->
+        val last = lastPtsUs
+        lastPtsUs = pts
+        if (last >= 0 && deltaCount < 240) {
+            val d = pts - last
+            if (d in 4_000..100_000) { deltaSumUs += d; deltaCount++ }
+        }
+    }
+    init { player.setVideoFrameMetadataListener(frameListener) }
+
+    override fun videoFrameRate(): Float {
+        if (released) return 0f
+        player.videoFormat?.frameRate?.takeIf { it > 0f }?.let { return it }
+        val n = deltaCount
+        return if (n >= 30) 1_000_000f / (deltaSumUs.toFloat() / n) else 0f
+    }
 
     override fun release() {
         if (released) return
@@ -390,10 +410,8 @@ class VlcEngine(
 
     override fun isTextDisabled() = !released && mp.spuTrack < 0
 
-    override fun videoFrameRate(): Float = try {
-        val t = videoTrack(requireSize = false)
-        if (t != null && t.frameRateDen > 0 && t.frameRateNum > 0) t.frameRateNum.toFloat() / t.frameRateDen else 0f
-    } catch (_: Exception) { 0f }
+    /** L'AFR n'est pas utilisé avec VLC (changer la fréquence de l'écran pendant sa lecture n'est pas sûr). */
+    override fun videoFrameRate(): Float = 0f
 
     override fun techInfo(): String = buildString {
         append("Lecteur : VLC")
