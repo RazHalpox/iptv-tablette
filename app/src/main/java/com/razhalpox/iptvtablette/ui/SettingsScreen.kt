@@ -497,6 +497,11 @@ private fun PlayerSection(vm: AppViewModel) {
         "À la fin d'un épisode, le suivant se lance après un compte à rebours de 10 secondes.",
         vm.autoNextEpisode,
     ) { vm.setAutoNextEpisodePref(it) }
+    SetChoice(
+        "Génériques",
+        "Pour les épisodes connus de TheIntroDB : passer le générique de début ou le résumé, et lancer l'épisode suivant dès le générique de fin.",
+        listOf("Bouton « Passer »", "Automatique", "Désactivé"), vm.skipIntroMode.coerceIn(0, 2),
+    ) { vm.setSkipIntroModePref(it) }
     Group("Moteur de lecture")
     SetChoice(
         "Chaînes en direct",

@@ -1009,6 +1009,18 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     fun setAudioLangPref(v: Int) { audioLang = v; prefs.audioLang = v }
     fun setSubtitleModePref(v: Int) { subtitleMode = v; prefs.subtitleMode = v }
     fun setAutoNextEpisodePref(v: Boolean) { autoNextEpisode = v; prefs.autoNextEpisode = v }
+    var skipIntroMode by mutableStateOf(prefs.skipIntroMode)
+        private set
+    fun setSkipIntroModePref(v: Int) { skipIntroMode = v; prefs.skipIntroMode = v }
+
+    /** Minutages des génériques d'un épisode (TheIntroDB), si la base les connaît. */
+    suspend fun skipSegmentsFor(vod: PlayRequest.Vod, durationMs: Long): com.razhalpox.iptvtablette.data.IntroDb.Segments? {
+        if (skipIntroMode == 2 || !vod.resumeKey.startsWith("ep:")) return null
+        val m = Regex("Saison (\\d+) · Épisode (\\d+)").find(vod.subtitle) ?: return null
+        val series = catalog?.series?.firstOrNull { it.key == vod.parentKey } ?: return null
+        val id = tmdbIdFor(null, series) ?: return null
+        return com.razhalpox.iptvtablette.data.IntroDb.episode(id, m.groupValues[1].toInt(), m.groupValues[2].toInt(), durationMs)
+    }
     var guideOpacity by mutableStateOf(prefs.guideOpacity)
         private set
     fun setGuideOpacityPref(v: Int) { guideOpacity = v; prefs.guideOpacity = v }

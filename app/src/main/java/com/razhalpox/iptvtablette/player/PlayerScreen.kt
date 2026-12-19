@@ -135,6 +135,7 @@ import com.razhalpox.iptvtablette.ui.TextDim
 import com.razhalpox.iptvtablette.ui.formatDuration
 import com.razhalpox.iptvtablette.ui.formatTime
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
 private val RESIZE_MODES = listOf(
@@ -259,6 +260,10 @@ fun PlayerScreen(vm: AppViewModel, request: PlayRequest) {
     var nextCancelled by remember(vod) { mutableStateOf(false) }
     var nextLaunched by remember(vod) { mutableStateOf(false) }
     val nextVisible = nextEp != null && nextShownAt > 0 && !nextCancelled && !nextLaunched
+    // Génériques (TheIntroDB) : minutages de l'épisode, et bouton « Passer » quand on est dedans
+    var segs by remember(vod) { mutableStateOf<com.razhalpox.iptvtablette.data.IntroDb.Segments?>(null) }
+    var skipTarget by remember(vod) { mutableStateOf<Pair<String, Long>?>(null) } // libellé, position où sauter
+    val autoSkipped = remember(vod) { HashSet<String>() }
     var showInfo by remember { mutableStateOf(false) }
     var techInfo by remember { mutableStateOf("") }
     var stoppedInBackground by remember { mutableStateOf(false) }
@@ -316,6 +321,15 @@ fun PlayerScreen(vm: AppViewModel, request: PlayRequest) {
         if (code == swallowKey) {
             if (!down) swallowKey = -1
             return true
+        }
+        // Bouton « Passer le générique » : OK quand les commandes sont masquées
+        val skip = skipTarget
+        if (skip != null && !nextVisible && !controlsVisible && !guideMode) {
+            val ok = code == android.view.KeyEvent.KEYCODE_DPAD_CENTER || code == android.view.KeyEvent.KEYCODE_ENTER || code == android.view.KeyEvent.KEYCODE_NUMPAD_ENTER
+            if (ok) {
+                if (!down) { engine.seekTo(skip.second); position = skip.second; skipTarget = null }
+                return true
+            }
         }
         // Carte « Épisode suivant » : OK lance tout de suite, Retour annule
         if (nextVisible) {
@@ -666,17 +680,51 @@ fun PlayerScreen(vm: AppViewModel, request: PlayRequest) {
         }
     }
 
+    // Minutages des génériques : demandés une fois la durée connue (elle aide TheIntroDB à choisir la bonne version)
+    LaunchedEffect(vod) {
+        val v = vod ?: return@LaunchedEffect
+        if (!v.resumeKey.startsWith("ep:") || vm.skipIntroMode == 2) return@LaunchedEffect
+        val d = androidx.compose.runtime.snapshotFlow { duration }.first { it > 0 }
+        segs = vm.skipSegmentsFor(v, d)
+    }
+    // Dans le générique de début ou le résumé : bouton « Passer », ou saut automatique (une fois par segment)
+    LaunchedEffect(segs) {
+        val sg = segs ?: return@LaunchedEffect
+        androidx.compose.runtime.snapshotFlow { position }.collect { pos ->
+            val cur = listOfNotNull(sg.recap?.let { "recap" to it }, sg.intro?.let { "intro" to it })
+                .firstOrNull { (_, g) -> val end = g.endMs ?: return@firstOrNull false; pos >= g.startMs && pos < end - 1500 }
+            if (cur == null || vm.skipIntroMode == 2) {
+                skipTarget = null
+                return@collect
+            }
+            val (kind, g) = cur
+            val end = g.endMs ?: return@collect
+            if (vm.skipIntroMode == 1 && kind !in autoSkipped) {
+                autoSkipped += kind
+                engine.seekTo(end)
+                position = end
+                skipTarget = null
+                infoToast = if (kind == "intro") "Générique passé" else "Résumé passé"
+            } else {
+                skipTarget = (if (kind == "intro") "Passer le générique" else "Passer le résumé") to end
+            }
+        }
+    }
+
     // Épisode suivant de la série (cherché dès le début de l'épisode)
     LaunchedEffect(vod) {
         if (vod != null && vm.autoNextEpisode) nextEp = vm.nextEpisodeFor(vod)
     }
     // Dans les 20 dernières secondes : la carte apparaît, compte à rebours de 10 s puis lancement
     // (la position est suivie dans l'effet, pas en clé : sinon tout le lecteur se recomposait deux fois par seconde)
+    // Si TheIntroDB connaît le générique de fin, la carte apparaît dès qu'il commence.
     LaunchedEffect(nextEp) {
         val n = nextEp ?: return@LaunchedEffect
-        androidx.compose.runtime.snapshotFlow { position to duration }.collect { (pos, dur) ->
+        androidx.compose.runtime.snapshotFlow { Triple(position, duration, segs) }.collect { (pos, dur, sg) ->
             if (nextCancelled || nextLaunched || dur < 120_000) return@collect
-            if (dur - pos <= 20_000 && nextShownAt == 0L) nextShownAt = System.currentTimeMillis()
+            val creditsAt = sg?.credits?.startMs?.takeIf { vm.skipIntroMode != 2 && it > dur / 2 && it < dur }
+            val inCredits = creditsAt != null && pos >= creditsAt && pos < dur
+            if ((inCredits || dur - pos <= 20_000) && nextShownAt == 0L) nextShownAt = System.currentTimeMillis()
             if (nextShownAt > 0 && System.currentTimeMillis() - nextShownAt >= 10_000) {
                 nextLaunched = true
                 n.play()
@@ -1071,6 +1119,21 @@ fun PlayerScreen(vm: AppViewModel, request: PlayRequest) {
 
         if (showEpgInfo && !guideMode) {
             InfoPanel(vm, channel, vod, Modifier.align(Alignment.BottomStart))
+        }
+        // ---- Passer le générique / le résumé ----
+        val sk = skipTarget
+        if (sk != null && !nextVisible && !guideMode) {
+            Box(
+                Modifier
+                    .align(Alignment.BottomEnd)
+                    .padding(end = 28.dp, bottom = 110.dp)
+            ) {
+                com.razhalpox.iptvtablette.ui.PrimaryButton(
+                    if (isTv && !controlsVisible) "${sk.first} (OK)" else sk.first,
+                    { engine.seekTo(sk.second); position = sk.second; skipTarget = null },
+                    icon = Icons.Filled.SkipNext, height = 50.dp,
+                )
+            }
         }
         // ---- Épisode suivant ----
         val n = nextEp

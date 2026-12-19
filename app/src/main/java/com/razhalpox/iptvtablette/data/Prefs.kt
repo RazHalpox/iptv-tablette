@@ -84,6 +84,10 @@ class Prefs(context: Context) {
     var guideOpacity: Int
         get() = sp.getInt("opacite_guide", 100)
         set(value) = sp.edit().putInt("opacite_guide", value).apply()
+    /** Génériques (TheIntroDB) : 0 = bouton « Passer », 1 = automatique, 2 = désactivé. */
+    var skipIntroMode: Int
+        get() = sp.getInt("passer_generique", 0)
+        set(value) = sp.edit().putInt("passer_generique", value).apply()
     /** Épisode suivant automatique. */
     var autoNextEpisode: Boolean
         get() = sp.getBoolean("episode_suivant", true)
