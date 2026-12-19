@@ -25,6 +25,7 @@ class DownloadKeepAliveService : Service() {
     private var wake: PowerManager.WakeLock? = null
     private var wifi: WifiManager.WifiLock? = null
     private val handler = Handler(Looper.getMainLooper())
+    private var waitingSince = 0L
 
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -61,9 +62,17 @@ class DownloadKeepAliveService : Service() {
                 return
             }
             val active = DownloadEngine.states.value.values.filter { it.active }
-            // L'appareil n'est gardé éveillé que pendant un vrai transfert. En attente du Wi-Fi ou du
-            // réseau, on relâche tout : la tablette peut dormir (le téléchargement repart au réveil).
-            holdLocks(active.any { it.status == android.app.DownloadManager.STATUS_RUNNING })
+            // On garde l'appareil (et son Wi-Fi) éveillé tant qu'il y a du travail : entre deux épisodes,
+            // pendant une nouvelle tentative, ou quand le Wi-Fi décroche un instant écran verrouillé.
+            // On ne relâche que si l'attente du réseau dure plus de 10 minutes (vraiment hors Wi-Fi) :
+            // la tablette peut alors dormir, et tout repart quand l'appli est rouverte ou le réseau revenu.
+            val waitingNet = active.isNotEmpty() && active.all {
+                it.status == android.app.DownloadManager.STATUS_PAUSED &&
+                    (it.reason == android.app.DownloadManager.PAUSED_WAITING_FOR_NETWORK || it.reason == android.app.DownloadManager.PAUSED_QUEUED_FOR_WIFI)
+            }
+            val now = System.currentTimeMillis()
+            if (!waitingNet) waitingSince = 0L else if (waitingSince == 0L) waitingSince = now
+            holdLocks(!waitingNet || now - waitingSince < 10 * 60_000L)
             val done = active.sumOf { it.done }
             val total = active.sumOf { it.total }
             val pct = if (total > 0 && active.all { it.total > 0 }) (done * 100 / total).toInt() else -1
