@@ -191,12 +191,13 @@ class ExoEngine(context: Context, userAgent: String, bufferSize: Int) : Engine {
     @Volatile private var lastPtsUs = -1L
     @Volatile private var deltaSumUs = 0L
     @Volatile private var deltaCount = 0
+    private val deltas = LongArray(240)
     private val frameListener = androidx.media3.exoplayer.video.VideoFrameMetadataListener { pts, _, _, _ ->
         val last = lastPtsUs
         lastPtsUs = pts
-        if (last >= 0 && deltaCount < 240) {
+        if (last >= 0 && deltaCount < deltas.size) {
             val d = pts - last
-            if (d in 4_000..100_000) { deltaSumUs += d; deltaCount++ }
+            if (d in 4_000..100_000) { deltas[deltaCount] = d; deltaSumUs += d; deltaCount++ }
         }
     }
     init { player.setVideoFrameMetadataListener(frameListener) }
@@ -204,8 +205,15 @@ class ExoEngine(context: Context, userAgent: String, bufferSize: Int) : Engine {
     override fun videoFrameRate(): Float {
         if (released) return 0f
         player.videoFormat?.frameRate?.takeIf { it > 0f }?.let { return it }
+        // Médiane des écarts entre images (une image sautée de temps en temps ne fausse pas le résultat),
+        // puis cadence standard la plus proche (23,976 / 24 / 25 / 29,97 / 30 / 50 / 59,94 / 60)
         val n = deltaCount
-        return if (n >= 30) 1_000_000f / (deltaSumUs.toFloat() / n) else 0f
+        if (n < 40) return 0f
+        val median = deltas.copyOf(n).sorted()[n / 2]
+        val raw = 1_000_000f / median
+        val std = floatArrayOf(23.976f, 24f, 25f, 29.97f, 30f, 50f, 59.94f, 60f)
+        val best = std.minByOrNull { kotlin.math.abs(it - raw) } ?: return raw
+        return if (kotlin.math.abs(best - raw) / best < 0.04f) best else raw
     }
 
     override fun release() {

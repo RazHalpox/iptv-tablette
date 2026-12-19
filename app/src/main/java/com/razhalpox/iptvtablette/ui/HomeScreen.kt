@@ -52,6 +52,8 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.nativeCanvas
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.draw.blur
@@ -394,7 +396,9 @@ private fun TopCard(rank: Int, poster: String?, title: String, onClick: () -> Un
         // Chiffre en acier bleuté, avec un liseré clair
         // Graisse ExtraBold (fournie avec l'appli) : « Black » n'existe pas dans la police, Android
         // l'épaississait artificiellement et le liseré ne tombait plus sur le chiffre (double trait).
-        Text(
+        if (LocalIsTv.current) {
+            RankNumberTv(rank, Modifier.align(Alignment.BottomStart))
+        } else Text(
             rank.toString(),
             fontSize = 170.sp, fontWeight = FontWeight.ExtraBold, lineHeight = 170.sp,
             style = androidx.compose.ui.text.TextStyle(
@@ -428,6 +432,41 @@ private fun TopCard(rank: Int, poster: String?, title: String, onClick: () -> Un
                 AsyncImage(model = poster, contentDescription = title, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
             }
         }
+    }
+}
+
+/**
+ * Chiffre du Top 10 sur boîtier TV : on transforme le chiffre en contour une seule fois, puis on
+ * remplit ce contour (dégradé) et on trace son liseré. Les deux tombent forcément au même pixel
+ * (avec du texte classique, le Z12 décalait le liseré du remplissage).
+ */
+@Composable
+private fun RankNumberTv(rank: Int, modifier: Modifier = Modifier) {
+    val ctx = androidx.compose.ui.platform.LocalContext.current
+    val typeface = remember { androidx.core.content.res.ResourcesCompat.getFont(ctx, com.razhalpox.iptvtablette.R.font.inter_extrabold) }
+    val top = lerp(Steel, Color.White, 0.25f).toArgb()
+    val mid = PetrolLight.toArgb()
+    val bottom = Abyss.toArgb()
+    val line = lerp(Steel, Color.White, 0.6f).copy(alpha = 0.35f).toArgb()
+    androidx.compose.foundation.Canvas(modifier.fillMaxSize()) {
+        val textPx = 170.sp.toPx()
+        val paint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
+            this.typeface = typeface
+            textSize = textPx
+        }
+        val baseline = size.height - paint.fontMetrics.descent
+        val path = android.graphics.Path()
+        paint.getTextPath(rank.toString(), 0, rank.toString().length, 0f, baseline, path)
+        paint.shader = android.graphics.LinearGradient(
+            0f, size.height - textPx, 0f, size.height, intArrayOf(top, mid, bottom), null, android.graphics.Shader.TileMode.CLAMP,
+        )
+        paint.style = android.graphics.Paint.Style.FILL
+        drawContext.canvas.nativeCanvas.drawPath(path, paint)
+        paint.shader = null
+        paint.color = line
+        paint.style = android.graphics.Paint.Style.STROKE
+        paint.strokeWidth = 3f
+        drawContext.canvas.nativeCanvas.drawPath(path, paint)
     }
 }
 
