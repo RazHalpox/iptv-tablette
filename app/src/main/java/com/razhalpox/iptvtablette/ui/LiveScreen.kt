@@ -2,6 +2,7 @@
 
 package com.razhalpox.iptvtablette.ui
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -20,6 +21,8 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.History
+import androidx.compose.material.icons.filled.GridView
+import androidx.compose.material.icons.automirrored.filled.ViewList
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.filled.StarBorder
 import androidx.compose.material3.HorizontalDivider
@@ -88,14 +91,104 @@ fun LiveScreen(vm: AppViewModel) {
                 paneMod,
             )
         } else {
-            LazyColumn(
-                state = state, modifier = paneMod,
-                contentPadding = androidx.compose.foundation.layout.PaddingValues(start = 6.dp, end = 12.dp, top = 8.dp, bottom = 12.dp),
-            ) {
-                itemsIndexed(channels) { index, ch ->
-                    ChannelRow(vm, ch, onClick = { vm.playChannel(channels, index) })
+            Column(paneMod) {
+                // Bascule liste / vignettes (retenue)
+                Row(
+                    Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, top = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text("${channels.size} chaînes", color = TextDim, fontSize = 14.sp, modifier = Modifier.weight(1f))
+                    ViewToggleButton(Icons.AutoMirrored.Filled.ViewList, "Affichage en liste", !vm.liveGrid) { vm.setLiveGridPref(false) }
+                    Spacer(Modifier.width(6.dp))
+                    ViewToggleButton(Icons.Filled.GridView, "Affichage en vignettes", vm.liveGrid) { vm.setLiveGridPref(true) }
+                }
+                if (vm.liveGrid) {
+                    val gridState = androidx.compose.foundation.lazy.grid.rememberLazyGridState()
+                    LaunchedEffect(cat) { gridState.scrollToItem(0) }
+                    val phone = LocalIsPhone.current
+                    androidx.compose.foundation.lazy.grid.LazyVerticalGrid(
+                        columns = androidx.compose.foundation.lazy.grid.GridCells.Adaptive(if (phone) 118.dp else 168.dp),
+                        state = gridState,
+                        modifier = Modifier.weight(1f).fillMaxWidth(),
+                        contentPadding = androidx.compose.foundation.layout.PaddingValues(start = 12.dp, end = 12.dp, top = 8.dp, bottom = 16.dp),
+                        horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(12.dp),
+                        verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(12.dp),
+                    ) {
+                        items(channels.size) { index ->
+                            ChannelTile(vm, channels[index], onClick = { vm.playChannel(channels, index) })
+                        }
+                    }
+                } else {
+                    LazyColumn(
+                        state = state, modifier = Modifier.weight(1f).fillMaxWidth(),
+                        contentPadding = androidx.compose.foundation.layout.PaddingValues(start = 6.dp, end = 12.dp, top = 4.dp, bottom = 12.dp),
+                    ) {
+                        itemsIndexed(channels) { index, ch ->
+                            ChannelRow(vm, ch, onClick = { vm.playChannel(channels, index) })
+                        }
+                    }
                 }
             }
+        }
+    }
+}
+
+/** Petit bouton de la bascule liste / vignettes. */
+@Composable
+private fun ViewToggleButton(icon: androidx.compose.ui.graphics.vector.ImageVector, label: String, selected: Boolean, onClick: () -> Unit) {
+    IconButton(
+        onClick = onClick,
+        modifier = Modifier
+            .focusRing(22.dp)
+            .size(44.dp)
+            .clip(RoundedCornerShape(12.dp))
+            .then(if (selected) Modifier.background(Accent.copy(alpha = 0.25f)) else Modifier),
+    ) {
+        Icon(icon, contentDescription = label, tint = if (selected) AccentBright else TextDim, modifier = Modifier.size(26.dp))
+    }
+}
+
+/** Vignette d'une chaîne : grand logo, nom, programme en cours. Appui long = favori. */
+@Composable
+fun ChannelTile(vm: AppViewModel, ch: Channel, onClick: () -> Unit) {
+    val now = vm.now
+    val prog = vm.nowProgramme(ch, now)
+    val fav = vm.isFavorite(ch.key)
+    val phone = LocalIsPhone.current
+    androidx.compose.foundation.layout.Box {
+        Column(
+            Modifier
+                .fillMaxWidth()
+                .card(16.dp)
+                .onPreviewKeyEvent { e ->
+                    if (!vm.isFavKey(e.nativeKeyEvent.keyCode)) return@onPreviewKeyEvent false
+                    if (e.nativeKeyEvent.action == android.view.KeyEvent.ACTION_DOWN) vm.toggleFavorite(ch.key)
+                    true
+                }
+                .combinedClickable(onClick = onClick, onLongClick = { vm.toggleFavorite(ch.key) })
+                .padding(horizontal = 10.dp, vertical = 12.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            ChannelLogo(ch.logo, ch.name, if (phone) 64.dp else 88.dp)
+            Text(
+                ch.name, fontSize = if (phone) 13.sp else 15.sp, fontWeight = FontWeight.Bold, maxLines = 2, lineHeight = if (phone) 16.sp else 19.sp,
+                overflow = TextOverflow.Ellipsis, textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                modifier = Modifier.padding(top = 8.dp),
+            )
+            if (prog != null) {
+                Text(
+                    prog.title, color = TextDim, fontSize = if (phone) 11.sp else 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                    textAlign = androidx.compose.ui.text.style.TextAlign.Center, modifier = Modifier.padding(top = 2.dp),
+                )
+                val f = ((now - prog.start).toFloat() / (prog.stop - prog.start).toFloat()).coerceIn(0f, 1f)
+                GlowProgress(f, Modifier.fillMaxWidth(0.8f).padding(top = 2.dp))
+            }
+        }
+        if (fav) {
+            Icon(
+                Icons.Filled.Star, contentDescription = null, tint = Color(0xFFFFC94D),
+                modifier = Modifier.align(Alignment.TopEnd).padding(8.dp).size(20.dp),
+            )
         }
     }
 }

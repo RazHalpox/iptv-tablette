@@ -259,6 +259,9 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         prefs.liveHeads = liveHeads
     }
     fun setShowNextProgrammePref(v: Boolean) { showNextProgramme = v; prefs.showNextProgramme = v }
+    var liveGrid by mutableStateOf(prefs.liveGrid)
+        private set
+    fun setLiveGridPref(v: Boolean) { liveGrid = v; prefs.liveGrid = v }
     fun setBufferSizePref(v: Int) { bufferSize = v; prefs.bufferSize = v }
     fun setVlcHardwarePref(v: Boolean) { vlcHardware = v; prefs.vlcHardware = v }
     fun setSwipeInvertedPref(v: Boolean) { swipeInverted = v; prefs.swipeInverted = v }

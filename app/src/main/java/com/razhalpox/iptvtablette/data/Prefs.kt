@@ -101,6 +101,11 @@ class Prefs(context: Context) {
         get() = sp.getInt("tri_series", 0)
         set(value) = sp.edit().putInt("tri_series", value).apply()
 
+    /** TV en direct affichée en vignettes (logos) au lieu d'une liste. */
+    var liveGrid: Boolean
+        get() = sp.getBoolean("chaines_en_vignettes", false)
+        set(value) = sp.edit().putBoolean("chaines_en_vignettes", value).apply()
+
     var showNextProgramme: Boolean
         get() = sp.getBoolean("programme_suivant", true)
         set(value) = sp.edit().putBoolean("programme_suivant", value).apply()
