@@ -697,10 +697,23 @@ fun PlayerScreen(vm: AppViewModel, request: PlayRequest) {
             fps = engine.videoFrameRate()
             if (fps > 0f) break
         }
-        if (fps <= 0f) return@LaunchedEffect
+        // Chaque cas affiche un court message : ça permet de savoir pourquoi l'AFR agit ou non
+        fun hz(r: Float) = "%.2f".format(r).trimEnd('0').trimEnd('.', ',')
+        if (fps <= 0f) {
+            infoToast = "AFR : cadence de la vidéo inconnue (${engine.label})"
+            return@LaunchedEffect
+        }
         val d = Afr.display(act) ?: return@LaunchedEffect
-        val mode = Afr.pickMode(d, fps) ?: return@LaunchedEffect
-        if (Afr.apply(act, mode.modeId)) infoToast = "AFR : ${"%.2f".format(mode.refreshRate).trimEnd('0').trimEnd('.', ',')} Hz"
+        val mode = Afr.pickMode(d, fps)
+        if (mode == null) {
+            val cur = d.mode
+            val rates = d.supportedModes.filter { it.physicalWidth == cur.physicalWidth && it.physicalHeight == cur.physicalHeight }
+                .map { hz(it.refreshRate) }.distinct().joinToString(", ")
+            infoToast = "AFR : vidéo à ${hz(fps)} i/s, mais le boîtier ne propose que $rates Hz en ${cur.physicalWidth}×${cur.physicalHeight}"
+            return@LaunchedEffect
+        }
+        infoToast = if (Afr.apply(act, mode.modeId)) "AFR : passage en ${hz(mode.refreshRate)} Hz (vidéo à ${hz(fps)} i/s)"
+        else "AFR : déjà en ${hz(mode.refreshRate)} Hz (vidéo à ${hz(fps)} i/s)"
     }
 
     // Minutages des génériques : demandés une fois la durée connue (elle aide TheIntroDB à choisir la bonne version)
