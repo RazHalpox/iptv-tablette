@@ -726,7 +726,8 @@ fun PlayerScreen(vm: AppViewModel, request: PlayRequest) {
         segs = vm.skipSegmentsFor(v, d)
     }
     // Dans le générique de début ou le résumé : bouton « Passer », ou saut automatique (une fois par segment)
-    LaunchedEffect(segs) {
+    // (clé « engine » aussi : si on bascule EXO/VLC pendant l'épisode, le saut vise le nouveau lecteur)
+    LaunchedEffect(segs, engine) {
         val sg = segs ?: return@LaunchedEffect
         androidx.compose.runtime.snapshotFlow { position }.collect { pos ->
             val cur = listOfNotNull(sg.recap?.let { "recap" to it }, sg.intro?.let { "intro" to it })

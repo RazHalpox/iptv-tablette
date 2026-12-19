@@ -120,7 +120,14 @@ fun LiveScreen(vm: AppViewModel) {
                 }
                 if (vm.liveGrid) {
                     val gridState = androidx.compose.foundation.lazy.grid.rememberLazyGridState()
-                    LaunchedEffect(cat) { gridState.scrollToItem(0) }
+                    // Retour en haut seulement quand la catégorie change vraiment (pas en revenant du lecteur)
+                    var lastGridCat by rememberSaveable { mutableStateOf(cat) }
+                    LaunchedEffect(cat) {
+                        if (cat != lastGridCat) {
+                            gridState.scrollToItem(0)
+                            lastGridCat = cat
+                        }
+                    }
                     val phone = LocalIsPhone.current
                     androidx.compose.foundation.lazy.grid.LazyVerticalGrid(
                         columns = androidx.compose.foundation.lazy.grid.GridCells.Adaptive(if (phone) 118.dp else 168.dp),
