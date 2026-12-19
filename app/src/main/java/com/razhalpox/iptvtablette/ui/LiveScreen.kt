@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.foundation.layout.size
@@ -171,18 +172,23 @@ fun ChannelTile(vm: AppViewModel, ch: Channel, onClick: () -> Unit) {
         ) {
             ChannelLogo(ch.logo, ch.name, if (phone) 64.dp else 88.dp)
             Text(
-                ch.name, fontSize = if (phone) 13.sp else 15.sp, fontWeight = FontWeight.Bold, maxLines = 2, lineHeight = if (phone) 16.sp else 19.sp,
+                ch.name, fontSize = if (phone) 13.sp else 15.sp, fontWeight = FontWeight.Bold, minLines = 2, maxLines = 2, lineHeight = if (phone) 16.sp else 19.sp,
                 overflow = TextOverflow.Ellipsis, textAlign = androidx.compose.ui.text.style.TextAlign.Center,
                 modifier = Modifier.padding(top = 8.dp),
             )
-            if (prog != null) {
-                Text(
-                    prog.title, color = TextDim, fontSize = if (phone) 11.sp else 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                    textAlign = androidx.compose.ui.text.style.TextAlign.Center, modifier = Modifier.padding(top = 2.dp),
-                )
-                val f = ((now - prog.start).toFloat() / (prog.stop - prog.start).toFloat()).coerceIn(0f, 1f)
-                GlowProgress(f, Modifier.fillMaxWidth(0.8f).padding(top = 2.dp))
-            }
+            // Toutes les vignettes ont la même hauteur : la place du programme est gardée même sans guide TV
+            Text(
+                prog?.title ?: "", color = TextDim, fontSize = if (phone) 11.sp else 13.sp, minLines = 1, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                textAlign = androidx.compose.ui.text.style.TextAlign.Center, modifier = Modifier.padding(top = 2.dp),
+            )
+            val f = prog?.let { ((now - it.start).toFloat() / (it.stop - it.start).toFloat()).coerceIn(0f, 1f) }
+            GlowProgress(
+                f ?: 0f,
+                Modifier
+                    .fillMaxWidth(0.8f)
+                    .padding(top = 2.dp)
+                    .then(if (f == null) Modifier.alpha(0f) else Modifier),
+            )
         }
         if (fav) {
             Icon(
