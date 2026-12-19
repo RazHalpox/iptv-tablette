@@ -53,16 +53,31 @@ fun LiveScreen(vm: AppViewModel) {
         EmptyMessage(if (vm.loadingMessage != null) "Chargement des chaînes…" else "Aucune chaîne chargée. Va dans Réglages pour actualiser.")
         return
     }
-    val categories = remember(vm.catalog, vm.favorites, vm.recents, vm.catOrders, vm.catHidden, vm.catLocked, vm.parentalUnlocked, vm.parentalPin, vm.liveHeads) { vm.liveCategories() }
+    val categories = remember(vm.catalog, vm.favorites, vm.recents, vm.catOrders, vm.catHidden, vm.catLocked, vm.parentalUnlocked, vm.parentalPin, vm.liveHeads, vm.catNames, vm.customGroups) { vm.liveCategories() }
     // Catégorie enregistrée, sinon la première affichée (« Toutes les chaînes » peut être masquée)
     val cat = vm.liveCategory.takeIf { id -> categories.any { it.id == id } } ?: categories.firstOrNull()?.id ?: CAT_ALL
-    val channels = remember(vm.catalog, cat, vm.favorites, vm.recents, vm.catHidden, vm.catLocked, vm.parentalUnlocked, vm.parentalPin) { vm.channelsFor(cat) }
+    val channels = remember(vm.catalog, cat, vm.favorites, vm.recents, vm.catHidden, vm.catLocked, vm.parentalUnlocked, vm.parentalPin, vm.customGroups) { vm.channelsFor(cat) }
+    // Menus d'appui long (catégorie, chaîne) et création d'un groupe vide
+    var catMenu by remember { mutableStateOf<com.razhalpox.iptvtablette.data.Category?>(null) }
+    var chMenu by remember { mutableStateOf<Channel?>(null) }
+    var newGroup by remember { mutableStateOf(false) }
+    catMenu?.let { CategoryActionsDialog(vm, it) { catMenu = null } }
+    chMenu?.let { ChannelActionsDialog(vm, it) { chMenu = null } }
+    if (newGroup) {
+        NameDialog("Nouveau groupe", "", "Créer", { newGroup = false }) { name ->
+            vm.saveLiveCategory(vm.createGroup(name))
+            newGroup = false
+        }
+    }
 
     var editing by rememberSaveable { mutableStateOf(false) }
     val catFocus = remember { androidx.compose.ui.focus.FocusRequester() }
     FocusContentOnOk(vm, catFocus)
     SplitPane(side = {
-        CategoryColumn(categories, cat, { vm.channelCount(it) }, { vm.saveLiveCategory(it) }, onEdit = { editing = true }, selectedFocus = catFocus)
+        CategoryColumn(
+            categories, cat, { vm.channelCount(it) }, { vm.saveLiveCategory(it) }, onEdit = { editing = true }, selectedFocus = catFocus,
+            onLongPress = { catMenu = it }, onAddGroup = { newGroup = true },
+        )
     }) { paneMod ->
         if (editing) {
             CategoryEditor(vm, TYPE_LIVE, "Chaînes", { vm.channelCount(it) }) {
@@ -85,9 +100,9 @@ fun LiveScreen(vm: AppViewModel) {
         } else if (channels.isEmpty()) {
             EmptyMessage(
                 when (cat) {
-                    CAT_FAV -> "Aucun favori. Appuie sur l'étoile d'une chaîne (ou appui long) pour l'ajouter."
+                    CAT_FAV -> "Aucun favori. Appuie sur l'étoile d'une chaîne (ou appui long, puis « Ajouter aux favoris »)."
                     CAT_RECENT -> "Aucune chaîne regardée récemment."
-                    else -> "Aucune chaîne dans cette catégorie."
+                    else -> if (cat.startsWith(GRP_PREFIX)) "Ce groupe est vide. Fais un appui long sur une chaîne (OK maintenu à la télécommande) puis coche ce groupe." else "Aucune chaîne dans cette catégorie."
                 },
                 paneMod,
             )
@@ -116,7 +131,7 @@ fun LiveScreen(vm: AppViewModel) {
                         verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(12.dp),
                     ) {
                         items(channels.size) { index ->
-                            ChannelTile(vm, channels[index], onClick = { vm.playChannel(channels, index) })
+                            ChannelTile(vm, channels[index], onLongClick = { chMenu = channels[index] }, onClick = { vm.playChannel(channels, index) })
                         }
                     }
                 } else {
@@ -125,7 +140,7 @@ fun LiveScreen(vm: AppViewModel) {
                         contentPadding = androidx.compose.foundation.layout.PaddingValues(start = 6.dp, end = 12.dp, top = 4.dp, bottom = 12.dp),
                     ) {
                         itemsIndexed(channels) { index, ch ->
-                            ChannelRow(vm, ch, onClick = { vm.playChannel(channels, index) })
+                            ChannelRow(vm, ch, onLongClick = { chMenu = ch }, onClick = { vm.playChannel(channels, index) })
                         }
                     }
                 }
@@ -151,7 +166,7 @@ private fun ViewToggleButton(icon: androidx.compose.ui.graphics.vector.ImageVect
 
 /** Vignette d'une chaîne : grand logo, nom, programme en cours. Appui long = favori. */
 @Composable
-fun ChannelTile(vm: AppViewModel, ch: Channel, onClick: () -> Unit) {
+fun ChannelTile(vm: AppViewModel, ch: Channel, onLongClick: (() -> Unit)? = null, onClick: () -> Unit) {
     val now = vm.now
     val prog = vm.nowProgramme(ch, now)
     val fav = vm.isFavorite(ch.key)
@@ -166,7 +181,7 @@ fun ChannelTile(vm: AppViewModel, ch: Channel, onClick: () -> Unit) {
                     if (e.nativeKeyEvent.action == android.view.KeyEvent.ACTION_DOWN) vm.toggleFavorite(ch.key)
                     true
                 }
-                .combinedClickable(onClick = onClick, onLongClick = { vm.toggleFavorite(ch.key) })
+                .combinedClickable(onClick = onClick, onLongClick = onLongClick ?: { vm.toggleFavorite(ch.key) })
                 .padding(horizontal = 10.dp, vertical = 12.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
@@ -200,7 +215,7 @@ fun ChannelTile(vm: AppViewModel, ch: Channel, onClick: () -> Unit) {
 }
 
 @Composable
-fun ChannelRow(vm: AppViewModel, ch: Channel, onClick: () -> Unit) {
+fun ChannelRow(vm: AppViewModel, ch: Channel, onLongClick: (() -> Unit)? = null, onClick: () -> Unit) {
     val now = vm.now
     val prog = vm.nowProgramme(ch, now)
     val next = vm.nextProgramme(ch, now)
@@ -225,7 +240,7 @@ fun ChannelRow(vm: AppViewModel, ch: Channel, onClick: () -> Unit) {
                 if (e.nativeKeyEvent.action == android.view.KeyEvent.ACTION_DOWN) vm.toggleFavorite(ch.key)
                 true
             }
-            .combinedClickable(onClick = onClick, onLongClick = { vm.toggleFavorite(ch.key) })
+            .combinedClickable(onClick = onClick, onLongClick = onLongClick ?: { vm.toggleFavorite(ch.key) })
             .padding(start = 14.dp, top = 12.dp, bottom = 12.dp, end = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {

@@ -1,5 +1,9 @@
 package com.razhalpox.iptvtablette.ui
 
+import androidx.compose.material.icons.filled.Add
+
+import androidx.compose.foundation.combinedClickable
+
 import androidx.compose.material3.IconButton
 import androidx.compose.material.icons.filled.Menu
 import androidx.compose.ui.input.key.onPreviewKeyEvent
@@ -169,6 +173,7 @@ fun PosterCard(
 
 /** Colonne des catégories, à gauche des listes (panneau premium). */
 @Composable
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 fun CategoryColumn(
     categories: List<Category>,
     selected: String,
@@ -177,9 +182,11 @@ fun CategoryColumn(
     modifier: Modifier = Modifier,
     onEdit: (() -> Unit)? = null,
     selectedFocus: androidx.compose.ui.focus.FocusRequester? = null,
+    onLongPress: ((Category) -> Unit)? = null,
+    onAddGroup: (() -> Unit)? = null,
 ) {
     if (LocalIsPhone.current) {
-        PhoneCategoryBar(categories, selected, onSelect, onEdit)
+        PhoneCategoryBar(categories, selected, onSelect, onEdit, onLongPress, onAddGroup)
         return
     }
     val menu = LocalRailMenu.current
@@ -241,7 +248,7 @@ fun CategoryColumn(
                         .fillMaxWidth()
                         .then(if (isSel && selectedFocus != null) Modifier.focusRequester(selectedFocus) else Modifier)
                         .then(if (isSel) Modifier.selection(14.dp, 12.dp) else Modifier.clip(RoundedCornerShape(14.dp)))
-                        .clickable { onSelect(c.id) }
+                        .combinedClickable(onClick = { onSelect(c.id) }, onLongClick = onLongPress?.let { f -> { f(c) } })
                         .padding(horizontal = 14.dp, vertical = 13.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.SpaceBetween,
@@ -254,6 +261,21 @@ fun CategoryColumn(
                         modifier = Modifier.weight(1f),
                     )
 
+                }
+            }
+            if (onAddGroup != null) item {
+                Row(
+                    Modifier
+                        .padding(horizontal = 12.dp, vertical = 6.dp)
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(14.dp))
+                        .clickable(onClick = onAddGroup)
+                        .padding(horizontal = 14.dp, vertical = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Icon(Icons.Filled.Add, contentDescription = null, tint = AccentBright, modifier = Modifier.size(20.dp))
+                    Spacer(Modifier.width(8.dp))
+                    Text("Nouveau groupe", color = AccentBright, fontSize = 15.sp, fontWeight = FontWeight.Medium)
                 }
             }
         }

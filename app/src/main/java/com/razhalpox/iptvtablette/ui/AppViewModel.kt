@@ -62,6 +62,10 @@ enum class Tab(val label: String) {
 const val CAT_ALL = "__all"
 const val CAT_FAV = "__fav"
 const val CAT_RECENT = "__recent"
+/** Préfixe des groupes de chaînes créés par l'utilisateur. */
+const val GRP_PREFIX = "grp:"
+
+data class CustomGroup(val id: String, val name: String, val keys: List<String>)
 const val CAT_NEW = "__new"
 
 const val TYPE_LIVE = "live"
@@ -116,6 +120,11 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     var now by mutableLongStateOf(System.currentTimeMillis())
         private set
 
+    // Noms et groupes personnalisés de la TV en direct (déclarés tôt : lus dès le chargement du catalogue)
+    var catNames by mutableStateOf<Map<String, String>>(emptyMap())
+        private set
+    var customGroups by mutableStateOf<List<CustomGroup>>(emptyList())
+        private set
     var catOrders by mutableStateOf(
         listOf(TYPE_LIVE, TYPE_MOVIE, TYPE_SERIES).associateWith { prefs.categoryOrder(catScope(), it) }
     )
@@ -653,6 +662,70 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         catOrders = types.associateWith { prefs.categoryOrder(catScope(), it) }
         catHidden = types.associateWith { prefs.hiddenCategories(catScope(), it) }
         catLocked = types.associateWith { prefs.lockedCategories(catScope(), it) }
+        catNames = prefs.categoryNames(catScope(), TYPE_LIVE)
+        customGroups = try {
+            val a = org.json.JSONArray(prefs.customGroupsJson(catScope(), TYPE_LIVE))
+            (0 until a.length()).mapNotNull { i ->
+                val o = a.optJSONObject(i) ?: return@mapNotNull null
+                val k = o.optJSONArray("k")
+                CustomGroup(o.optString("id"), o.optString("n"), (0 until (k?.length() ?: 0)).map { k!!.optString(it) })
+            }.filter { it.id.startsWith(GRP_PREFIX) }
+        } catch (_: Exception) { emptyList() }
+    }
+
+    // ---------- Noms et groupes personnalisés (TV en direct) ----------
+
+    private fun saveGroups() {
+        val a = org.json.JSONArray()
+        customGroups.forEach { g ->
+            a.put(org.json.JSONObject().put("id", g.id).put("n", g.name).put("k", org.json.JSONArray(g.keys)))
+        }
+        prefs.setCustomGroupsJson(catScope(), TYPE_LIVE, a.toString())
+    }
+
+    /** Nom d'origine d'une catégorie de TV (celui du fournisseur), pour « Remettre le nom d'origine ». */
+    fun originalLiveCategoryName(id: String): String? = when (id) {
+        CAT_ALL -> "Toutes les chaînes"
+        CAT_FAV -> "Favoris"
+        CAT_RECENT -> "Récentes"
+        else -> catalog?.liveCategories?.firstOrNull { it.id == id }?.name
+    }
+
+    /** Renomme une catégorie (nom vide = nom d'origine) ou un groupe personnalisé. */
+    fun renameLiveCategory(id: String, name: String) {
+        val n = name.trim()
+        if (id.startsWith(GRP_PREFIX)) {
+            if (n.isEmpty()) return
+            customGroups = customGroups.map { if (it.id == id) it.copy(name = n) else it }
+            saveGroups()
+        } else {
+            catNames = if (n.isEmpty() || n == originalLiveCategoryName(id)) catNames - id else catNames + (id to n)
+            prefs.setCategoryNames(catScope(), TYPE_LIVE, catNames)
+        }
+    }
+
+    /** Crée un groupe (avec une première chaîne éventuelle) et renvoie son identifiant. */
+    fun createGroup(name: String, firstKey: String? = null): String {
+        val id = GRP_PREFIX + System.currentTimeMillis().toString(36)
+        customGroups = customGroups + CustomGroup(id, name.trim().ifEmpty { "Mon groupe" }, listOfNotNull(firstKey))
+        saveGroups()
+        return id
+    }
+
+    fun deleteGroup(id: String) {
+        customGroups = customGroups.filter { it.id != id }
+        saveGroups()
+        if (liveCategory == id) saveLiveCategory(CAT_ALL)
+    }
+
+    fun isInGroup(id: String, key: String) = customGroups.firstOrNull { it.id == id }?.keys?.contains(key) == true
+
+    /** Ajoute la chaîne au groupe, ou l'en retire si elle y est déjà. */
+    fun toggleInGroup(id: String, key: String) {
+        customGroups = customGroups.map { g ->
+            if (g.id != id) g else g.copy(keys = if (key in g.keys) g.keys - key else g.keys + key)
+        }
+        saveGroups()
     }
 
     // ---------- Assistant de tri après l'ajout d'une playlist ----------
@@ -734,7 +807,10 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         if (liveHeads and 1 != 0) heads.add(Category(CAT_ALL, "Toutes les chaînes"))
         if (liveHeads and 2 != 0) heads.add(Category(CAT_FAV, "Favoris"))
         if (liveHeads and 4 != 0) heads.add(Category(CAT_RECENT, "Récentes"))
-        return heads + orderedCategories(TYPE_LIVE, false)
+        val names = catNames
+        val renamed = (heads + orderedCategories(TYPE_LIVE, false)).map { c -> names[c.id]?.let { c.copy(name = it) } ?: c }
+        // Groupes personnalisés juste après Toutes / Favoris / Récentes
+        return renamed.take(heads.size) + customGroups.map { Category(it.id, it.name) } + renamed.drop(heads.size)
     }
 
     fun channelsFor(catId: String): List<Channel> {
@@ -743,7 +819,10 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             CAT_ALL -> visible(TYPE_LIVE, cat.channels) { it.categoryId }
             CAT_FAV -> cachedFavorites(TYPE_LIVE, cat.channels, { it.key }, { it.categoryId })
             CAT_RECENT -> lockedNow(TYPE_LIVE).let { l -> recents.mapNotNull { channelByKey[it] }.filter { it.categoryId !in l } }
-            else -> channelsByCat[catId] ?: emptyList()
+            else -> if (catId.startsWith(GRP_PREFIX)) {
+                val l = lockedNow(TYPE_LIVE)
+                customGroups.firstOrNull { it.id == catId }?.keys?.mapNotNull { channelByKey[it] }?.filter { it.categoryId !in l }.orEmpty()
+            } else channelsByCat[catId] ?: emptyList()
         }
     }
 
@@ -751,7 +830,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         CAT_ALL -> channelsFor(CAT_ALL).size
         CAT_FAV -> channelsFor(CAT_FAV).size
         CAT_RECENT -> channelsFor(CAT_RECENT).size
-        else -> channelsByCat[catId]?.size ?: 0
+        else -> if (catId.startsWith(GRP_PREFIX)) channelsFor(catId).size else channelsByCat[catId]?.size ?: 0
     }
 
     fun movieCategories(): List<Category> {

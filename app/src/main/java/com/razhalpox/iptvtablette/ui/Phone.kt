@@ -1,5 +1,7 @@
 package com.razhalpox.iptvtablette.ui
 
+import androidx.compose.foundation.combinedClickable
+
 import android.content.Context
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -93,11 +95,14 @@ fun SplitPane(side: @Composable () -> Unit, main: @Composable (Modifier) -> Unit
 
 /** Téléphone : la catégorie choisie en haut de l'écran ; un appui ouvre la liste de toutes les catégories. */
 @Composable
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 fun PhoneCategoryBar(
     categories: List<Category>,
     selected: String,
     onSelect: (String) -> Unit,
     onEdit: (() -> Unit)?,
+    onLongPress: ((Category) -> Unit)? = null,
+    onAddGroup: (() -> Unit)? = null,
 ) {
     var open by remember { mutableStateOf(false) }
     val current = categories.firstOrNull { it.id == selected }?.name ?: "Catégories"
@@ -148,13 +153,28 @@ fun PhoneCategoryBar(
                                 .padding(horizontal = 10.dp, vertical = 2.dp)
                                 .fillMaxWidth()
                                 .then(if (sel) Modifier.selection(12.dp, 10.dp) else Modifier.clip(RoundedCornerShape(12.dp)))
-                                .clickable { onSelect(c.id); open = false }
+                                .combinedClickable(
+                                    onClick = { onSelect(c.id); open = false },
+                                    onLongClick = onLongPress?.let { f -> { open = false; f(c) } },
+                                )
                                 .padding(horizontal = 14.dp, vertical = 13.dp),
                         ) {
                             Text(
                                 c.name, fontSize = 16.sp, maxLines = 2, overflow = TextOverflow.Ellipsis,
                                 color = Color.White, fontWeight = if (sel) FontWeight.SemiBold else FontWeight.Normal,
                             )
+                        }
+                    }
+                    if (onAddGroup != null) item {
+                        Box(
+                            Modifier
+                                .padding(horizontal = 10.dp, vertical = 2.dp)
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(12.dp))
+                                .clickable { open = false; onAddGroup() }
+                                .padding(horizontal = 14.dp, vertical = 13.dp),
+                        ) {
+                            Text("+ Nouveau groupe", fontSize = 16.sp, color = AccentBright, fontWeight = FontWeight.Medium)
                         }
                     }
                 }

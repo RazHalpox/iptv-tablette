@@ -217,6 +217,21 @@ class Prefs(context: Context) {
     fun setCategoryOrder(scope: String, type: String, ids: List<String>) =
         sp.edit().putString(writeKey("ordre_$type", scope), ids.joinToString("\n")).apply()
 
+    /** Noms personnalisés des catégories (id → nom), propres à la playlist. */
+    fun categoryNames(scope: String, type: String): Map<String, String> = try {
+        val o = org.json.JSONObject(sp.getString(scoped("noms_$type", scope), "{}") ?: "{}")
+        o.keys().asSequence().associateWith { o.optString(it) }.filterValues { it.isNotBlank() }
+    } catch (_: Exception) { emptyMap() }
+
+    fun setCategoryNames(scope: String, type: String, names: Map<String, String>) =
+        sp.edit().putString(writeKey("noms_$type", scope), org.json.JSONObject(names as Map<*, *>).toString()).apply()
+
+    /** Groupes personnalisés (JSON : id, nom, clés des chaînes), propres à la playlist. */
+    fun customGroupsJson(scope: String, type: String): String = sp.getString(scoped("groupes_$type", scope), "[]") ?: "[]"
+
+    fun setCustomGroupsJson(scope: String, type: String, json: String) =
+        sp.edit().putString(writeKey("groupes_$type", scope), json).apply()
+
     fun hiddenCategories(scope: String, type: String): Set<String> =
         sp.getStringSet(scoped("masquees_$type", scope), emptySet())?.toSet() ?: emptySet()
 
