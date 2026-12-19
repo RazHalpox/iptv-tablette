@@ -764,9 +764,12 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             order.forEachIndexed { i, id -> pos[id] = i }
             raw.sortedBy { pos[it.id] ?: Int.MAX_VALUE }
         }
-        if (includeHidden) return sorted
+        // Noms personnalisés (TV en direct) : aussi dans « Organiser », pas seulement dans la liste
+        val names = if (type == TYPE_LIVE) catNames else emptyMap()
+        val named = if (names.isEmpty()) sorted else sorted.map { c -> names[c.id]?.let { c.copy(name = it) } ?: c }
+        if (includeHidden) return named
         val hidden = effectiveHidden(type)
-        return if (hidden.isEmpty()) sorted else sorted.filter { it.id !in hidden }
+        return if (hidden.isEmpty()) named else named.filter { it.id !in hidden }
     }
 
     fun saveCategoryLayout(type: String, order: List<String>, hidden: Set<String>) {
@@ -1091,6 +1094,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     fun setAudioLangPref(v: Int) { audioLang = v; prefs.audioLang = v }
     fun setSubtitleModePref(v: Int) { subtitleMode = v; prefs.subtitleMode = v }
     fun setAutoNextEpisodePref(v: Boolean) { autoNextEpisode = v; prefs.autoNextEpisode = v }
+    /** Message « AFR : fonctionne avec EXO » déjà montré pendant cette session. */
+    var afrVlcNoticeShown = false
     var afrEnabled by mutableStateOf(prefs.afr)
         private set
     fun setAfrPref(v: Boolean) { afrEnabled = v; prefs.afr = v }

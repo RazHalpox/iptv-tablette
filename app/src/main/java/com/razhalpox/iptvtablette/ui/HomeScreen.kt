@@ -54,6 +54,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.draw.blur
@@ -448,26 +449,31 @@ private fun RankNumberTv(rank: Int, modifier: Modifier = Modifier) {
     val mid = PetrolLight.toArgb()
     val bottom = Abyss.toArgb()
     val line = lerp(Steel, Color.White, 0.6f).copy(alpha = 0.35f).toArgb()
-    androidx.compose.foundation.Canvas(modifier.fillMaxSize()) {
-        val textPx = 170.sp.toPx()
-        val paint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
-            this.typeface = typeface
-            textSize = textPx
-        }
-        val baseline = size.height - paint.fontMetrics.descent
-        val path = android.graphics.Path()
-        paint.getTextPath(rank.toString(), 0, rank.toString().length, 0f, baseline, path)
-        paint.shader = android.graphics.LinearGradient(
-            0f, size.height - textPx, 0f, size.height, intArrayOf(top, mid, bottom), null, android.graphics.Shader.TileMode.CLAMP,
-        )
-        paint.style = android.graphics.Paint.Style.FILL
-        drawContext.canvas.nativeCanvas.drawPath(path, paint)
-        paint.shader = null
-        paint.color = line
-        paint.style = android.graphics.Paint.Style.STROKE
-        paint.strokeWidth = 3f
-        drawContext.canvas.nativeCanvas.drawPath(path, paint)
-    }
+    androidx.compose.foundation.layout.Spacer(
+        modifier.fillMaxSize().drawWithCache {
+            val textPx = 170.sp.toPx()
+            val paint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
+                this.typeface = typeface
+                textSize = textPx
+            }
+            val baseline = size.height - paint.fontMetrics.descent
+            val path = android.graphics.Path()
+            paint.getTextPath(rank.toString(), 0, rank.toString().length, 0f, baseline, path)
+            val shader = android.graphics.LinearGradient(
+                0f, size.height - textPx, 0f, size.height, intArrayOf(top, mid, bottom), null, android.graphics.Shader.TileMode.CLAMP,
+            )
+            onDrawBehind {
+                paint.shader = shader
+                paint.style = android.graphics.Paint.Style.FILL
+                drawContext.canvas.nativeCanvas.drawPath(path, paint)
+                paint.shader = null
+                paint.color = line
+                paint.style = android.graphics.Paint.Style.STROKE
+                paint.strokeWidth = 3f
+                drawContext.canvas.nativeCanvas.drawPath(path, paint)
+            }
+        },
+    )
 }
 
 /** Retire les préfixes de fournisseur du type « |FR| » ou « FR - » pour l'affichage à la une. */

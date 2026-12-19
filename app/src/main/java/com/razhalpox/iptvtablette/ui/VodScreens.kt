@@ -474,6 +474,10 @@ fun SeriesDetailScreen(vm: AppViewModel, series: Series) {
             // quand elle reste collée en haut et que les épisodes passent dessous.
             val pinned by remember { androidx.compose.runtime.derivedStateOf { epListState.firstVisibleItemIndex >= 3 } }
             val barAlpha by androidx.compose.animation.core.animateFloatAsState(if (pinned) 1f else 0f, label = "barre")
+            // Nouvelle saison choisie alors qu'on était descendu dans la liste : retour au 1er épisode
+            LaunchedEffect(idx) {
+                if (epListState.firstVisibleItemIndex > 3) epListState.scrollToItem(3)
+            }
             LazyColumn(Modifier.weight(1f).fillMaxSize(), state = epListState) {
                 item { Spacer(Modifier.height(48.dp)) }
                 item {

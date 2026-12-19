@@ -700,7 +700,9 @@ fun PlayerScreen(vm: AppViewModel, request: PlayRequest) {
         // Chaque cas affiche un court message : ça permet de savoir pourquoi l'AFR agit ou non
         fun hz(r: Float) = "%.2f".format(r).trimEnd('0').trimEnd('.', ',')
         if (fps <= 0f) {
-            infoToast = if (useVlc) "AFR : fonctionne avec le moteur EXO (pas avec VLC)" else "AFR : cadence de la vidéo inconnue"
+            // Avec VLC : prévenu une seule fois par session ; sinon cadence vraiment inconnue
+            if (!useVlc) infoToast = "AFR : cadence de la vidéo inconnue"
+            else if (!vm.afrVlcNoticeShown) { vm.afrVlcNoticeShown = true; infoToast = "AFR : fonctionne avec le moteur EXO (pas avec VLC)" }
             return@LaunchedEffect
         }
         val d = Afr.display(act) ?: return@LaunchedEffect
@@ -712,8 +714,8 @@ fun PlayerScreen(vm: AppViewModel, request: PlayRequest) {
             infoToast = "AFR : vidéo à ${hz(fps)} i/s, mais le boîtier ne propose que $rates Hz en ${cur.physicalWidth}×${cur.physicalHeight}"
             return@LaunchedEffect
         }
-        infoToast = if (Afr.apply(act, mode.modeId)) "AFR : passage en ${hz(mode.refreshRate)} Hz (vidéo à ${hz(fps)} i/s)"
-        else "AFR : déjà en ${hz(mode.refreshRate)} Hz (vidéo à ${hz(fps)} i/s)"
+        // Message seulement quand la fréquence change vraiment (pas à chaque chaîne de même fréquence)
+        if (Afr.apply(act, mode.modeId)) infoToast = "AFR : passage en ${hz(mode.refreshRate)} Hz (vidéo à ${hz(fps)} i/s)"
     }
 
     // Minutages des génériques : demandés une fois la durée connue (elle aide TheIntroDB à choisir la bonne version)
