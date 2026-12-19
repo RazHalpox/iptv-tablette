@@ -402,7 +402,9 @@ private fun TopCard(rank: Int, poster: String?, title: String, onClick: () -> Un
             ),
             modifier = Modifier.align(Alignment.BottomStart),
         )
-        Text(
+        // Liseré clair : sur boîtier TV, le contour et le remplissage ne tombent pas au même pixel
+        // (double trait) ; le chiffre y reste donc plein, sans liseré.
+        if (!LocalIsTv.current) Text(
             rank.toString(),
             fontSize = 170.sp, fontWeight = FontWeight.ExtraBold, lineHeight = 170.sp,
             color = lerp(Steel, Color.White, 0.6f).copy(alpha = 0.35f),
