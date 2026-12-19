@@ -44,10 +44,10 @@ class DownloadKeepAliveService : Service() {
             return
         }
         wake = (getSystemService(POWER_SERVICE) as PowerManager)
-            .newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "Nexora:telechargement").apply { setReferenceCounted(false); acquire(6 * 3600_000L) }
+            .newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "Nexora:telechargement").apply { setReferenceCounted(false) }
         @Suppress("DEPRECATION")
         wifi = (applicationContext.getSystemService(WIFI_SERVICE) as WifiManager)
-            .createWifiLock(WifiManager.WIFI_MODE_FULL_HIGH_PERF, "Nexora:telechargement").apply { setReferenceCounted(false); acquire() }
+            .createWifiLock(WifiManager.WIFI_MODE_FULL_HIGH_PERF, "Nexora:telechargement").apply { setReferenceCounted(false) }
         handler.post(tick)
     }
 
@@ -61,6 +61,9 @@ class DownloadKeepAliveService : Service() {
                 return
             }
             val active = DownloadEngine.states.value.values.filter { it.active }
+            // L'appareil n'est gardé éveillé que pendant un vrai transfert. En attente du Wi-Fi ou du
+            // réseau, on relâche tout : la tablette peut dormir (le téléchargement repart au réveil).
+            holdLocks(active.any { it.status == android.app.DownloadManager.STATUS_RUNNING })
             val done = active.sumOf { it.done }
             val total = active.sumOf { it.total }
             val pct = if (total > 0 && active.all { it.total > 0 }) (done * 100 / total).toInt() else -1
@@ -89,10 +92,21 @@ class DownloadKeepAliveService : Service() {
             .build()
     }
 
+    private fun holdLocks(on: Boolean) {
+        try {
+            if (on) {
+                wake?.acquire(10 * 60_000L) // renouvelé à chaque passage : jamais bloqué plus de 10 min
+                if (wifi?.isHeld == false) wifi?.acquire()
+            } else {
+                if (wake?.isHeld == true) wake?.release()
+                if (wifi?.isHeld == true) wifi?.release()
+            }
+        } catch (_: Exception) { }
+    }
+
     override fun onDestroy() {
         handler.removeCallbacks(tick)
-        try { wifi?.release() } catch (_: Exception) { }
-        try { wake?.release() } catch (_: Exception) { }
+        holdLocks(false)
         super.onDestroy()
     }
 
