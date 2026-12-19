@@ -64,7 +64,14 @@ object PlayerFactory {
                 true,
             )
             .build()
-            .apply { playWhenReady = true }
+            .apply {
+                playWhenReady = true
+                // Quand un flux propose plusieurs qualités (HLS adaptatif), on prend toujours la meilleure
+                // dès le départ, au lieu de commencer bas et de monter selon le débit estimé
+                trackSelectionParameters = trackSelectionParameters.buildUpon()
+                    .setForceHighestSupportedBitrate(true)
+                    .build()
+            }
     }
 
     fun friendlyError(e: PlaybackException): String = when (e.errorCode) {
