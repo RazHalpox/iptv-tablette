@@ -1,6 +1,7 @@
 package com.razhalpox.iptvtablette.data
 
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -34,7 +35,22 @@ object Net {
             if (!resp.isSuccessful) throw IOException("Le serveur a répondu ${resp.code}")
             val body = resp.body ?: throw IOException("Réponse vide")
             val tmp = File(target.path + ".tmp")
-            body.byteStream().use { input -> tmp.outputStream().use { input.copyTo(it, 64 * 1024) } }
+            try {
+                body.byteStream().use { input ->
+                    tmp.outputStream().use { out ->
+                        val buf = ByteArray(64 * 1024)
+                        while (true) {
+                            ensureActive() // chargement annulé (autre playlist, appli quittée) : on arrête de télécharger
+                            val n = input.read(buf)
+                            if (n < 0) break
+                            out.write(buf, 0, n)
+                        }
+                    }
+                }
+            } catch (e: Exception) {
+                tmp.delete()
+                throw e
+            }
             if (tmp.length() == 0L) {
                 tmp.delete()
                 throw IOException("Réponse vide")

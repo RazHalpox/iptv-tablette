@@ -226,8 +226,6 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         private set
 
     fun setDeinterlacePref(v: Int) { deinterlaceMode = v; prefs.deinterlaceMode = v }
-    fun setSharpenPref(v: Int) { sharpenLevel = v; prefs.sharpenLevel = v }
-
     var vlcHardware by mutableStateOf(prefs.vlcHardware)
         private set
     var swipeMode by mutableStateOf(prefs.swipeMode)
@@ -302,8 +300,6 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     var parentalUnlocked by mutableStateOf(false)
         private set
 
-    val parentalActive: Boolean get() = parentalPin.isNotEmpty() && catLocked.values.any { it.isNotEmpty() }
-
     fun setPin(pin: String) {
         parentalPin = pin
         prefs.parentalPin = pin
@@ -364,11 +360,6 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         0L
     }
 
-    fun setGithubTokenPref(t: String) {
-        githubToken = t.trim()
-        prefs.githubToken = githubToken
-        updateState = UpdateState.Idle
-    }
 
     /**
      * manual = depuis les réglages. Sinon : à chaque ouverture ou retour dans l'appli
@@ -471,10 +462,6 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     /** Revient à l'écran principal (ferme les fiches ouvertes). */
-    fun backToMain() {
-        while (stack.size > 1 && stack.last() !is Screen.Main) back()
-    }
-
     fun back(): Boolean {
         if (stack.size > 1) {
             val removed = stack.removeAt(stack.lastIndex)
@@ -487,6 +474,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     // ---------- Playlist ----------
 
     fun connect(input: PlaylistConfig, editIndex: Int = -1) {
+        // Un ancien chargement de playlist encore en cours ne sert plus à rien
+        refreshJob?.cancel()
         viewModelScope.launch {
             error = null
             loadingMessage = "Connexion…"
@@ -589,15 +578,19 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     /** Numéro du dernier chargement lancé : un chargement plus ancien qui finit après ne doit rien écraser. */
     private var loadGeneration = 0
 
+    /** Chargement de playlist en cours (refresh) : annulé par le suivant, il cesse aussi de télécharger. */
+    private var refreshJob: kotlinx.coroutines.Job? = null
+
     fun refresh(force: Boolean) {
         val c = config ?: return
         val gen = ++loadGeneration
-        viewModelScope.launch {
+        refreshJob?.cancel()
+        refreshJob = viewModelScope.launch {
             error = null
             loadingMessage = "Chargement…"
             try {
                 if (c.isXtream) {
-                    val acc = runCatching { repo.checkAccount(c) }.getOrNull()
+                    val acc = try { repo.checkAccount(c) } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (_: Exception) { null }
                     if (gen == loadGeneration && acc != null) account = acc
                 }
                 val cat = repo.loadCatalog(c, force) { if (gen == loadGeneration) loadingMessage = it }
@@ -718,8 +711,6 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         saveGroups()
         if (liveCategory == id) saveLiveCategory(CAT_ALL)
     }
-
-    fun isInGroup(id: String, key: String) = customGroups.firstOrNull { it.id == id }?.keys?.contains(key) == true
 
     /** Ajoute la chaîne au groupe, ou l'en retire si elle y est déjà. */
     fun toggleInGroup(id: String, key: String) {
@@ -923,7 +914,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     /** Programmes de la chaîne pour le replay : liste d'archive du serveur, sinon le guide TV. */
     suspend fun archiveFor(ch: Channel): List<Programme> {
         val c = config ?: return programmes(ch)
-        val fromServer = try { repo.channelArchive(c, ch) } catch (e: Exception) { emptyList() }
+        val fromServer = try { repo.channelArchive(c, ch) } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (_: Exception) { emptyList() }
         return fromServer.ifEmpty { programmes(ch) }
     }
 
@@ -1071,7 +1062,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         val series = catalog?.series?.firstOrNull { it.key == vod.parentKey }
         val c = config
         val info = seriesInfoCache[vod.parentKey] ?: if (series != null && c != null) {
-            try { withContext(Dispatchers.IO) { repo.seriesInfo(c, series) }.also { seriesInfoCache[vod.parentKey] = it } } catch (e: Exception) { null }
+            try { withContext(Dispatchers.IO) { repo.seriesInfo(c, series) }.also { seriesInfoCache[vod.parentKey] = it } } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (_: Exception) { null }
         } else null
         if (info != null && series != null) {
             val all = info.seasons.toSortedMap().values.flatten()

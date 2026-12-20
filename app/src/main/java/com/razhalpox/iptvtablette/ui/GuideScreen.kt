@@ -68,7 +68,6 @@ private val ROW_H = 78.dp
 private const val MIN = 60_000L
 private const val HALF_HOUR = 30 * MIN
 private const val DAY = 24 * 60 * MIN
-private val VIOLET_CHIP = Color(0xFF6B4FD8)
 
 @Composable
 fun GuideScreen(vm: AppViewModel) {

@@ -62,8 +62,6 @@ class Repository(context: Context) {
     private fun ua(c: PlaylistConfig) = c.userAgent.ifBlank { DEFAULT_USER_AGENT }
 
     /** Identité envoyée au fournisseur (aussi utilisée pour les téléchargements). */
-    fun userAgentFor(c: PlaylistConfig) = ua(c)
-
     private fun enc(s: String) = URLEncoder.encode(s, "UTF-8")
 
     private fun api(c: PlaylistConfig) = "${c.server}/player_api.php?username=${enc(c.user)}&password=${enc(c.pass)}"
@@ -101,6 +99,8 @@ class Repository(context: Context) {
         if (fresh && !force) return f
         try {
             Net.download(url, userAgent, f)
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e // chargement annulé : on n'utilise pas l'ancienne liste à sa place
         } catch (e: Exception) {
             // Pas de réseau : on garde l'ancienne liste si on en a une
             if (!f.exists() || f.length() == 0L) throw e

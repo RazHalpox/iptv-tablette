@@ -155,23 +155,6 @@ fun applyAccent(i: Int) {
     paletteState = paletteFor(ACCENTS.getOrElse(i) { ACCENTS[0] }.second)
 }
 
-/** Filtre qui recolore le logo (cyan d'origine) dans la couleur du thème ; null pour le cyan. */
-fun logoColorFilter(): androidx.compose.ui.graphics.ColorFilter? {
-    val deg = paletteState.logoHueShift
-    if (deg == 0f) return null
-    val r = Math.toRadians(deg.toDouble())
-    val c = Math.cos(r).toFloat()
-    val s = Math.sin(r).toFloat()
-    val lr = 0.213f; val lg = 0.715f; val lb = 0.072f
-    val m = floatArrayOf(
-        lr + c * (1 - lr) + s * (-lr), lg + c * (-lg) + s * (-lg), lb + c * (-lb) + s * (1 - lb), 0f, 0f,
-        lr + c * (-lr) + s * 0.143f, lg + c * (1 - lg) + s * 0.140f, lb + c * (-lb) + s * (-0.283f), 0f, 0f,
-        lr + c * (-lr) + s * (-(1 - lr)), lg + c * (-lg) + s * lg, lb + c * (1 - lb) + s * lb, 0f, 0f,
-        0f, 0f, 0f, 1f, 0f,
-    )
-    return androidx.compose.ui.graphics.ColorFilter.colorMatrix(androidx.compose.ui.graphics.ColorMatrix(m))
-}
-
 /** Facteurs de taille du texte : petite, moyenne, grande, très grande. */
 val TEXT_SCALES = listOf(0.9f, 1f, 1.15f, 1.3f)
 
@@ -190,8 +173,6 @@ val TextMain = Color(0xFFF5F7FA)      // Blanc premium
 val TextDim = Color(0xFFA1A8B8)       // Gris argent
 val OnAccent: Color get() = paletteState.onAccent // Texte sur fond d'accent
 val LiveRed = Color(0xFFEF4444)
-val Success = Color(0xFF22C55E)
-val Warning = Color(0xFFF59E0B)
 
 val Inter = FontFamily(
     Font(R.font.inter_regular, FontWeight.Normal),

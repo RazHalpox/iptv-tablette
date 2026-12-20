@@ -206,6 +206,8 @@ fun Modifier.okShowsKeyboard(): Modifier = composed {
             val below = with(density) { (if (isTv) 340.dp else 140.dp).toPx() }
             try {
                 requester.bringIntoView(androidx.compose.ui.geometry.Rect(0f, 0f, size.width.toFloat(), size.height + below))
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
             } catch (_: Exception) {
             }
         }

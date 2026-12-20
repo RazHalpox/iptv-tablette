@@ -280,11 +280,3 @@ fun Modifier.railArc(): Modifier = drawBehind {
     )
 }
 
-/** Ligne verticale lumineuse (« maintenant » dans le guide). */
-@Composable
-fun GlowLine(modifier: Modifier = Modifier) {
-    Box(modifier.width(8.dp).fillMaxHeight(), contentAlignment = Alignment.Center) {
-        Box(Modifier.width(8.dp).fillMaxHeight().background(Accent.copy(alpha = 0.16f)))
-        Box(Modifier.width(2.dp).fillMaxHeight().background(AccentBright))
-    }
-}
