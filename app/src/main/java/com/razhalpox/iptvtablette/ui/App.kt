@@ -81,7 +81,8 @@ fun AppRoot(vm: AppViewModel) {
     val holder = rememberSaveableStateHolder()
 
     BackHandler(enabled = vm.stack.size > 1) { vm.back() }
-    if (screen is Screen.Main) UpdateDialog(vm)
+    // Aussi sur l'écran d'ajout de playlist : un nouvel utilisateur bloqué là reçoit quand même les correctifs
+    if (screen is Screen.Main || screen is Screen.Setup) UpdateDialog(vm)
     // Sur l'écran principal, « retour » ramène d'abord à l'accueil
     BackHandler(enabled = vm.stack.size <= 1 && screen is Screen.Main && vm.tab != Tab.HOME) { vm.tab = Tab.HOME }
 
