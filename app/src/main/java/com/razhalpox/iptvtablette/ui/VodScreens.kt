@@ -302,7 +302,7 @@ fun MovieDetailScreen(vm: AppViewModel, movie: Movie) {
                 if (info != null && info?.plot.isNullOrBlank() && ov.isNotBlank()) {
                     Text(ov, fontSize = 18.sp, color = Color(0xFFE6EBF2), lineHeight = 27.sp)
                 }
-                extra?.cast?.takeIf { it.isNotEmpty() }?.let { CastRow(it, big = true) }
+                extra?.cast?.takeIf { it.isNotEmpty() }?.let { CastRow(it, big = true) { c -> vm.navigate(Screen.Actor(c)) } }
     }
 
     Box(Modifier.fillMaxSize()) {
@@ -498,7 +498,7 @@ fun SeriesDetailScreen(vm: AppViewModel, series: Series) {
                                         overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(vertical = 10.dp),
                                     )
                                 }
-                                extra?.cast?.takeIf { it.isNotEmpty() }?.let { CastRow(it, big = false) }
+                                extra?.cast?.takeIf { it.isNotEmpty() }?.let { CastRow(it, big = false) { c -> vm.navigate(Screen.Actor(c)) } }
                             }
                         }
                         if (seasons.isEmpty()) {
@@ -639,7 +639,7 @@ private fun SeriesDetailPhone(
                     if (plot.isNotBlank()) {
                         Text(plot, fontSize = 15.sp, lineHeight = 22.sp, color = Color(0xFFE6EBF2), maxLines = 6, overflow = TextOverflow.Ellipsis)
                     }
-                    extra?.cast?.takeIf { it.isNotEmpty() }?.let { CastRow(it, big = false) }
+                    extra?.cast?.takeIf { it.isNotEmpty() }?.let { CastRow(it, big = false) { c -> vm.navigate(Screen.Actor(c)) } }
                 }
             }
             val i = info
@@ -725,7 +725,7 @@ private fun openTrailer(ctx: android.content.Context, key: String) {
 
 /** Casting avec photos. */
 @Composable
-private fun CastRow(cast: List<com.razhalpox.iptvtablette.data.CastMember>, big: Boolean) {
+private fun CastRow(cast: List<com.razhalpox.iptvtablette.data.CastMember>, big: Boolean, onActor: (com.razhalpox.iptvtablette.data.CastMember) -> Unit) {
     val photo = if (big) 96.dp else 64.dp
     Column(Modifier.padding(top = 6.dp)) {
         Text("Casting", color = Color.White, fontSize = if (big) 20.sp else 17.sp, fontWeight = FontWeight.SemiBold)
@@ -734,7 +734,15 @@ private fun CastRow(cast: List<com.razhalpox.iptvtablette.data.CastMember>, big:
             horizontalArrangement = Arrangement.spacedBy(if (big) 18.dp else 12.dp),
         ) {
             items(cast) { c ->
-                Column(Modifier.width(photo + 18.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                // Appui sur un acteur : ses films et séries disponibles dans ta playlist
+                Column(
+                    Modifier
+                        .width(photo + 18.dp)
+                        .clip(RoundedCornerShape(14.dp))
+                        .then(if (c.id > 0) Modifier.clickable { onActor(c) } else Modifier)
+                        .padding(vertical = 4.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                ) {
                     Box(
                         Modifier
                             .size(photo)

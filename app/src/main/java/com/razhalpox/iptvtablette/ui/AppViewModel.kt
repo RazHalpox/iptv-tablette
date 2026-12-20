@@ -52,6 +52,7 @@ sealed class Screen {
     data class MovieDetail(val movie: Movie) : Screen()
     data class SeriesDetail(val series: Series) : Screen()
     data class Replay(val channel: Channel) : Screen()
+    data class Actor(val person: com.razhalpox.iptvtablette.data.CastMember) : Screen()
 }
 
 enum class Tab(val label: String) {
@@ -1465,6 +1466,21 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             seriesTitleIndex[n]?.firstOrNull { it.categoryId !in h && yearOk(t, it.name) }?.let { return it }
         }
         return null
+    }
+
+    /** Films et séries de ta playlist dans lesquels a joué cet acteur (filmographie TMDB rapprochée du catalogue). */
+    suspend fun actorWorks(person: com.razhalpox.iptvtablette.data.CastMember): Pair<List<Movie>, List<Series>>? {
+        val cat = catalog ?: return null
+        if (tmdbKey.isBlank() || person.id <= 0) return null
+        val credits = try { Tmdb.personCredits(tmdbKey, person.id) } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (_: Exception) { return null }
+        return withContext(Dispatchers.Default) {
+            ensureTitleIndexes(cat)
+            val lockedM = lockedNow(TYPE_MOVIE)
+            val lockedS = lockedNow(TYPE_SERIES)
+            val movies = credits.filter { !it.isTv }.mapNotNull { matchMovie(it) }.filter { it.categoryId !in lockedM }.distinctBy { it.key }
+            val series = credits.filter { it.isTv }.mapNotNull { matchSeries(it) }.filter { it.categoryId !in lockedS }.distinctBy { it.key }
+            movies to series
+        }
     }
 
     /** Une version d'un film : le film du catalogue et son étiquette (« 4K », « 1080p · MULTI », nom de la catégorie…). */

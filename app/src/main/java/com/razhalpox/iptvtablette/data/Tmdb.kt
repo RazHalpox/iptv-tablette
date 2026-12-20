@@ -9,7 +9,7 @@ import org.json.JSONObject
 import java.io.IOException
 import java.text.Normalizer
 
-data class CastMember(val name: String, val character: String, val photo: String?)
+data class CastMember(val name: String, val character: String, val photo: String?, val id: Int = 0)
 
 data class TmdbDetails(
     val overview: String,
@@ -225,6 +225,18 @@ object Tmdb {
             .optJSONArray("results")?.optJSONObject(0)?.optInt("id")?.takeIf { it > 0 }
     }
 
+    /** Filmographie d'un acteur (films et séries), triée du plus connu au moins connu. */
+    suspend fun personCredits(key: String, personId: Int): List<TrendItem> = withContext(Dispatchers.IO) {
+        val arr = get("${API}person/$personId/combined_credits?language=fr-FR", key).optJSONArray("cast") ?: return@withContext emptyList()
+        (0 until arr.length()).mapNotNull { arr.optJSONObject(it) }
+            .filter { it.optString("media_type") in setOf("movie", "tv") }
+            // séries : on écarte les simples apparitions (talk-shows, cérémonies…)
+            .filterNot { it.optString("media_type") == "tv" && it.optInt("episode_count", 0) in 1..2 && it.optString("character").isBlank() }
+            .sortedByDescending { it.optDouble("popularity", 0.0) }
+            .map { parse(it, it.optString("media_type") == "tv") }
+            .distinctBy { (if (it.isTv) "tv" else "m") + it.tmdbId }
+    }
+
     /** Fiche détaillée : résumé, image, casting, bande-annonce. */
     suspend fun details(key: String, id: Int, tv: Boolean): TmdbDetails = withContext(Dispatchers.IO) {
         val o = get(
@@ -239,6 +251,7 @@ object Tmdb {
                     CastMember(
                         c.optString("name"), c.optString("character"),
                         c.optString("profile_path").takeIf { it.startsWith("/") }?.let { IMG + "w185" + it },
+                        c.optInt("id"),
                     )
                 )
             }
