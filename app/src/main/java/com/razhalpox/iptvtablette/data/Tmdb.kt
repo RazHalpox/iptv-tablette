@@ -228,10 +228,16 @@ object Tmdb {
     /** Filmographie d'un acteur (films et séries), triée du plus connu au moins connu. */
     suspend fun personCredits(key: String, personId: Int): List<TrendItem> = withContext(Dispatchers.IO) {
         val arr = get("${API}person/$personId/combined_credits?language=fr-FR", key).optJSONArray("cast") ?: return@withContext emptyList()
+        // Genres qui ne sont pas des rôles : talk-show, journal, téléréalité, documentaire
+        val notRoles = setOf(10767, 10763, 10764, 99)
+        val selfRx = Regex("""\b(self|himself|herself|themselves|lui-m[eê]me|elle-m[eê]me|host|presenter|guest)\b""", RegexOption.IGNORE_CASE)
         (0 until arr.length()).mapNotNull { arr.optJSONObject(it) }
             .filter { it.optString("media_type") in setOf("movie", "tv") }
-            // séries : on écarte les simples apparitions (talk-shows, cérémonies…)
-            .filterNot { it.optString("media_type") == "tv" && it.optInt("episode_count", 0) in 1..2 && it.optString("character").isBlank() }
+            // Il ou elle y joue vraiment un personnage (pas « lui-même » dans une émission ou un making-of)
+            .filterNot { selfRx.containsMatchIn(it.optString("character")) }
+            .filterNot { o -> o.optJSONArray("genre_ids")?.let { g -> (0 until g.length()).any { g.optInt(it) in notRoles } } == true }
+            // Séries : au moins 3 épisodes (on écarte les apparitions d'un ou deux épisodes)
+            .filterNot { it.optString("media_type") == "tv" && it.optInt("episode_count", 0) in 0..2 }
             .sortedByDescending { it.optDouble("popularity", 0.0) }
             .map { parse(it, it.optString("media_type") == "tv") }
             .distinctBy { (if (it.isTv) "tv" else "m") + it.tmdbId }

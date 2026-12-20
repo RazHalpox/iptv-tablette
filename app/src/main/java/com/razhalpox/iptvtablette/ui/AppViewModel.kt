@@ -1477,8 +1477,36 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             ensureTitleIndexes(cat)
             val lockedM = lockedNow(TYPE_MOVIE)
             val lockedS = lockedNow(TYPE_SERIES)
-            val movies = credits.filter { !it.isTv }.mapNotNull { matchMovie(it) }.filter { it.categoryId !in lockedM }.distinctBy { it.key }
-            val series = credits.filter { it.isTv }.mapNotNull { matchSeries(it) }.filter { it.categoryId !in lockedS }.distinctBy { it.key }
+            val hm = effectiveHidden(TYPE_MOVIE)
+            val hs = effectiveHidden(TYPE_SERIES)
+            // Rapprochement plus strict que pour les tendances : même identifiant TMDB, ou même titre ET
+            // même année (à un an près) ; un titre du fournisseur rattaché à une autre œuvre TMDB est écarté.
+            fun ok(itemTmdb: Int, itemYear: Int, name: String, t: TrendItem): Boolean {
+                if (itemTmdb > 0) return itemTmdb == t.tmdbId
+                val y = itemYear.takeIf { it > 1900 } ?: Tmdb.yearOf(name)?.toInt()
+                val ty = t.year.toIntOrNull() ?: return false
+                return y != null && kotlin.math.abs(y - ty) <= 1
+            }
+            fun findMovie(t: TrendItem): Movie? {
+                movieTmdbIndex[t.tmdbId]?.firstOrNull { it.categoryId !in hm }?.let { return it }
+                for (title in listOf(t.title, t.originalTitle)) {
+                    val n = Tmdb.norm(title)
+                    if (n.length < 2) continue
+                    movieTitleIndex[n]?.firstOrNull { it.categoryId !in hm && ok(it.tmdbId, it.year, it.name, t) }?.let { return it }
+                }
+                return null
+            }
+            fun findSeries(t: TrendItem): Series? {
+                seriesTmdbIndex[t.tmdbId]?.firstOrNull { it.categoryId !in hs }?.let { return it }
+                for (title in listOf(t.title, t.originalTitle)) {
+                    val n = Tmdb.norm(title)
+                    if (n.length < 2) continue
+                    seriesTitleIndex[n]?.firstOrNull { it.categoryId !in hs && ok(it.tmdbId, it.year, it.name, t) }?.let { return it }
+                }
+                return null
+            }
+            val movies = credits.filter { !it.isTv }.mapNotNull { findMovie(it) }.filter { it.categoryId !in lockedM }.distinctBy { it.key }
+            val series = credits.filter { it.isTv }.mapNotNull { findSeries(it) }.filter { it.categoryId !in lockedS }.distinctBy { it.key }
             movies to series
         }
     }
