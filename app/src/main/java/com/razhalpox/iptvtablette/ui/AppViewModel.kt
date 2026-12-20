@@ -55,7 +55,7 @@ sealed class Screen {
 }
 
 enum class Tab(val label: String) {
-    HOME("Accueil"), LIVE("TV en direct"), GUIDE("Guide TV"), MOVIES("Films"), SERIES("Séries"),
+    HOME("Accueil"), LIVE("TV en direct"), SPORT("Sport"), GUIDE("Guide TV"), MOVIES("Films"), SERIES("Séries"),
     FAVORITES("Favoris"), DOWNLOADS("Downloads"), SEARCH("Recherche"), SETTINGS("Réglages")
 }
 
@@ -897,6 +897,17 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     private fun lockedNow(type: String): Set<String> =
         if (parentalPin.isNotEmpty() && !parentalUnlocked) catLocked[type].orEmpty() else emptySet()
+
+    // ---------- Sport ----------
+
+    /** Événements sportifs en cours et des 36 prochaines heures, repérés dans le guide TV. */
+    fun sportEvents(): List<com.razhalpox.iptvtablette.data.SportEvent> {
+        val locked = lockedNow(TYPE_LIVE)
+        val byKey = channelByKey
+        return com.razhalpox.iptvtablette.data.Sports.events(
+            epg, { k -> byKey[k]?.takeIf { it.categoryId !in locked } }, System.currentTimeMillis(), 36 * 3600_000L,
+        )
+    }
 
     // ---------- Guide TV ----------
 

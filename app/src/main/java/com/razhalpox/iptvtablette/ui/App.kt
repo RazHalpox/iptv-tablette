@@ -40,6 +40,7 @@ import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.LiveTv
+import androidx.compose.material.icons.filled.EmojiEvents
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.LockOpen
 import androidx.compose.material.icons.filled.Movie
@@ -163,6 +164,7 @@ private fun screenKey(s: Screen): String = when (s) {
 private fun iconFor(t: Tab): ImageVector = when (t) {
     Tab.HOME -> Icons.Filled.Home
     Tab.LIVE -> Icons.Filled.LiveTv
+    Tab.SPORT -> Icons.Filled.EmojiEvents
     Tab.GUIDE -> Icons.Filled.DateRange
     Tab.MOVIES -> Icons.Filled.Movie
     Tab.SERIES -> Icons.Filled.Tv
@@ -269,6 +271,7 @@ private fun MainContent(vm: AppViewModel, tabHolder: androidx.compose.runtime.sa
                         Tab.GUIDE -> GuideScreen(vm)
                         Tab.MOVIES -> MoviesScreen(vm)
                         Tab.SERIES -> SeriesScreen(vm)
+                        Tab.SPORT -> SportScreen(vm)
                         Tab.FAVORITES -> FavoritesScreen(vm)
                         Tab.SEARCH -> SearchScreen(vm)
                         Tab.DOWNLOADS -> DownloadsScreen(vm)
