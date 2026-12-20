@@ -174,7 +174,13 @@ private val OK_KEYS = setOf(
 /** Sur boîtier TV : le clavier ne s'ouvre pas au simple survol d'une zone de texte. */
 @Composable
 fun androidx.compose.foundation.text.KeyboardOptions.tvKeyboard(): androidx.compose.foundation.text.KeyboardOptions =
-    if (LocalIsTv.current) copy(showKeyboardOnFocus = false) else this
+    if (LocalIsTv.current) {
+        // Touche « Suivant » du clavier : passe au champ suivant (adresse → identifiant → mot de passe…)
+        copy(
+            showKeyboardOnFocus = false,
+            imeAction = if (imeAction == androidx.compose.ui.text.input.ImeAction.Default) androidx.compose.ui.text.input.ImeAction.Next else imeAction,
+        )
+    } else this
 
 /**
  * Zone de texte : quand le clavier s'ouvre, l'écran défile pour garder le champ bien visible au-dessus du clavier.
@@ -185,6 +191,7 @@ fun androidx.compose.foundation.text.KeyboardOptions.tvKeyboard(): androidx.comp
 fun Modifier.okShowsKeyboard(): Modifier = composed {
     val isTv = LocalIsTv.current
     val kb = androidx.compose.ui.platform.LocalSoftwareKeyboardController.current
+    val focusManager = androidx.compose.ui.platform.LocalFocusManager.current
     val scope = androidx.compose.runtime.rememberCoroutineScope()
     val density = LocalDensity.current
     val requester = remember { androidx.compose.foundation.relocation.BringIntoViewRequester() }
@@ -223,13 +230,29 @@ fun Modifier.okShowsKeyboard(): Modifier = composed {
             if (focused) drawFocusRing(this, 8.dp, fill = false)
         }
         .onPreviewKeyEvent { e ->
-        if (e.nativeKeyEvent.keyCode in OK_KEYS) {
-            if (e.nativeKeyEvent.action == android.view.KeyEvent.ACTION_DOWN) {
-                armed = true
-                kb?.show()
+        val code = e.nativeKeyEvent.keyCode
+        when {
+            code in OK_KEYS -> {
+                if (e.nativeKeyEvent.action == android.view.KeyEvent.ACTION_DOWN) {
+                    armed = true
+                    kb?.show()
+                }
+                true
             }
-            true
-        } else false
+            // Haut / bas : on change de champ nous-mêmes. Certaines télécommandes (Xiaomi, Bluetooth) se
+            // déclarent comme un clavier : la zone de texte prenait alors ces flèches pour déplacer le
+            // curseur, et on restait bloqué dans le champ.
+            code == android.view.KeyEvent.KEYCODE_DPAD_DOWN || code == android.view.KeyEvent.KEYCODE_DPAD_UP -> {
+                if (e.nativeKeyEvent.action == android.view.KeyEvent.ACTION_DOWN) {
+                    focusManager.moveFocus(
+                        if (code == android.view.KeyEvent.KEYCODE_DPAD_DOWN) androidx.compose.ui.focus.FocusDirection.Down
+                        else androidx.compose.ui.focus.FocusDirection.Up
+                    )
+                }
+                true
+            }
+            else -> false
+        }
     }
 }
 
