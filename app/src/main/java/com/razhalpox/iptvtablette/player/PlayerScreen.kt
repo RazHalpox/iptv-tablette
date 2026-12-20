@@ -685,11 +685,16 @@ fun PlayerScreen(vm: AppViewModel, request: PlayRequest) {
     // Rien ne change entre deux chaînes de même fréquence ; à la sortie du lecteur, le système reprend la main.
     val afrActivity = remember(context) { context.findActivityOrNull() }
     androidx.compose.runtime.DisposableEffect(afrActivity) {
-        onDispose { if (afrActivity != null) Afr.apply(afrActivity, 0) }
+        // Pas de retour immédiat : en changeant de chaîne depuis la liste, l'écran garde sa fréquence
+        onDispose { if (afrActivity != null) Afr.releaseLater(afrActivity, 4000) }
     }
     LaunchedEffect(engine, liveIndex, vod, useAlt) {
         val act = afrActivity ?: return@LaunchedEffect
         if (!isTv || !vm.afrEnabled) return@LaunchedEffect
+        // Le temps de mesurer la cadence, on garde la fréquence actuelle
+        Afr.releaseLater(act, 25_000)
+        // Un même message n'est affiché qu'une fois de suite (pas à chaque chaîne)
+        fun notice(msg: String) { if (vm.afrLastNotice != msg) { vm.afrLastNotice = msg; infoToast = msg } }
         var fps = 0f
         for (i in 0 until 20) { // jusqu'à 20 s pour que le moteur connaisse la cadence
             delay(1000)
@@ -701,8 +706,9 @@ fun PlayerScreen(vm: AppViewModel, request: PlayRequest) {
         fun hz(r: Float) = "%.2f".format(r).trimEnd('0').trimEnd('.', ',')
         if (fps <= 0f) {
             // Avec VLC : prévenu une seule fois par session ; sinon cadence vraiment inconnue
-            if (!useVlc) infoToast = "AFR : cadence de la vidéo inconnue"
-            else if (!vm.afrVlcNoticeShown) { vm.afrVlcNoticeShown = true; infoToast = "AFR : fonctionne avec le moteur EXO (pas avec VLC)" }
+            if (!useVlc) notice("AFR : cadence de la vidéo inconnue")
+            else if (!vm.afrVlcNoticeShown) { vm.afrVlcNoticeShown = true; vm.afrLastNotice = null; infoToast = "AFR : fonctionne avec le moteur EXO (pas avec VLC)" }
+            Afr.cancelRelease(); Afr.apply(act, 0)
             return@LaunchedEffect
         }
         val d = Afr.display(act) ?: return@LaunchedEffect
@@ -711,11 +717,16 @@ fun PlayerScreen(vm: AppViewModel, request: PlayRequest) {
             val cur = d.mode
             val rates = d.supportedModes.filter { it.physicalWidth == cur.physicalWidth && it.physicalHeight == cur.physicalHeight }
                 .map { hz(it.refreshRate) }.distinct().joinToString(", ")
-            infoToast = "AFR : vidéo à ${hz(fps)} i/s, mais le boîtier ne propose que $rates Hz en ${cur.physicalWidth}×${cur.physicalHeight}"
+            notice("AFR : vidéo à ${hz(fps)} i/s, mais le boîtier ne propose que $rates Hz en ${cur.physicalWidth}×${cur.physicalHeight}")
+            Afr.cancelRelease(); Afr.apply(act, 0)
             return@LaunchedEffect
         }
-        // Message seulement quand la fréquence change vraiment (pas à chaque chaîne de même fréquence)
-        if (Afr.apply(act, mode.modeId)) infoToast = "AFR : passage en ${hz(mode.refreshRate)} Hz (vidéo à ${hz(fps)} i/s)"
+        Afr.cancelRelease()
+        // Message seulement si l'écran n'était pas déjà à cette fréquence
+        val already = Afr.alreadyAt(d, mode)
+        Afr.apply(act, mode.modeId)
+        if (already) vm.afrLastNotice = null
+        else notice("AFR : passage en ${hz(mode.refreshRate)} Hz (vidéo à ${hz(fps)} i/s)")
     }
 
     // Minutages des génériques : demandés une fois la durée connue (elle aide TheIntroDB à choisir la bonne version)

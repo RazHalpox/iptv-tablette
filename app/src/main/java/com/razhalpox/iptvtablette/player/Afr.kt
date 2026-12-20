@@ -3,7 +3,12 @@ package com.razhalpox.iptvtablette.player
 import android.app.Activity
 import android.os.Build
 import android.view.Display
+import java.lang.ref.WeakReference
 import kotlin.math.abs
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.MainScope
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 
 /**
  * AFR (fréquence d'image automatique) : sur un boîtier TV, met la sortie HDMI à la fréquence de la
@@ -40,6 +45,25 @@ object Afr {
         w.attributes = attrs
         return true
     }
+
+    private val scope = MainScope()
+    private var releaseJob: Job? = null
+
+    /** Rend la main au système après [delayMs] : si on relance une chaîne entre-temps, la sortie HDMI ne bouge pas. */
+    fun releaseLater(activity: Activity, delayMs: Long) {
+        releaseJob?.cancel()
+        val ref = WeakReference(activity)
+        releaseJob = scope.launch {
+            delay(delayMs)
+            ref.get()?.takeUnless { it.isDestroyed }?.let { apply(it, 0) }
+        }
+    }
+
+    fun cancelRelease() { releaseJob?.cancel(); releaseJob = null }
+
+    /** Vrai si l'écran tourne déjà à la fréquence de [mode]. */
+    fun alreadyAt(display: Display, mode: Display.Mode): Boolean =
+        abs(display.mode.refreshRate - mode.refreshRate) < 0.05f
 
     @Suppress("DEPRECATION")
     fun display(activity: Activity): Display? =

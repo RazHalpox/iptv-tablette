@@ -1037,6 +1037,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     fun setAutoNextEpisodePref(v: Boolean) { autoNextEpisode = v; prefs.autoNextEpisode = v }
     /** Message « AFR : fonctionne avec EXO » déjà montré pendant cette session. */
     var afrVlcNoticeShown = false
+    /** Dernier message AFR affiché (session) : le même message n'est pas répété à chaque chaîne. */
+    var afrLastNotice: String? = null
     var afrEnabled by mutableStateOf(prefs.afr)
         private set
     fun setAfrPref(v: Boolean) { afrEnabled = v; prefs.afr = v }
