@@ -1011,7 +1011,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     // ---------- Anciens téléchargements (fonction retirée) ----------
     // Les fichiers téléchargés avec les versions précédentes restent sur l'appareil tant qu'on ne les efface pas.
     private val oldDownloadsDir: java.io.File
-        get() = app.getExternalFilesDir("Telechargements") ?: java.io.File(app.filesDir, "Telechargements")
+        get() = getApplication<Application>().let { a -> a.getExternalFilesDir("Telechargements") ?: java.io.File(a.filesDir, "Telechargements") }
 
     /** Place occupée par les anciens téléchargements (octets, 0 s'il n'y en a plus). */
     fun oldDownloadsSize(): Long = try {
@@ -1021,7 +1021,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     /** Efface les anciens téléchargements et leur liste. */
     fun deleteOldDownloads() {
         try { oldDownloadsDir.deleteRecursively() } catch (_: Exception) { }
-        try { app.getSharedPreferences("telechargements", android.content.Context.MODE_PRIVATE).edit().clear().apply() } catch (_: Exception) { }
+        try { getApplication<Application>().getSharedPreferences("telechargements", android.content.Context.MODE_PRIVATE).edit().clear().apply() } catch (_: Exception) { }
     }
 
     // ---------- Langues et épisode suivant ----------
