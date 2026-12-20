@@ -32,7 +32,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.Sort
 import androidx.compose.material.icons.filled.PlayArrow
@@ -286,7 +285,6 @@ fun MovieDetailScreen(vm: AppViewModel, movie: Movie) {
                         GhostButton("Bande-annonce", { openTrailer(ctx, k) }, icon = Icons.Filled.Movie, height = 58.dp)
                     }
                     // Télécharger pour regarder sans réseau (pas sur le boîtier TV)
-                    if (!isTv) MovieDownloadButton(vm, chosen.key) { vm.downloadMovie(chosen) }
                     IconButton(onClick = { vm.toggleFavorite(movie.key) }, modifier = Modifier.size(56.dp)) {
                         Icon(
                             if (fav) Icons.Filled.Star else Icons.Filled.StarBorder, contentDescription = "Favori",
@@ -531,9 +529,6 @@ fun SeriesDetailScreen(vm: AppViewModel, series: Series) {
                                             NxChip("Saison ${seasons[k]}", { seasonIdx = k }, filled = k == idx)
                                         }
                                     }
-                                    if (!isTv && episodes.any { vm.downloadFor("ep:${it.id}") == null }) {
-                                        PrimaryButton("Télécharger la saison", { vm.downloadEpisodes(series, episodes) }, icon = Icons.Filled.Download, height = 44.dp)
-                                    }
                                 }
                             }
                             items(episodes) { e ->
@@ -583,7 +578,6 @@ fun SeriesDetailScreen(vm: AppViewModel, series: Series) {
                                     Text(e.plot, color = Color(0xFFC9D1DC), fontSize = 15.sp, lineHeight = 21.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
                                 }
                             }
-                            if (!isTv) EpisodeDownloadIcon(vm, "ep:${e.id}") { vm.downloadEpisode(series, e) }
                         }
                         HorizontalDivider(color = Separator)
                             }
@@ -666,9 +660,6 @@ private fun SeriesDetailPhone(
                             ) {
                                 items(seasons.size) { k -> NxChip("Saison ${seasons[k]}", { onSeason(k) }, filled = k == idx) }
                             }
-                            if (episodes.any { vm.downloadFor("ep:${it.id}") == null }) {
-                                PrimaryButton("Télécharger la saison", { vm.downloadEpisodes(series, episodes) }, icon = Icons.Filled.Download, height = 44.dp, modifier = Modifier.padding(bottom = 6.dp))
-                            }
                         }
                         items(episodes) { e ->
                             val resume = remember(refreshKey, e.id) { vm.prefs.getResume("ep:${e.id}") }
@@ -705,7 +696,6 @@ private fun SeriesDetailPhone(
                                     if (e.duration.isNotBlank()) Text(e.duration, color = Color(0xFFC9D1DC), fontSize = 13.sp)
                                     if (resume > 0) Text("Reprendre à ${formatDuration(resume)}", color = AccentBright, fontSize = 13.sp)
                                 }
-                                EpisodeDownloadIcon(vm, "ep:${e.id}") { vm.downloadEpisode(series, e) }
                             }
                             HorizontalDivider(color = Separator)
                         }

@@ -38,7 +38,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Home
-import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.LiveTv
 import androidx.compose.material.icons.filled.EmojiEvents
 import androidx.compose.material.icons.filled.Lock
@@ -170,7 +169,6 @@ private fun iconFor(t: Tab): ImageVector = when (t) {
     Tab.SERIES -> Icons.Filled.Tv
     Tab.FAVORITES -> Icons.Filled.Star
     Tab.SEARCH -> Icons.Filled.Search
-    Tab.DOWNLOADS -> Icons.Filled.Download
     Tab.SETTINGS -> Icons.Filled.Settings
 }
 
@@ -274,7 +272,6 @@ private fun MainContent(vm: AppViewModel, tabHolder: androidx.compose.runtime.sa
                         Tab.SPORT -> SportScreen(vm)
                         Tab.FAVORITES -> FavoritesScreen(vm)
                         Tab.SEARCH -> SearchScreen(vm)
-                        Tab.DOWNLOADS -> DownloadsScreen(vm)
                         Tab.SETTINGS -> SettingsScreen(vm)
                     }
                 }
@@ -322,7 +319,7 @@ private fun PhoneTabBar(vm: AppViewModel) {
     }
 }
 
-private val PHONE_TAB_LABELS = mapOf(Tab.LIVE to "TV", Tab.SEARCH to "Chercher", Tab.DOWNLOADS to "Hors ligne")
+private val PHONE_TAB_LABELS = mapOf(Tab.LIVE to "TV", Tab.SEARCH to "Chercher")
 
 /** Menu latéral : logo, rubriques en pastilles, arc lumineux en bas. */
 @Composable
@@ -359,7 +356,7 @@ private fun SideRail(vm: AppViewModel) {
             }
             // L'onglet Guide TV n'est plus dans le menu : le guide s'ouvre depuis une chaîne (OK)
             // Pas de téléchargements sur le boîtier TV (il ne quitte pas la maison)
-            Tab.entries.filter { it != Tab.GUIDE && !(isTv && it == Tab.DOWNLOADS) }.forEach { t ->
+            Tab.entries.filter { it != Tab.GUIDE }.forEach { t ->
                 val sel = vm.tab == t
                 val shape = RoundedCornerShape(14.dp)
                 Row(

@@ -322,13 +322,13 @@ private fun GeneralSection(vm: AppViewModel) {
         HOURS.map { "$it h" }, HOURS.indexOf(vm.playlistUpdateHours).coerceAtLeast(0),
     ) { vm.setPlaylistUpdateHoursPref(HOURS[it]) }
     SetAction("Mettre à jour la playlist maintenant") { vm.refresh(force = true) }
-    if (!LocalIsTv.current) {
-        SetSwitch(
-            "Télécharger uniquement en Wi-Fi",
-            "Les films et épisodes téléchargés attendent le Wi-Fi pour ne pas consommer les données mobiles. " +
-                "Place libre sur l'appareil : ${com.razhalpox.iptvtablette.data.DownloadState.sizeText(vm.freeSpace())}.",
-            vm.downloadWifiOnly,
-        ) { vm.setDownloadWifiOnlyPref(it) }
+    // Fichiers laissés par l'ancienne fonction de téléchargement : effaçables d'un geste
+    var oldSize by remember { mutableStateOf(vm.oldDownloadsSize()) }
+    if (oldSize > 0) {
+        SetAction("Effacer les anciens téléchargements (${"%.1f".format(oldSize / 1_073_741_824.0)} Go)") {
+            vm.deleteOldDownloads()
+            oldSize = vm.oldDownloadsSize()
+        }
     }
 }
 
