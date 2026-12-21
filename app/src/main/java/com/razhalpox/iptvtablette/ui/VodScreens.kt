@@ -425,9 +425,21 @@ fun SeriesDetailScreen(vm: AppViewModel, series: Series) {
     val fav = vm.isFavorite(series.key)
     var seasonIdx by rememberSaveable { mutableIntStateOf(0) }
     val refreshKey = vm.stack.size
+    // Bouton « Reprendre » : relu à chaque retour sur la fiche (la fiche est recréée en revenant du lecteur)
+    val resumeTarget = remember(info) { info?.let { vm.resumeTargetFor(series, it) } }
+    // À la première ouverture, la fiche s'ouvre sur la saison de l'épisode à reprendre
+    var seasonChosen by rememberSaveable { mutableStateOf(false) }
+    LaunchedEffect(resumeTarget) {
+        val t = resumeTarget ?: return@LaunchedEffect
+        val i = info ?: return@LaunchedEffect
+        if (seasonChosen) return@LaunchedEffect
+        seasonChosen = true
+        val k = i.seasons.keys.toList().indexOfFirst { key -> i.seasons[key]?.any { it.id == t.episode.id } == true }
+        if (k >= 0) seasonIdx = k
+    }
 
     if (LocalIsPhone.current) {
-        SeriesDetailPhone(vm, series, info, failed, extra, fav, seasonIdx, { seasonIdx = it }, refreshKey)
+        SeriesDetailPhone(vm, series, info, failed, extra, fav, seasonIdx, { seasonIdx = it }, refreshKey, resumeTarget)
         return
     }
 
@@ -444,6 +456,13 @@ fun SeriesDetailScreen(vm: AppViewModel, series: Series) {
                 Spacer(Modifier.height(10.dp))
                 GlowPoster(info?.cover ?: series.cover, series.name, Modifier.fillMaxWidth())
                 Spacer(Modifier.height(20.dp))
+                resumeTarget?.let { t ->
+                    PrimaryButton(
+                        t.label, { vm.playEpisode(series, t.episode) },
+                        icon = Icons.Filled.PlayArrow, height = 50.dp, modifier = Modifier.fillMaxWidth(),
+                    )
+                    Spacer(Modifier.height(12.dp))
+                }
                 GhostButton(
                     if (fav) "Dans mes favoris" else "Ajouter aux favoris",
                     { vm.toggleFavorite(series.key) },
@@ -614,6 +633,7 @@ private fun SeriesDetailPhone(
     seasonIdx: Int,
     onSeason: (Int) -> Unit,
     refreshKey: Int,
+    resumeTarget: AppViewModel.ResumeTarget?,
 ) {
     Box(Modifier.fillMaxSize()) {
         Backdrop(info?.backdrop ?: extra?.backdrop ?: series.cover)
@@ -636,6 +656,9 @@ private fun SeriesDetailPhone(
                         horizontalArrangement = Arrangement.spacedBy(12.dp),
                         verticalArrangement = Arrangement.spacedBy(10.dp),
                     ) {
+                        resumeTarget?.let { t ->
+                            PrimaryButton(t.label, { vm.playEpisode(series, t.episode) }, icon = Icons.Filled.PlayArrow, height = 48.dp)
+                        }
                         GhostButton(
                             if (fav) "Dans mes favoris" else "Ajouter aux favoris",
                             { vm.toggleFavorite(series.key) },

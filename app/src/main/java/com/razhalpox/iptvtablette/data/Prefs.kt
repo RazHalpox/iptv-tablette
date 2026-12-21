@@ -315,6 +315,17 @@ class Prefs(context: Context) {
 
     fun getResume(key: String): Long = resume.getLong(key, 0L)
 
+    /** Dernier épisode regardé d'une série : son identifiant et s'il a été vu jusqu'au bout. */
+    fun lastEpisode(seriesKey: String): Pair<String, Boolean>? {
+        val v = resume.getString("dernier_ep:$seriesKey", null) ?: return null
+        val id = v.substringBeforeLast('|')
+        return if (id.isEmpty()) null else id to v.endsWith("|1")
+    }
+
+    fun setLastEpisode(seriesKey: String, episodeId: String, finished: Boolean) {
+        resume.edit().putString("dernier_ep:$seriesKey", "$episodeId|${if (finished) 1 else 0}").apply()
+    }
+
     fun setResume(key: String, positionMs: Long, durationMs: Long) {
         val e = resume.edit()
         // Terminé (moins de 2 min restantes) ou à peine commencé : on oublie la position

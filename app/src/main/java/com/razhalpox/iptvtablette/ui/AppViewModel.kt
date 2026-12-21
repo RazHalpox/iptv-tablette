@@ -1069,6 +1069,28 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         return series to info
     }
 
+    /** Bouton de la fiche série : l'épisode à lancer et son libellé. */
+    class ResumeTarget(val episode: com.razhalpox.iptvtablette.data.Episode, val label: String)
+
+    /**
+     * Où reprendre une série : le dernier épisode regardé s'il n'est pas fini, sinon le suivant ;
+     * le premier épisode si la série n'a jamais été commencée ; null si tout est vu.
+     */
+    fun resumeTargetFor(series: Series, info: com.razhalpox.iptvtablette.data.SeriesInfo): ResumeTarget? {
+        val all = info.seasons.toSortedMap().values.flatten()
+        val first = all.firstOrNull() ?: return null
+        fun tag(e: com.razhalpox.iptvtablette.data.Episode) = "S${e.season} · É${e.number}"
+        // Mémorisé depuis cette version, sinon d'après « Continuer à regarder »
+        val last = prefs.lastEpisode(series.key)
+            ?: continueForCurrent().firstOrNull { it.parentKey == series.key && it.key.startsWith("ep:") }?.let { it.key.removePrefix("ep:") to false }
+            ?: return ResumeTarget(first, "Regarder · ${tag(first)}")
+        val i = all.indexOfFirst { it.id == last.first }
+        if (i < 0) return ResumeTarget(first, "Regarder · ${tag(first)}")
+        if (!last.second) return ResumeTarget(all[i], "Reprendre · ${tag(all[i])}")
+        val next = all.getOrNull(i + 1) ?: return null
+        return ResumeTarget(next, "Épisode suivant · ${tag(next)}")
+    }
+
     /** Épisodes de la série en cours, pour le panneau « Épisodes » du lecteur. */
     class EpisodeList(val series: Series, val seasons: List<Pair<Int, List<com.razhalpox.iptvtablette.data.Episode>>>, val currentId: String)
 
@@ -1119,6 +1141,10 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         prefs.setResume(v.resumeKey, position, duration)
         if (duration <= 0) return
         val finished = position > duration - 120_000
+        // Dernier épisode de la série (bouton « Reprendre » de la fiche)
+        if (v.resumeKey.startsWith("ep:") && v.parentKey.isNotEmpty() && (position >= 30_000 || finished)) {
+            prefs.setLastEpisode(v.parentKey, v.resumeKey.removePrefix("ep:"), finished)
+        }
         val started = position >= 60_000
         val list = continueItems.filter { it.key != v.resumeKey }.toMutableList()
         if (started && !finished) {
