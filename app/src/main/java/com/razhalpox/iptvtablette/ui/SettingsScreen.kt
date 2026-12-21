@@ -747,6 +747,20 @@ private fun AboutSection(vm: AppViewModel) {
     SetInfo("Lecteurs", "ExoPlayer (Media3) et VLC (libVLC)")
     Spacer(Modifier.height(8.dp))
     Hint("Lunar TV ne fournit aucune chaîne ni aucun contenu : l'appli lit uniquement la playlist de ton fournisseur.")
+    Group("Crédits")
+    // Attribution exigée par les conditions d'utilisation de l'API TMDB (logo + mention)
+    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(vertical = 6.dp)) {
+        Image(painterResource(R.drawable.tmdb_logo), contentDescription = "Logo TMDB", modifier = Modifier.width(96.dp))
+        Spacer(Modifier.width(18.dp))
+        Column(Modifier.weight(1f)) {
+            Text("Affiches, résumés, casting et recommandations : The Movie Database (TMDB)", fontSize = 14.sp)
+            Text(
+                "Cette application utilise l'API TMDB mais n'est ni approuvée ni certifiée par TMDB.",
+                color = TextDim, fontSize = 13.sp, modifier = Modifier.padding(top = 2.dp),
+            )
+        }
+    }
+    SetInfo("Repères de générique", "TheIntroDB (theintrodb.org)")
 }
 
 /** Boutons segmentés à la charte : choix actif en cyan profond, contour clair. */
