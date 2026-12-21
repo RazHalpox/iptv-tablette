@@ -24,6 +24,12 @@ val NexoraCyan = Color(0xFF00C8F0)
 /** Thème « Cosmos » : les couleurs et dégradés du logo Lunar TV (nuit bleu profond, halos violets, violet → cyan). */
 val CosmosViolet = Color(0xFF7C4DFF)
 
+/** Thème « Azur » : bleu roi dominant, touches de jaune or. */
+val AzurBlue = Color(0xFF2F6BFF)
+
+/** Thème « Miel » : miel doré sur une nuit violette. */
+val MielHoney = Color(0xFFF2A93B)
+
 /** Couleurs de thème proposées dans Réglages → Apparence. */
 val ACCENTS = listOf(
     "Cyan" to NexoraCyan,
@@ -33,14 +39,24 @@ val ACCENTS = listOf(
     "Orange" to Color(0xFFF59E0B),
     "Rose" to Color(0xFFFF4D8D),
     "Cosmos" to CosmosViolet,
+    "Azur" to AzurBlue,
+    "Miel" to MielHoney,
 )
 
-/** Pastille du thème Cosmos dans les réglages : le dégradé du bouton lecture du logo. */
-val CosmosSwatch: androidx.compose.ui.graphics.Brush
-    get() = androidx.compose.ui.graphics.Brush.linearGradient(listOf(Color(0xFFB23CFF), Color(0xFF5B5BFF), Color(0xFF00E5FF)))
+/** Pastille d'un thème dans les réglages : un dégradé pour les thèmes à deux couleurs, sinon null. */
+fun swatchFor(c: Color): androidx.compose.ui.graphics.Brush? = when (c) {
+    CosmosViolet -> androidx.compose.ui.graphics.Brush.linearGradient(listOf(Color(0xFFB23CFF), Color(0xFF5B5BFF), Color(0xFF00E5FF)))
+    AzurBlue -> androidx.compose.ui.graphics.Brush.linearGradient(0.0f to Color(0xFF1E4BDB), 0.6f to AzurBlue, 0.6f to Color(0xFFFFC93C), 1f to Color(0xFFFFC93C))
+    MielHoney -> androidx.compose.ui.graphics.Brush.linearGradient(0.0f to Color(0xFF7B3FE4), 0.5f to Color(0xFF7B3FE4), 0.5f to MielHoney, 1f to Color(0xFFFFC861))
+    else -> null
+}
 
-/** Vrai quand le thème Cosmos est actif (fond étoilé en dégradé, sélections violet → bleu). */
-val IsCosmos: Boolean get() = paletteState.cosmic
+/** Vrai quand le thème actif a un fond dessiné en dégradé (Cosmos, Azur, Miel). */
+val IsCosmos: Boolean get() = paletteState.backdrop != null
+
+/** Fond dessiné d'un thème : dégradé vertical et halos de couleur (position relative, rayon relatif). */
+class Backdrop(val top: Color, val bottom: Color, val glows: List<Glow>)
+class Glow(val color: Color, val alpha: Float, val x: Float, val y: Float, val radius: Float)
 
 /**
  * Toutes les couleurs de l'appli pour un thème : accent, fonds, panneaux, halos… Le cyan garde les valeurs
@@ -55,8 +71,14 @@ class Palette(
     val cardTop: Color, val cardBottom: Color, val switchTrack: Color, val mutedBorder: Color, val mutedText: Color,
     /** Rotation de teinte à appliquer au logo cyan (degrés, 0 pour le cyan). */
     val logoHueShift: Float,
-    /** Thème Cosmos : fond en dégradé et sélections dégradées. */
-    val cosmic: Boolean = false,
+    /** Fond dessiné (Cosmos, Azur, Miel) ; null : fond uni. */
+    val backdrop: Backdrop? = null,
+    /** Dégradé des sélections (menus, catégories) ; null : accent → accent foncé. */
+    val selectionColors: List<Color>? = null,
+    /** Dégradé du bouton Lecture ; null : accentStart → accentBright. */
+    val playColors: List<Color>? = null,
+    /** Texte et icône du bouton Lecture. */
+    val onPlay: Color = onAccent,
 )
 
 private val COSMOS_PALETTE = Palette(
@@ -82,7 +104,89 @@ private val COSMOS_PALETTE = Palette(
     mutedBorder = Color(0xFF3B3570),
     mutedText = Color(0xFF9C94C8),
     logoHueShift = 0f,
-    cosmic = true,
+    backdrop = Backdrop(
+        Color(0xFF07061C), Color(0xFF0A0830),
+        listOf(
+            Glow(Color(0xFF5B1FD6), 0.45f, 1f, 0f, 0.55f),
+            Glow(Color(0xFF4A12C8), 0.40f, 0f, 1f, 0.45f),
+            Glow(Color(0xFF1A2BD6), 0.18f, 0.35f, 0.55f, 0.5f),
+        ),
+    ),
+    selectionColors = listOf(Color(0xFF9A3CF7), Color(0xFF5B4BFF), Color(0xFF2F5BFF)),
+    playColors = listOf(Color(0xFFB23CFF), Color(0xFF5B5BFF), Color(0xFF00C8F0)),
+)
+
+/** Azur : bleu roi dominant (fonds, sélections), jaune or pour le bouton Lecture, les titres et les contours. */
+private val AZUR_PALETTE = Palette(
+    accent = AzurBlue,
+    accentDeep = Color(0xFF0B2A7A),
+    accentBright = Color(0xFFFFC93C),      // jaune or : titres, contours, reflets
+    accentStart = Color(0xFFFFB300),
+    bg = Color(0xFF050B1E),
+    rail = Color(0xFF0A1430),
+    surface2 = Color(0xFF13204A),
+    separator = Color(0xFF1F2F5E),
+    abyss = Color(0xFF030816),
+    petrol = Color(0xFF0A1A3F),
+    petrolLight = Color(0xFF16306B),
+    steel = Color(0xFF3A5598),
+    onAccent = Color.White,
+    guideSelected = Color(0xFF5B8CFF),
+    guideNow = Color(0xFF1D3C8F),
+    glowCore = Color(0xFFFFF1C2),
+    cardTop = Color(0xFF11204A),
+    cardBottom = Color(0xFF080F26),
+    switchTrack = Color(0xFF15224A),
+    mutedBorder = Color(0xFF34477A),
+    mutedText = Color(0xFF93A3C8),
+    logoHueShift = 0f,
+    backdrop = Backdrop(
+        Color(0xFF040A1C), Color(0xFF071538),
+        listOf(
+            Glow(Color(0xFF1F5BFF), 0.38f, 1f, 0f, 0.55f),
+            Glow(Color(0xFF0E3BB0), 0.30f, 0f, 1f, 0.45f),
+            Glow(Color(0xFFFFB300), 0.08f, 0.35f, 0.6f, 0.45f),
+        ),
+    ),
+    selectionColors = listOf(Color(0xFF3A78FF), Color(0xFF1E4BDB), Color(0xFF1638A8)),
+    playColors = listOf(Color(0xFFFFB300), Color(0xFFFFD54A)),
+    onPlay = Color(0xFF0A1430),
+)
+
+/** Miel : miel doré (accent, bouton Lecture, contours) sur une nuit violette (fonds, sélections). */
+private val MIEL_PALETTE = Palette(
+    accent = MielHoney,
+    accentDeep = Color(0xFF7A4A0E),
+    accentBright = Color(0xFFFFC861),      // miel clair : titres, contours, reflets
+    accentStart = Color(0xFFE8912A),
+    bg = Color(0xFF0E0818),
+    rail = Color(0xFF170C28),
+    surface2 = Color(0xFF24143D),
+    separator = Color(0xFF34204F),
+    abyss = Color(0xFF08040F),
+    petrol = Color(0xFF1A0E2E),
+    petrolLight = Color(0xFF2E1A4D),
+    steel = Color(0xFF5A3F85),
+    onAccent = Color(0xFF1A0B2E),          // texte sombre sur le miel
+    guideSelected = Color(0xFFF5B54E),
+    guideNow = Color(0xFF4A2A7A),
+    glowCore = Color(0xFFFFF0D2),
+    cardTop = Color(0xFF20123A),
+    cardBottom = Color(0xFF110A20),
+    switchTrack = Color(0xFF22143A),
+    mutedBorder = Color(0xFF4A3670),
+    mutedText = Color(0xFFA898C4),
+    logoHueShift = 0f,
+    backdrop = Backdrop(
+        Color(0xFF0C0716), Color(0xFF160A2A),
+        listOf(
+            Glow(Color(0xFF7B2FE0), 0.40f, 1f, 0f, 0.55f),
+            Glow(Color(0xFF4A1FA0), 0.32f, 0f, 1f, 0.45f),
+            Glow(Color(0xFFF2A93B), 0.12f, 0.3f, 0.6f, 0.45f),
+        ),
+    ),
+    selectionColors = listOf(Color(0xFF8E4BF0), Color(0xFF6A2FD0), Color(0xFF4A1FA0)),
+    playColors = listOf(Color(0xFFE8912A), Color(0xFFFFC861)),
 )
 
 private val CYAN_PALETTE = Palette(
@@ -107,6 +211,8 @@ private fun hueOf(c: Color): Float {
 private fun paletteFor(accent: Color): Palette {
     if (accent == NexoraCyan) return CYAN_PALETTE
     if (accent == CosmosViolet) return COSMOS_PALETTE
+    if (accent == AzurBlue) return AZUR_PALETTE
+    if (accent == MielHoney) return MIEL_PALETTE
     val h = hueOf(accent)
     return Palette(
         accent = accent,

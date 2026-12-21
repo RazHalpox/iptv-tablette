@@ -439,20 +439,20 @@ private fun AppearanceSection(vm: AppViewModel) {
             .padding(horizontal = 18.dp, vertical = 14.dp)
     ) {
         Text("Couleur du thème", fontSize = 16.sp)
-        Text("Change toute l'appli : fonds, menu, panneaux et reflets. « Cosmos » reprend les couleurs du logo Lunar TV.", color = TextDim, fontSize = 13.sp)
+        Text("Change toute l'appli : fonds, menu, panneaux et reflets. « Cosmos » reprend les couleurs du logo Lunar TV, « Azur » marie bleu et jaune, « Miel » le miel et le violet.", color = TextDim, fontSize = 13.sp)
         Spacer(Modifier.height(10.dp))
-        Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+        androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             ACCENTS.forEachIndexed { i, (name, color) ->
                 Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.clickable { vm.setAccentPref(i) }) {
                     Box(
                         Modifier
                             .size(46.dp)
                             .clip(CircleShape)
-                            .then(if (color == CosmosViolet) Modifier.background(CosmosSwatch) else Modifier.background(color))
+                            .then(swatchFor(color)?.let { Modifier.background(it) } ?: Modifier.background(color))
                             .border(3.dp, if (vm.accentIndex == i) Color.White else Color.Transparent, CircleShape),
                         contentAlignment = Alignment.Center,
                     ) {
-                        if (vm.accentIndex == i) Icon(Icons.Filled.Check, contentDescription = null, tint = if (color == CosmosViolet) Color.White else Color.Black)
+                        if (vm.accentIndex == i) Icon(Icons.Filled.Check, contentDescription = null, tint = if (color == CosmosViolet || color == AzurBlue) Color.White else Color.Black)
                     }
                     Text(name, fontSize = 12.sp, color = TextDim, modifier = Modifier.padding(top = 4.dp))
                 }

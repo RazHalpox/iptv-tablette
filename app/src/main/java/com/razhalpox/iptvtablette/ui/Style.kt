@@ -39,8 +39,7 @@ import kotlin.math.pow
 
 /** Dégradé « sélection active » : #00C8F0 en haut → #005B78 en bas. */
 val SelectionBrush: Brush get() =
-    if (IsCosmos) Brush.horizontalGradient(listOf(Color(0xFF9A3CF7), Color(0xFF5B4BFF), Color(0xFF2F5BFF)))
-    else Brush.verticalGradient(listOf(Accent, AccentDeep))
+    P.selectionColors?.let { Brush.horizontalGradient(it) } ?: Brush.verticalGradient(listOf(Accent, AccentDeep))
 
 /** Dégradé « panneau premium » : #102B38 → #020B12. */
 val PanelBrush: Brush get() = Brush.verticalGradient(listOf(PetrolLight, Abyss))
@@ -50,8 +49,7 @@ val CardBrush: Brush get() = Brush.verticalGradient(listOf(P.cardTop, P.cardBott
 
 /** Dégradé du bouton Lecture : #168BFF → #00E5FF. */
 val PlayBrush: Brush get() =
-    if (IsCosmos) Brush.horizontalGradient(listOf(Color(0xFFB23CFF), Color(0xFF5B5BFF), Color(0xFF00C8F0)))
-    else Brush.horizontalGradient(listOf(AccentStart, AccentBright))
+    Brush.horizontalGradient(P.playColors ?: listOf(AccentStart, AccentBright))
 
 /** Bordure discrète des panneaux : plus claire en haut. */
 private val PanelBorder: Brush get() = Brush.verticalGradient(listOf(Steel, Separator))
@@ -145,10 +143,10 @@ fun PrimaryButton(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         if (icon != null) {
-            Icon(icon, contentDescription = null, tint = OnAccent, modifier = Modifier.size(26.dp))
+            Icon(icon, contentDescription = null, tint = P.onPlay, modifier = Modifier.size(26.dp))
             Spacer(Modifier.width(8.dp))
         }
-        Text(text, color = OnAccent, fontSize = 18.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+        Text(text, color = P.onPlay, fontSize = 18.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
     }
 }
 

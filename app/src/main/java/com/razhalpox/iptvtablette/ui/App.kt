@@ -411,26 +411,17 @@ private fun SideRail(vm: AppViewModel) {
     }
 }
 
-/** Fond du thème Cosmos (dessiné par la carte graphique, sans image). */
+/** Fond des thèmes Cosmos, Azur et Miel (dessiné par la carte graphique, sans image). */
 private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawCosmos() {
-    drawRect(androidx.compose.ui.graphics.Brush.verticalGradient(listOf(Color(0xFF07061C), Color(0xFF0A0830))))
+    val b = P.backdrop ?: return
+    drawRect(androidx.compose.ui.graphics.Brush.verticalGradient(listOf(b.top, b.bottom)))
     val r = maxOf(size.width, size.height)
-    drawRect(
-        androidx.compose.ui.graphics.Brush.radialGradient(
-            listOf(Color(0xFF5B1FD6).copy(alpha = 0.45f), Color.Transparent),
-            center = androidx.compose.ui.geometry.Offset(size.width, 0f), radius = r * 0.55f,
+    for (g in b.glows) {
+        drawRect(
+            androidx.compose.ui.graphics.Brush.radialGradient(
+                listOf(g.color.copy(alpha = g.alpha), Color.Transparent),
+                center = androidx.compose.ui.geometry.Offset(size.width * g.x, size.height * g.y), radius = r * g.radius,
+            )
         )
-    )
-    drawRect(
-        androidx.compose.ui.graphics.Brush.radialGradient(
-            listOf(Color(0xFF4A12C8).copy(alpha = 0.40f), Color.Transparent),
-            center = androidx.compose.ui.geometry.Offset(0f, size.height), radius = r * 0.45f,
-        )
-    )
-    drawRect(
-        androidx.compose.ui.graphics.Brush.radialGradient(
-            listOf(Color(0xFF1A2BD6).copy(alpha = 0.18f), Color.Transparent),
-            center = androidx.compose.ui.geometry.Offset(size.width * 0.35f, size.height * 0.55f), radius = r * 0.5f,
-        )
-    )
+    }
 }
