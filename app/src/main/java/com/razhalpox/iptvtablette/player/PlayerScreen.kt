@@ -265,6 +265,7 @@ fun PlayerScreen(vm: AppViewModel, request: PlayRequest) {
     var segs by remember(vod) { mutableStateOf<com.razhalpox.iptvtablette.data.IntroDb.Segments?>(null) }
     var skipTarget by remember(vod) { mutableStateOf<Pair<String, Long>?>(null) } // libellé, position où sauter
     val autoSkipped = remember(vod) { HashSet<String>() }
+    var skipStatus by remember(vod) { mutableStateOf("") } // pour les infos techniques
     var showInfo by remember { mutableStateOf(false) }
     var techInfo by remember { mutableStateOf("") }
     var stoppedInBackground by remember { mutableStateOf(false) }
@@ -733,8 +734,14 @@ fun PlayerScreen(vm: AppViewModel, request: PlayRequest) {
     LaunchedEffect(vod) {
         val v = vod ?: return@LaunchedEffect
         if (!v.resumeKey.startsWith("ep:") || vm.skipIntroMode == 2) return@LaunchedEffect
-        val d = androidx.compose.runtime.snapshotFlow { duration }.first { it > 0 }
-        segs = vm.skipSegmentsFor(v, d)
+        skipStatus = "recherche…"
+        // La durée aide à choisir la bonne version, mais si le lecteur ne la donne pas vite, on cherche sans
+        val d = kotlinx.coroutines.withTimeoutOrNull(10_000) {
+            androidx.compose.runtime.snapshotFlow { duration }.first { it > 0 }
+        } ?: 0L
+        val r = vm.skipSegmentsFor(v, d)
+        segs = r.segments
+        skipStatus = r.status
     }
     // Dans le générique de début ou le résumé : bouton « Passer », ou saut automatique (une fois par segment)
     // (clé « engine » aussi : si on bascule EXO/VLC pendant l'épisode, le saut vise le nouveau lecteur)
@@ -789,7 +796,7 @@ fun PlayerScreen(vm: AppViewModel, request: PlayRequest) {
             tick++
             position = engine.positionMs
             duration = engine.durationMs
-            if (showInfo) techInfo = engine.techInfo()
+            if (showInfo) techInfo = engine.techInfo() + if (skipStatus.isNotEmpty()) "\nGénériques : $skipStatus" else ""
             if (videoInfo.isEmpty() && tick % 4 == 0) {
                 val h = engine.videoHeight
                 if (h > 0) videoInfo = when {
@@ -1142,7 +1149,7 @@ fun PlayerScreen(vm: AppViewModel, request: PlayRequest) {
                         )
                         Spacer(Modifier.width(6.dp))
                         if (useVlc) BarButton(Icons.Filled.Tune, "Réglages de l'image") { showPicture = true; poke() }
-                        BarButton(Icons.Filled.Info, "Infos techniques") { showInfo = !showInfo; techInfo = engine.techInfo(); poke() }
+                        BarButton(Icons.Filled.Info, "Infos techniques") { showInfo = !showInfo; techInfo = engine.techInfo() + if (skipStatus.isNotEmpty()) "\nGénériques : $skipStatus" else ""; poke() }
                         BarButton(Icons.Filled.Subtitles, "Audio et sous-titres") { showTracks = true; poke() }
                         BarButton(Icons.Filled.AspectRatio, "Format de l'image") {
                             resizeIdx = (resizeIdx + 1) % RESIZE_MODES.size

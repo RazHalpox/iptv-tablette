@@ -1039,11 +1039,12 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     fun setSkipIntroModePref(v: Int) { skipIntroMode = v; prefs.skipIntroMode = v }
 
     /** Minutages des génériques d'un épisode (TheIntroDB), si la base les connaît. */
-    suspend fun skipSegmentsFor(vod: PlayRequest.Vod, durationMs: Long): com.razhalpox.iptvtablette.data.IntroDb.Segments? {
-        if (skipIntroMode == 2 || !vod.resumeKey.startsWith("ep:")) return null
-        val m = Regex("Saison (\\d+) · Épisode (\\d+)").find(vod.subtitle) ?: return null
-        val series = catalog?.series?.firstOrNull { it.key == vod.parentKey } ?: return null
-        val id = tmdbIdFor(null, series) ?: return null
+    suspend fun skipSegmentsFor(vod: PlayRequest.Vod, durationMs: Long): com.razhalpox.iptvtablette.data.IntroDb.Lookup {
+        fun no(why: String) = com.razhalpox.iptvtablette.data.IntroDb.Lookup(null, why)
+        if (skipIntroMode == 2 || !vod.resumeKey.startsWith("ep:")) return no("désactivé")
+        val m = Regex("Saison (\\d+) · Épisode (\\d+)").find(vod.subtitle) ?: return no("numéro d'épisode inconnu")
+        val series = catalog?.series?.firstOrNull { it.key == vod.parentKey } ?: return no("série introuvable dans la playlist")
+        val id = tmdbIdFor(null, series) ?: return no("série non reconnue par TMDB")
         return com.razhalpox.iptvtablette.data.IntroDb.episode(id, m.groupValues[1].toInt(), m.groupValues[2].toInt(), durationMs)
     }
     var guideOpacity by mutableStateOf(prefs.guideOpacity)
