@@ -35,6 +35,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -60,6 +61,7 @@ import androidx.compose.material.icons.automirrored.filled.List
 import androidx.compose.material.icons.filled.AspectRatio
 import androidx.compose.material.icons.filled.Forward10
 import androidx.compose.material.icons.filled.Info
+import androidx.compose.material.icons.filled.VideoLibrary
 import androidx.compose.material.icons.filled.History
 import com.razhalpox.iptvtablette.ui.Screen
 import androidx.compose.material.icons.filled.Tune
@@ -266,6 +268,8 @@ fun PlayerScreen(vm: AppViewModel, request: PlayRequest) {
     var skipTarget by remember(vod) { mutableStateOf<Pair<String, Long>?>(null) } // libellé, position où sauter
     val autoSkipped = remember(vod) { HashSet<String>() }
     var skipStatus by remember(vod) { mutableStateOf("") } // pour les infos techniques
+    // Épisodes de la série (panneau « Épisodes » à droite)
+    var episodeList by remember(vod) { mutableStateOf<AppViewModel.EpisodeList?>(null) }
     var showInfo by remember { mutableStateOf(false) }
     var techInfo by remember { mutableStateOf("") }
     var stoppedInBackground by remember { mutableStateOf(false) }
@@ -390,7 +394,7 @@ fun PlayerScreen(vm: AppViewModel, request: PlayRequest) {
             return false
         }
         // Liste des chaînes ouverte : Retour (ou Droite, vers le bord) la referme
-        if (showList && (code == AndroidKey.KEYCODE_BACK || code == AndroidKey.KEYCODE_DPAD_RIGHT)) {
+        if (showList && (code == AndroidKey.KEYCODE_BACK || (live != null && code == AndroidKey.KEYCODE_DPAD_RIGHT))) {
             if (down) showList = false
             return true
         }
@@ -768,6 +772,9 @@ fun PlayerScreen(vm: AppViewModel, request: PlayRequest) {
         }
     }
 
+    LaunchedEffect(vod) {
+        if (vod != null && vod.resumeKey.startsWith("ep:")) episodeList = vm.episodesFor(vod)
+    }
     // Épisode suivant de la série (cherché dès le début de l'épisode)
     LaunchedEffect(vod) {
         if (vod != null && vm.autoNextEpisode) nextEp = vm.nextEpisodeFor(vod)
@@ -1148,6 +1155,7 @@ fun PlayerScreen(vm: AppViewModel, request: PlayRequest) {
                                 .padding(horizontal = 10.dp, vertical = 8.dp),
                         )
                         Spacer(Modifier.width(6.dp))
+                        if (live == null && episodeList != null) BarButton(Icons.Filled.VideoLibrary, "Épisodes") { showList = true; poke() }
                         if (useVlc) BarButton(Icons.Filled.Tune, "Réglages de l'image") { showPicture = true; poke() }
                         BarButton(Icons.Filled.Info, "Infos techniques") { showInfo = !showInfo; techInfo = engine.techInfo() + if (skipStatus.isNotEmpty()) "\nGénériques : $skipStatus" else ""; poke() }
                         BarButton(Icons.Filled.Subtitles, "Audio et sous-titres") { showTracks = true; poke() }
@@ -1266,6 +1274,17 @@ fun PlayerScreen(vm: AppViewModel, request: PlayRequest) {
                 onPick = { liveIndex = it; vm.liveIndexMemory[request] = it; showList = false; poke() },
                 onClose = { showList = false },
                 modifier = Modifier.align(Alignment.CenterEnd),
+            )
+        }
+        val eps = episodeList
+        if (showList && live == null && eps != null) {
+            EpisodePanel(
+                vm = vm, list = eps,
+                onPick = { e ->
+                    showList = false
+                    if (e.id != eps.currentId) vm.playEpisodeFromPlayer(eps.series, e)
+                },
+                onClose = { showList = false },
             )
         }
     }
@@ -1403,6 +1422,109 @@ private fun ChannelPanel(
                                     .clip(CircleShape)
                                     .background(LiveRed)
                             )
+                        }
+                    }
+                    HorizontalDivider(color = Surface2)
+                }
+            }
+        }
+    }
+}
+
+/** Panneau à droite du lecteur : saisons et épisodes de la série, pour en lancer un directement. */
+@Composable
+private fun EpisodePanel(
+    vm: AppViewModel,
+    list: AppViewModel.EpisodeList,
+    onPick: (com.razhalpox.iptvtablette.data.Episode) -> Unit,
+    onClose: () -> Unit,
+) {
+    val currentSeason = list.seasons.indexOfFirst { (_, eps) -> eps.any { it.id == list.currentId } }.coerceAtLeast(0)
+    var seasonIdx by remember { mutableIntStateOf(currentSeason) }
+    val episodes = list.seasons.getOrNull(seasonIdx)?.second.orEmpty()
+    Box(Modifier.fillMaxSize()) {
+        // zone transparente à gauche : appui = fermer
+        Box(
+            Modifier
+                .fillMaxSize()
+                .pointerInput(Unit) { detectTapGestures { onClose() } }
+        )
+        Column(
+            Modifier
+                .width(430.dp)
+                .fillMaxHeight()
+                .align(Alignment.CenterEnd)
+                .background(Surface1.copy(alpha = (vm.guideOpacity / 100f).coerceIn(0.3f, 0.96f)))
+        ) {
+            Text("Épisodes", fontSize = 20.sp, fontWeight = FontWeight.Bold, color = Color.White, modifier = Modifier.padding(start = 16.dp, top = 16.dp, end = 16.dp))
+            Text(
+                com.razhalpox.iptvtablette.data.Tmdb.displayTitle(list.series.name), color = TextDim, fontSize = 13.sp,
+                maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(horizontal = 16.dp),
+            )
+            if (list.seasons.size > 1) {
+                androidx.compose.foundation.lazy.LazyRow(
+                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    itemsIndexed(list.seasons) { i, (num, _) ->
+                        val sel = i == seasonIdx
+                        Text(
+                            "Saison $num", color = Color.White, fontSize = 14.sp, fontWeight = if (sel) FontWeight.Bold else FontWeight.Normal,
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(50))
+                                .background(if (sel) Accent else Surface3)
+                                .pillClickable { seasonIdx = i }
+                                .padding(horizontal = 14.dp, vertical = 8.dp),
+                        )
+                    }
+                }
+            } else {
+                Spacer(Modifier.height(10.dp))
+            }
+            HorizontalDivider(color = Surface2)
+            val start = episodes.indexOfFirst { it.id == list.currentId }.coerceAtLeast(0)
+            // Nouvelle saison : la liste repart au début (ou sur l'épisode en cours)
+            val state = remember(seasonIdx) { androidx.compose.foundation.lazy.LazyListState((start - 1).coerceAtLeast(0)) }
+            val focus = remember { FocusRequester() }
+            // À l'ouverture, la télécommande arrive sur l'épisode en cours
+            LaunchedEffect(Unit) { try { focus.requestFocus() } catch (_: IllegalStateException) { } }
+            LazyColumn(state = state) {
+                itemsIndexed(episodes) { i, e ->
+                    val cur = e.id == list.currentId
+                    val resume = remember(e.id) { vm.prefs.getResume("ep:${e.id}") }
+                    Row(
+                        Modifier
+                            .fillMaxWidth()
+                            .then(if (i == start && seasonIdx == currentSeason) Modifier.focusRequester(focus) else Modifier)
+                            .background(if (cur) Accent.copy(alpha = 0.22f) else Color.Transparent)
+                            .clickable { onPick(e) }
+                            .padding(horizontal = 12.dp, vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Box(
+                            Modifier
+                                .width(128.dp)
+                                .aspectRatio(16f / 9f)
+                                .clip(RoundedCornerShape(8.dp))
+                                .background(Surface2),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            val img = e.image ?: list.series.cover
+                            if (!img.isNullOrBlank()) {
+                                coil.compose.AsyncImage(model = img, contentDescription = null, contentScale = androidx.compose.ui.layout.ContentScale.Crop, modifier = Modifier.fillMaxSize())
+                            }
+                            if (cur) {
+                                Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.45f)), contentAlignment = Alignment.Center) {
+                                    Text("En cours", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                                }
+                            }
+                        }
+                        Spacer(Modifier.width(12.dp))
+                        Column(Modifier.weight(1f)) {
+                            Text("Épisode ${e.number}", color = if (cur) Accent else Color.White, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+                            val t = com.razhalpox.iptvtablette.data.Tmdb.displayTitle(e.title)
+                            if (t.isNotBlank()) Text(t, color = TextDim, fontSize = 12.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                            if (resume > 0 && !cur) Text("Reprise à ${formatDuration(resume)}", color = AccentBright, fontSize = 12.sp)
                         }
                     }
                     HorizontalDivider(color = Surface2)

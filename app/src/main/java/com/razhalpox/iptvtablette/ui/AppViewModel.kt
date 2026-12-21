@@ -1058,15 +1058,34 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     /** L'épisode qui suit celui en cours : son titre, son image, et comment le lancer. */
     class NextEpisode(val label: String, val image: String?, val play: () -> Unit)
 
-    suspend fun nextEpisodeFor(vod: PlayRequest.Vod): NextEpisode? {
+    /** La série d'un épisode en cours de lecture et ses épisodes (gardés en mémoire après le premier chargement). */
+    private suspend fun seriesAndInfo(vod: PlayRequest.Vod): Pair<Series, com.razhalpox.iptvtablette.data.SeriesInfo>? {
         if (!vod.resumeKey.startsWith("ep:")) return null
+        val series = catalog?.series?.firstOrNull { it.key == vod.parentKey } ?: return null
+        val c = config ?: return null
+        val info = seriesInfoCache[vod.parentKey] ?: try {
+            withContext(Dispatchers.IO) { repo.seriesInfo(c, series) }.also { seriesInfoCache[vod.parentKey] = it }
+        } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (_: Exception) { return null }
+        return series to info
+    }
+
+    /** Épisodes de la série en cours, pour le panneau « Épisodes » du lecteur. */
+    class EpisodeList(val series: Series, val seasons: List<Pair<Int, List<com.razhalpox.iptvtablette.data.Episode>>>, val currentId: String)
+
+    suspend fun episodesFor(vod: PlayRequest.Vod): EpisodeList? {
+        val (series, info) = seriesAndInfo(vod) ?: return null
+        val seasons = info.seasons.toSortedMap().filterValues { it.isNotEmpty() }.map { (k, v) -> k to v }
+        if (seasons.isEmpty()) return null
+        return EpisodeList(series, seasons, vod.resumeKey.removePrefix("ep:"))
+    }
+
+    /** Lance un autre épisode depuis le lecteur (il remplace la lecture en cours). */
+    fun playEpisodeFromPlayer(series: Series, e: com.razhalpox.iptvtablette.data.Episode) = replacePlayer { playEpisode(series, e) }
+
+    suspend fun nextEpisodeFor(vod: PlayRequest.Vod): NextEpisode? {
         val id = vod.resumeKey.removePrefix("ep:")
-        val series = catalog?.series?.firstOrNull { it.key == vod.parentKey }
-        val c = config
-        val info = seriesInfoCache[vod.parentKey] ?: if (series != null && c != null) {
-            try { withContext(Dispatchers.IO) { repo.seriesInfo(c, series) }.also { seriesInfoCache[vod.parentKey] = it } } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (_: Exception) { null }
-        } else null
-        if (info != null && series != null) {
+        val (series, info) = seriesAndInfo(vod) ?: return null
+        run {
             val all = info.seasons.toSortedMap().values.flatten()
             val i = all.indexOfFirst { it.id == id }
             val next = all.getOrNull(i + 1)?.takeIf { i >= 0 } ?: return null
@@ -1075,7 +1094,6 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 next.image ?: series.cover,
             ) { replacePlayer { playEpisode(series, next) } }
         }
-        return null
     }
 
     /** Remplace le lecteur en cours par une autre lecture (épisode suivant). */
