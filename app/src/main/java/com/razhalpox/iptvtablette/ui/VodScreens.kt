@@ -5,6 +5,7 @@ package com.razhalpox.iptvtablette.ui
 import androidx.compose.foundation.background
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.material.icons.filled.Movie
+import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.foundation.border
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.foundation.clickable
@@ -284,6 +285,9 @@ fun MovieDetailScreen(vm: AppViewModel, movie: Movie) {
                         val ctx = androidx.compose.ui.platform.LocalContext.current
                         GhostButton("Bande-annonce", { openTrailer(ctx, k) }, icon = Icons.Filled.Movie, height = 58.dp)
                     }
+                    if (extra != null) {
+                        GhostButton("Films similaires", { vm.navigate(Screen.Similar(movie = movie)) }, icon = Icons.Filled.AutoAwesome, height = 58.dp)
+                    }
                     // Télécharger pour regarder sans réseau (pas sur le boîtier TV)
                     IconButton(onClick = { vm.toggleFavorite(movie.key) }, modifier = Modifier.size(56.dp)) {
                         Icon(
@@ -434,7 +438,8 @@ fun SeriesDetailScreen(vm: AppViewModel, series: Series) {
                 .fillMaxSize()
                 .padding(24.dp)
         ) {
-            Column(Modifier.width(290.dp)) {
+            // Défile si les boutons ne tiennent pas sous l'affiche (écran peu haut, boîtier TV)
+            Column(Modifier.width(290.dp).verticalScroll(androidx.compose.foundation.rememberScrollState())) {
                 DetailHeader { vm.back() }
                 Spacer(Modifier.height(10.dp))
                 GlowPoster(info?.cover ?: series.cover, series.name, Modifier.fillMaxWidth())
@@ -450,6 +455,13 @@ fun SeriesDetailScreen(vm: AppViewModel, series: Series) {
                     val ctx = androidx.compose.ui.platform.LocalContext.current
                     Spacer(Modifier.height(12.dp))
                     GhostButton("Bande-annonce", { openTrailer(ctx, k) }, icon = Icons.Filled.Movie, height = 50.dp, modifier = Modifier.fillMaxWidth())
+                }
+                if (extra != null) {
+                    Spacer(Modifier.height(12.dp))
+                    GhostButton(
+                        "Séries similaires", { vm.navigate(Screen.Similar(series = series)) },
+                        icon = Icons.Filled.AutoAwesome, height = 50.dp, modifier = Modifier.fillMaxWidth(),
+                    )
                 }
             }
             Spacer(Modifier.width(40.dp))
@@ -633,6 +645,9 @@ private fun SeriesDetailPhone(
                         extra?.trailerKey?.let { k ->
                             val ctx = androidx.compose.ui.platform.LocalContext.current
                             GhostButton("Bande-annonce", { openTrailer(ctx, k) }, icon = Icons.Filled.Movie, height = 48.dp)
+                        }
+                        if (extra != null) {
+                            GhostButton("Séries similaires", { vm.navigate(Screen.Similar(series = series)) }, icon = Icons.Filled.AutoAwesome, height = 48.dp)
                         }
                     }
                     val plot = info?.plot?.ifBlank { extra?.overview.orEmpty() } ?: extra?.overview.orEmpty()

@@ -130,6 +130,7 @@ fun AppRoot(vm: AppViewModel) {
                 is Screen.SeriesDetail -> Box(Modifier.safeDrawingPadding()) { SeriesDetailScreen(vm, screen.series) }
                 is Screen.Replay -> Box(Modifier.safeDrawingPadding()) { ReplayScreen(vm, screen.channel) }
                 is Screen.Actor -> Box(Modifier.safeDrawingPadding()) { ActorScreen(vm, screen.person) }
+                is Screen.Similar -> Box(Modifier.safeDrawingPadding()) { SimilarScreen(vm, screen.movie, screen.series) }
             }
         }
         // Assistant de tri après l'ajout d'une playlist

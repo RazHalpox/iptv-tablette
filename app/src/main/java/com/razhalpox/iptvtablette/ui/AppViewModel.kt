@@ -53,6 +53,7 @@ sealed class Screen {
     data class SeriesDetail(val series: Series) : Screen()
     data class Replay(val channel: Channel) : Screen()
     data class Actor(val person: com.razhalpox.iptvtablette.data.CastMember) : Screen()
+    data class Similar(val movie: Movie? = null, val series: Series? = null) : Screen()
 }
 
 enum class Tab(val label: String) {
@@ -1466,14 +1467,21 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         val cat = catalog ?: return null
         if (tmdbKey.isBlank() || person.id <= 0) return null
         val credits = try { Tmdb.personCredits(tmdbKey, person.id) } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (_: Exception) { return null }
+        return strictMatch(cat, credits)
+    }
+
+    /**
+     * Films et séries du catalogue qui correspondent à une liste TMDB, dans l'ordre de la liste.
+     * Rapprochement plus strict que pour les tendances : même identifiant TMDB, ou même titre ET
+     * même année (à un an près) ; un titre du fournisseur rattaché à une autre œuvre TMDB est écarté.
+     */
+    private suspend fun strictMatch(cat: Catalog, items: List<TrendItem>): Pair<List<Movie>, List<Series>> {
         return withContext(Dispatchers.Default) {
             ensureTitleIndexes(cat)
             val lockedM = lockedNow(TYPE_MOVIE)
             val lockedS = lockedNow(TYPE_SERIES)
             val hm = effectiveHidden(TYPE_MOVIE)
             val hs = effectiveHidden(TYPE_SERIES)
-            // Rapprochement plus strict que pour les tendances : même identifiant TMDB, ou même titre ET
-            // même année (à un an près) ; un titre du fournisseur rattaché à une autre œuvre TMDB est écarté.
             fun ok(itemTmdb: Int, itemYear: Int, name: String, t: TrendItem): Boolean {
                 if (itemTmdb > 0) return itemTmdb == t.tmdbId
                 val y = itemYear.takeIf { it > 1900 } ?: Tmdb.yearOf(name)?.toInt()
@@ -1498,10 +1506,36 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 }
                 return null
             }
-            val movies = credits.filter { !it.isTv }.mapNotNull { findMovie(it) }.filter { it.categoryId !in lockedM }.distinctBy { it.key }
-            val series = credits.filter { it.isTv }.mapNotNull { findSeries(it) }.filter { it.categoryId !in lockedS }.distinctBy { it.key }
+            val movies = items.filter { !it.isTv }.mapNotNull { findMovie(it) }.filter { it.categoryId !in lockedM }.distinctBy { it.key }
+            val series = items.filter { it.isTv }.mapNotNull { findSeries(it) }.filter { it.categoryId !in lockedS }.distinctBy { it.key }
             movies to series
         }
+    }
+
+    /**
+     * « Similaires » : recommandations TMDB (puis titres proches) pour ce film ou cette série,
+     * gardées seulement si elles sont dans la playlist. null si TMDB n'est pas disponible.
+     */
+    suspend fun similarTo(movie: Movie?, series: Series?): Pair<List<Movie>, List<Series>>? {
+        val cat = catalog ?: return null
+        val key = tmdbKey.ifEmpty { return null }
+        val id = tmdbIdFor(movie, series) ?: return null
+        val tv = series != null
+        val kind = if (tv) "tv" else "movie"
+        val items = ArrayList<TrendItem>()
+        for (path in listOf("$kind/$id/recommendations", "$kind/$id/similar")) {
+            try {
+                items += Tmdb.list(key, path, tv, 3)
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                if (items.isEmpty() && path.endsWith("similar")) return null
+            }
+        }
+        val (m, s) = strictMatch(cat, items.filter { it.tmdbId != id }.distinctBy { it.tmdbId })
+        // Sans l'œuvre elle-même (une autre version du même titre peut ressortir par son nom)
+        return m.filter { it.key != movie?.key && (movie == null || Tmdb.norm(it.name) != Tmdb.norm(movie.name)) } to
+            s.filter { it.key != series?.key && (series == null || Tmdb.norm(it.name) != Tmdb.norm(series.name)) }
     }
 
     /** Une version d'un film : le film du catalogue et son étiquette (« 4K », « 1080p · MULTI », nom de la catégorie…). */

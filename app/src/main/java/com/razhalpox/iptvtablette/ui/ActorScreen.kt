@@ -86,29 +86,79 @@ fun ActorScreen(vm: AppViewModel, person: CastMember) {
             return
         }
         if (w.first.isEmpty() && w.second.isEmpty()) return
-        LazyVerticalGrid(
-            columns = GridCells.Adaptive(if (phone) 110.dp else 150.dp),
-            contentPadding = PaddingValues(start = 20.dp, end = 20.dp, bottom = 24.dp),
-            horizontalArrangement = Arrangement.spacedBy(14.dp),
-            verticalArrangement = Arrangement.spacedBy(14.dp),
-            modifier = Modifier.fillMaxSize(),
-        ) {
-            if (w.first.isNotEmpty()) {
-                item(span = { GridItemSpan(maxLineSpan) }) {
-                    Text("Films", fontSize = 20.sp, fontWeight = FontWeight.Bold, modifier = Modifier.fillMaxWidth().padding(top = 8.dp))
-                }
-                items(w.first, key = { "m" + it.key }) { m ->
-                    PosterCard(m.name, m.poster, vm.isFavorite(m.key), { vm.navigate(Screen.MovieDetail(m)) })
-                }
-            }
-            if (w.second.isNotEmpty()) {
-                item(span = { GridItemSpan(maxLineSpan) }) {
-                    Text("Séries", fontSize = 20.sp, fontWeight = FontWeight.Bold, modifier = Modifier.fillMaxWidth().padding(top = 12.dp))
-                }
-                items(w.second, key = { "s" + it.key }) { s ->
-                    PosterCard(s.name, s.cover, vm.isFavorite(s.key), { vm.navigate(Screen.SeriesDetail(s)) })
-                }
+        WorksGrid(vm, w, phone)
+    }
+}
+
+/** Grille d'affiches : films puis séries, avec un titre pour chaque groupe quand il y a les deux. */
+@Composable
+private fun WorksGrid(vm: AppViewModel, w: Pair<List<Movie>, List<Series>>, phone: Boolean) {
+    val both = w.first.isNotEmpty() && w.second.isNotEmpty()
+    LazyVerticalGrid(
+        columns = GridCells.Adaptive(if (phone) 110.dp else 150.dp),
+        contentPadding = PaddingValues(start = 20.dp, end = 20.dp, bottom = 24.dp),
+        horizontalArrangement = Arrangement.spacedBy(14.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp),
+        modifier = Modifier.fillMaxSize(),
+    ) {
+        if (w.first.isNotEmpty() && both) {
+            item(span = { GridItemSpan(maxLineSpan) }) {
+                Text("Films", fontSize = 20.sp, fontWeight = FontWeight.Bold, modifier = Modifier.fillMaxWidth().padding(top = 8.dp))
             }
         }
+        if (w.first.isNotEmpty()) {
+            items(w.first, key = { "m" + it.key }) { m ->
+                PosterCard(m.name, m.poster, vm.isFavorite(m.key), { vm.navigate(Screen.MovieDetail(m)) })
+            }
+        }
+        if (w.second.isNotEmpty() && both) {
+            item(span = { GridItemSpan(maxLineSpan) }) {
+                Text("Séries", fontSize = 20.sp, fontWeight = FontWeight.Bold, modifier = Modifier.fillMaxWidth().padding(top = 12.dp))
+            }
+        }
+        if (w.second.isNotEmpty()) {
+            items(w.second, key = { "s" + it.key }) { s ->
+                PosterCard(s.name, s.cover, vm.isFavorite(s.key), { vm.navigate(Screen.SeriesDetail(s)) })
+            }
+        }
+    }
+}
+
+/** Films ou séries de ta playlist qui ressemblent à celui ou celle de la fiche (recommandations TMDB). */
+@Composable
+fun SimilarScreen(vm: AppViewModel, movie: Movie?, series: Series?) {
+    val title = movie?.name ?: series?.name.orEmpty()
+    val works by produceState<Pair<List<Movie>, List<Series>>?>(null, movie?.key, series?.key, vm.catalog) {
+        value = vm.similarTo(movie, series) ?: (emptyList<Movie>() to emptyList())
+    }
+    val phone = LocalIsPhone.current
+    val what = if (series != null) "Séries" else "Films"
+    Column(Modifier.fillMaxSize()) {
+        Row(Modifier.padding(start = 12.dp, end = 20.dp, top = 12.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+            IconButton(onClick = { vm.back() }) {
+                Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Retour", tint = Color.White)
+            }
+            Spacer(Modifier.width(8.dp))
+            Column {
+                Text("$what similaires", fontSize = if (phone) 24.sp else 32.sp, fontWeight = FontWeight.Bold)
+                val w = works
+                val n = (w?.first?.size ?: 0) + (w?.second?.size ?: 0)
+                Text(
+                    when {
+                        w == null -> "Recherche dans ta playlist…"
+                        n == 0 -> "Rien de semblable à « ${com.razhalpox.iptvtablette.data.Tmdb.displayTitle(title)} » dans ta playlist."
+                        else -> "$n dans ta playlist, dans le genre de « ${com.razhalpox.iptvtablette.data.Tmdb.displayTitle(title)} »"
+                    },
+                    color = TextDim, fontSize = 15.sp, modifier = Modifier.padding(top = 2.dp),
+                )
+            }
+        }
+        val w = works
+        if (w == null) {
+            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator(color = Accent) }
+            return
+        }
+        if (w.first.isEmpty() && w.second.isEmpty()) return
+        WorksGrid(vm, w, phone)
     }
 }
