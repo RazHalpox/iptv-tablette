@@ -1,6 +1,9 @@
 package com.razhalpox.iptvtablette.ui
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -76,6 +79,15 @@ fun CategoryEditor(vm: AppViewModel, type: String, title: String, count: (String
         save()
     }
 
+    val isTv = LocalIsTv.current
+    val filterFocus = remember { androidx.compose.ui.focus.FocusRequester() }
+    // Sur boîtier TV : la télécommande part du filtre, sinon on ne sait pas où est la sélection en arrivant
+    androidx.compose.runtime.LaunchedEffect(type) {
+        if (isTv) {
+            kotlinx.coroutines.delay(250)
+            try { filterFocus.requestFocus() } catch (_: IllegalStateException) { }
+        }
+    }
     Dialog(
         onDismissRequest = { save(); onClose() },
         properties = DialogProperties(usePlatformDefaultWidth = false),
@@ -89,7 +101,7 @@ fun CategoryEditor(vm: AppViewModel, type: String, title: String, count: (String
                         fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f),
                     )
                     Spacer(Modifier.width(10.dp))
-                    Button(onClick = { save(); onClose() }) { Text(doneLabel) }
+                    Button(onClick = { save(); onClose() }, modifier = Modifier.focusRing(24.dp)) { Text(doneLabel) }
                 }
                 // Tout le reste défile d'un bloc : sur téléphone, l'en-tête laisse ensuite la place à la liste
                 LazyColumn(Modifier.fillMaxSize()) {
@@ -103,23 +115,23 @@ fun CategoryEditor(vm: AppViewModel, type: String, title: String, count: (String
                             verticalArrangement = Arrangement.spacedBy(2.dp),
                             modifier = Modifier.padding(top = 10.dp),
                         ) {
-                            OutlinedButton(onClick = {
+                            OutlinedButton(modifier = Modifier.focusRing(24.dp), onClick = {
                                 val sorted = order.sortedBy { plain(it.name) }
                                 order.clear(); order.addAll(sorted); save()
                             }) { Text("Trier de A à Z") }
-                            OutlinedButton(onClick = {
+                            OutlinedButton(modifier = Modifier.focusRing(24.dp), onClick = {
                                 vm.saveCategoryLayout(type, emptyList(), hidden)
                                 order.clear(); order.addAll(vm.orderedCategories(type, true))
                             }) { Text("Ordre du fournisseur") }
-                            OutlinedButton(onClick = {
+                            OutlinedButton(modifier = Modifier.focusRing(24.dp), onClick = {
                                 hidden = if (q.isEmpty()) emptySet() else hidden - shown.map { it.id }.toSet(); save()
                             }) { Text(if (q.isEmpty()) "Tout afficher" else "Afficher ces résultats") }
-                            OutlinedButton(onClick = {
+                            OutlinedButton(modifier = Modifier.focusRing(24.dp), onClick = {
                                 hidden = hidden + shown.map { it.id }; save()
                             }) { Text(if (q.isEmpty()) "Tout masquer" else "Masquer ces résultats") }
                             // Filtre « FR » + ce bouton = ne garder que le français, en un geste
                             if (q.isNotEmpty()) {
-                                Button(onClick = {
+                                Button(modifier = Modifier.focusRing(24.dp), onClick = {
                                     hidden = order.map { it.id }.toSet() - shown.map { it.id }.toSet(); save()
                                 }) { Text("Garder uniquement ces résultats") }
                             }
@@ -135,7 +147,7 @@ fun CategoryEditor(vm: AppViewModel, type: String, title: String, count: (String
                                 if (filter.isNotEmpty()) IconButton(onClick = { filter = "" }) { Icon(Icons.Filled.Clear, contentDescription = "Effacer") }
                             },
                             singleLine = true,
-                            modifier = Modifier.okShowsKeyboard()
+                            modifier = Modifier.focusRequester(filterFocus).focusRing(8.dp).okShowsKeyboard()
                                 .fillMaxWidth()
                                 .padding(vertical = 10.dp),
                         )
@@ -150,16 +162,25 @@ fun CategoryEditor(vm: AppViewModel, type: String, title: String, count: (String
                     items(shown) { c ->
                         val isHidden = c.id in hidden
                         val btn = if (phone) 38.dp else 48.dp
+                        var rowFocused by remember { mutableStateOf(false) }
                         Row(
                             Modifier
                                 .fillMaxWidth()
-                                .background(if (isHidden) Color.Transparent else Surface1)
+                                .onFocusChanged { rowFocused = it.hasFocus }
+                                .background(
+                                    when {
+                                        rowFocused -> Accent.copy(alpha = 0.28f)
+                                        isHidden -> Color.Transparent
+                                        else -> Surface1
+                                    }
+                                )
+                                .then(if (rowFocused) Modifier.border(2.dp, AccentBright, androidx.compose.foundation.shape.RoundedCornerShape(10.dp)) else Modifier)
                                 .padding(horizontal = 8.dp, vertical = 2.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             IconButton(onClick = {
                                 hidden = if (isHidden) hidden - c.id else hidden + c.id; save()
-                            }, modifier = Modifier.size(btn)) {
+                            }, modifier = Modifier.focusRing(btn).size(btn)) {
                                 Icon(
                                     if (isHidden) Icons.Filled.VisibilityOff else Icons.Filled.Visibility,
                                     contentDescription = if (isHidden) "Afficher" else "Masquer",
@@ -172,12 +193,12 @@ fun CategoryEditor(vm: AppViewModel, type: String, title: String, count: (String
                                 modifier = Modifier.weight(1f),
                             )
                             Text(count(c.id).toString(), color = TextDim, fontSize = 13.sp, modifier = Modifier.padding(horizontal = if (phone) 4.dp else 12.dp))
-                            IconButton(onClick = { order.remove(c); order.add(0, c); save() }, modifier = Modifier.size(btn)) {
+                            IconButton(onClick = { order.remove(c); order.add(0, c); save() }, modifier = Modifier.focusRing(btn).size(btn)) {
                                 Icon(Icons.Filled.VerticalAlignTop, contentDescription = "Tout en haut")
                             }
-                            IconButton(onClick = { move(c, -1) }, modifier = Modifier.size(btn)) { Icon(Icons.Filled.KeyboardArrowUp, contentDescription = "Monter") }
-                            IconButton(onClick = { move(c, +1) }, modifier = Modifier.size(btn)) { Icon(Icons.Filled.KeyboardArrowDown, contentDescription = "Descendre") }
-                            IconButton(onClick = { order.remove(c); order.add(c); save() }, modifier = Modifier.size(btn)) {
+                            IconButton(onClick = { move(c, -1) }, modifier = Modifier.focusRing(btn).size(btn)) { Icon(Icons.Filled.KeyboardArrowUp, contentDescription = "Monter") }
+                            IconButton(onClick = { move(c, +1) }, modifier = Modifier.focusRing(btn).size(btn)) { Icon(Icons.Filled.KeyboardArrowDown, contentDescription = "Descendre") }
+                            IconButton(onClick = { order.remove(c); order.add(c); save() }, modifier = Modifier.focusRing(btn).size(btn)) {
                                 Icon(Icons.Filled.VerticalAlignBottom, contentDescription = "Tout en bas")
                             }
                             Spacer(Modifier.width(4.dp))
