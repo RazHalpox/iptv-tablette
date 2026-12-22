@@ -1168,10 +1168,7 @@ def fins():
     # 5. Bouton « Épisode suivant » des commandes
     if MODE == "tele":
         key("down", wait=0.6)
-        go("Épisode suivant", exact=True, steps=14)
-        shot("e4_bouton_suivant", 0)
-        where("bouton « Épisode suivant »")
-        key("ok", wait=6)
+        go("Épisode suivant", exact=True, steps=14, ok=True, wait=6)  # OK tout de suite, avant que les commandes se masquent
     else:
         show_controls()
         shot("e4_bouton_suivant", 0)
@@ -1194,9 +1191,9 @@ def fins():
     dit("E6, retour à la fiche", True, ("essai des fins" in t or "La promesse" in t) and not find("Infos techniques"))
     dit("E6, plus rien à reprendre", False, "Reprendre" in t)
     shot("e6_fiche", 0)
-    # 8. Vraies bases : Demon Slayer, épisode 5 (TheIntroDB : générique à 1290 s puis aperçu) et 6 (IntroDB)
+    # 8. Vrais minutages : Demon Slayer, épisode 5 (réponse de TheIntroDB : générique à 1290 s puis aperçu) et 6 (IntroDB)
     ouvrir_serie("vraies fins", "Amis pour la vie")
-    infos("vraie base TheIntroDB", "fin")
+    infos("réponse de TheIntroDB", "résumé, début, fin")
     aller(1277)
     attendre("vrai E5, générique puis aperçu", "carte passer")
     shot("vrai_e5", 0)

@@ -71,6 +71,13 @@ FINS_1 = {
     4: {"credits": [{"start_ms": 1430000, "end_ms": None}]},                    # mesuré sur une vidéo à 24 images/s
     6: {"credits": [{"start_ms": 1250000, "end_ms": None}]},                    # dernier épisode
 }
+# Réponse de TheIntroDB pour Demon Slayer S1E5 (la vraie base refuse les machines de test) : générique, puis aperçu du
+# prochain épisode. L'épisode 6 y est déclaré inconnu : la vraie seconde base prend le relais.
+DEMON_SLAYER = {5: {
+    "tvdb_id": 348545, "type": "tv", "season": 1, "episode": 5,
+    "intro": [{"start_ms": 45378, "end_ms": 135241}], "recap": [{"start_ms": 20, "end_ms": 134989}],
+    "credits": [{"start_ms": 1290130, "end_ms": 1380073}], "preview": [{"start_ms": 1380042, "end_ms": None}],
+}}
 # Seconde base
 FINS_2 = {
     3: {"outro": {"start_ms": 1300000, "end_ms": 1420000}, "post_credits": None},
@@ -287,12 +294,11 @@ class H(BaseHTTPRequestHandler):
                 n = int(q.get("episode", 0))
                 if q.get("tmdb_id") == "1396" or q.get("imdb_id") == "tt0903747":
                     r = (FINS_1 if u.path == "/theintrodb" else FINS_2).get(n)
-                elif u.path == "/theintrodb" and q.get("tmdb_id") == "85937" and n == 6:
-                    r = None  # inconnu de la première : la vraie seconde base doit prendre le relais
+                elif u.path == "/theintrodb":
+                    r = DEMON_SLAYER.get(n) if q.get("tmdb_id") == "85937" else None
                 else:
-                    real = "https://api.theintrodb.org/v4/media" if u.path == "/theintrodb" else "https://api.introdb.app/segments"
                     self.send_response(302)
-                    self.send_header("Location", f"{real}?{u.query}")
+                    self.send_header("Location", f"https://api.introdb.app/segments?{u.query}")
                     self.send_header("Content-Length", "0")
                     return self.end_headers()
                 print("GENERIQUES", self.path, "->", r, flush=True)
