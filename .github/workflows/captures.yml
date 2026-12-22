@@ -8,6 +8,9 @@ on:
       appareils:
         description: "Appareils à photographier (tablette, tele, telephone, séparés par des virgules)"
         default: "tablette,tele,telephone"
+      partie:
+        description: "Morceaux du parcours à rejouer (vide = tout), ex. films,series"
+        default: ""
 
 permissions:
   contents: read
@@ -78,6 +81,8 @@ jobs:
       - name: Photographier les écrans
         if: contains(format(',{0},', inputs.appareils), format(',{0},', matrix.appareil))
         uses: reactivecircus/android-emulator-runner@v2
+        env:
+          PARTIE: ${{ inputs.partie }}
         with:
           api-level: ${{ matrix.api }}
           target: ${{ matrix.cible }}

@@ -296,7 +296,7 @@ fun MovieDetailScreen(vm: AppViewModel, movie: Movie) {
                             icon = Icons.Filled.AutoAwesome, height = if (phone) 45.dp else 58.dp, modifier = Modifier.returnFocus(vm, "similar"),
                         )
                     }
-                    IconButton(onClick = { vm.toggleFavorite(movie.key) }, modifier = Modifier.focusRing(100.dp).then(Modifier.size(56.dp))) {
+                    IconButton(onClick = { vm.toggleFavorite(movie.key) }, modifier = Modifier.focusRing(100.dp).then(Modifier.size(if (phone) 48.dp else 56.dp))) {
                         Icon(
                             if (fav) Icons.Filled.Star else Icons.Filled.StarBorder, contentDescription = if (fav) "Retirer des favoris" else "Ajouter aux favoris",
                             tint = if (fav) Color(0xFFFFC94D) else Color.White, modifier = Modifier.size(34.dp),
