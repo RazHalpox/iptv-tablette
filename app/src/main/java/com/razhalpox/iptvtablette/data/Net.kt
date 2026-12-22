@@ -37,6 +37,12 @@ fun friendlyNetError(e: Throwable, fallback: String = "Réessaie dans un moment.
     }
 }
 
+/** L'appareil est-il relié à un réseau (Wi-Fi, câble, 4G) ? */
+fun isOnline(context: android.content.Context): Boolean {
+    val cm = context.getSystemService(android.content.Context.CONNECTIVITY_SERVICE) as? android.net.ConnectivityManager
+    return cm == null || cm.activeNetwork != null
+}
+
 object Net {
     val client: OkHttpClient = OkHttpClient.Builder()
         .connectTimeout(20, TimeUnit.SECONDS)

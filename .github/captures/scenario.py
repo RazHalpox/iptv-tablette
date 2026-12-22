@@ -850,6 +850,8 @@ def tele_series():
     time.sleep(12)
     key("down")
     shot("episode_enchaine", 0.4)
+    sh("input keyevent" + " 90" * 14, timeout=60)  # assez loin pour être proposé dans « Reprendre la lecture »
+    time.sleep(3)
     for _ in range(4):
         if find("Casting") or find("Séries similaires"):
             break

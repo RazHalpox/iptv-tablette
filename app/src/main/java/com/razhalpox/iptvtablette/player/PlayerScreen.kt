@@ -176,6 +176,7 @@ fun PlayerScreen(vm: AppViewModel, request: PlayRequest) {
     var errorText by remember { mutableStateOf<String?>(null) }
     // Vrai quand il n'y a plus rien à tenter tout seul : boutons « Réessayer » et « Essayer avec… »
     var errorFinal by remember { mutableStateOf(false) }
+    var waitNetwork by remember { mutableStateOf(false) } // plus de réseau : on attend son retour
     var position by remember { mutableLongStateOf(0L) }
     var duration by remember { mutableLongStateOf(0L) }
     var showTracks by remember { mutableStateOf(false) }
@@ -437,7 +438,7 @@ fun PlayerScreen(vm: AppViewModel, request: PlayRequest) {
         // Une fenêtre est ouverte (liste des chaînes, pistes…) : la télécommande y navigue normalement
         if (showList || showTracks || showSubStyle || showPicture) return false
         // Panneau d'erreur : ◀ ▶ et OK vont sur ses boutons
-        if (errorPanel && !navMode && code in ERROR_PANEL_KEYS) return false
+        if (errorPanel && !navMode && (code in ERROR_PANEL_KEYS || (live == null && code in UP_DOWN))) return false
         if (navMode) {
             // Dans les commandes : les flèches et OK s'y déplacent ; Retour ou ☰ en sortent
             if (code == AndroidKey.KEYCODE_BACK || code == AndroidKey.KEYCODE_MENU) {
@@ -529,17 +530,21 @@ fun PlayerScreen(vm: AppViewModel, request: PlayRequest) {
         val cb = engine.callbacks
         var retryJob: kotlinx.coroutines.Job? = null
 
-        /** Film ou épisode coupé en route : on repart d'où on en était, deux fois au plus à la suite. */
+        /**
+         * Film ou épisode coupé en route : on repart d'où on en était. Deux essais à la suite, ou six si le serveur ne
+         * répond plus du tout (box qui redémarre, par exemple).
+         */
         fun resumeAfterCut(): Boolean {
-            if (vod == null || lastPos < 5_000 || cuts >= 2) return false
+            val max = if (cb.networkError) 6 else 2
+            if (vod == null || lastPos < 5_000 || cuts >= max) return false
             cuts++
             lastCutAt = lastPos
-            pausedAtCut = engine.paused
+            pausedAtCut = pausedAtCut || engine.paused
             errorFinal = false
-            errorText = "Connexion coupée, reprise…"
+            errorText = if (cuts > 1) "Connexion coupée, nouvel essai… ($cuts/$max)" else "Connexion coupée, reprise…"
             retryJob?.cancel()
             retryJob = scope.launch {
-                delay(1500L * cuts)
+                delay(minOf(1500L * cuts, 6_000L))
                 resumeAt = lastPos
                 reloadKey++
             }
@@ -555,6 +560,7 @@ fun PlayerScreen(vm: AppViewModel, request: PlayRequest) {
         }
         cb.onEnded = {
             val early = duration > 0 && lastPos < duration - maxOf(90_000L, duration / 15)
+            cb.networkError = false
             when {
                 live != null -> engine.restart()
                 // Flux coupé bien avant la fin : ce n'est pas la fin du film (on ne lance pas l'épisode suivant)
@@ -576,7 +582,12 @@ fun PlayerScreen(vm: AppViewModel, request: PlayRequest) {
             }
         }
         cb.onError = { msg ->
-            if (live != null && retries < 3) {
+            if (!com.razhalpox.iptvtablette.data.isOnline(context)) {
+                pausedAtCut = pausedAtCut || (vod != null && engine.paused)
+                errorFinal = false
+                errorText = NO_NETWORK
+                waitNetwork = true
+            } else if (live != null && retries < 3) {
                 retries++
                 errorFinal = false
                 errorText = "Reconnexion… ($retries/3)"
@@ -618,6 +629,16 @@ fun PlayerScreen(vm: AppViewModel, request: PlayRequest) {
         }
     }
 
+    // Plus de réseau du tout (Wi-Fi coupé…) : inutile d'insister, la lecture repart dès qu'il revient
+    LaunchedEffect(waitNetwork) {
+        if (!waitNetwork) return@LaunchedEffect
+        while (!com.razhalpox.iptvtablette.data.isOnline(context)) delay(1000)
+        delay(2000) // le temps que la connexion soit vraiment utilisable
+        if (lastPos > 0) resumeAt = lastPos
+        waitNetwork = false
+        reloadKey++
+    }
+
     // Chargement du flux (et à chaque changement de chaîne)
     LaunchedEffect(liveIndex, useAlt, engine, reloadKey) {
         audioPrefDone = false
@@ -635,7 +656,10 @@ fun PlayerScreen(vm: AppViewModel, request: PlayRequest) {
             // Pas d'image au bout de 10 s : autre format (TS <-> HLS), puis VLC en automatique
             // (avec ses deux formats aussi), puis abandon. Les flux 4K mettent plus longtemps à démarrer.
             delay(if (useVlc) 14_000 else if (uhd) 20_000 else 10_000)
-            if (!readySeen) {
+            if (!readySeen && !com.razhalpox.iptvtablette.data.isOnline(context)) {
+                errorText = NO_NETWORK // ce n'est pas la faute de la chaîne : on n'essaie pas VLC pour rien
+                waitNetwork = true
+            } else if (!readySeen) {
                 if (!switched && channel.url.isEmpty()) {
                     switched = true
                     useAlt = !useAlt
@@ -903,7 +927,8 @@ fun PlayerScreen(vm: AppViewModel, request: PlayRequest) {
         while (true) {
             tick++
             position = engine.positionMs
-            duration = engine.durationMs
+            // Pendant une erreur, le lecteur annonce une durée inconnue : on garde la bonne
+            engine.durationMs.let { if (it > 0 || errorText == null) duration = it }
             if (vod != null && readySeen && position > 0 && errorText == null) {
                 lastPos = position
                 // Une minute sans coupure : les reprises automatiques redeviennent disponibles
@@ -1207,8 +1232,8 @@ fun PlayerScreen(vm: AppViewModel, request: PlayRequest) {
                     Text(formatTime(vm.now), color = Color.White, fontSize = 18.sp)
                 }
 
-                // ---- Boutons centraux (films / séries) ----
-                if (vod != null) {
+                // ---- Boutons centraux (films / séries), sauf pendant un message d'erreur : ils passaient par-dessus ----
+                if (vod != null && errorText == null) {
                     Row(
                         Modifier.align(Alignment.Center),
                         horizontalArrangement = Arrangement.spacedBy(48.dp),
@@ -1854,6 +1879,11 @@ private val AccentBrightColor: Color get() = com.razhalpox.iptvtablette.ui.Accen
 
 /** Compte à rebours avant l'épisode suivant. */
 private const val NEXT_COUNTDOWN_MS = 10_000L
+
+/** Message affiché tant que l'appareil n'a plus de réseau. */
+private const val NO_NETWORK = "Pas de connexion internet. La lecture reprendra dès son retour."
+
+private val UP_DOWN = setOf(AndroidKey.KEYCODE_DPAD_UP, AndroidKey.KEYCODE_DPAD_DOWN)
 
 /** Touches laissées aux boutons du panneau d'erreur. */
 private val ERROR_PANEL_KEYS = setOf(

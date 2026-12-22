@@ -26,6 +26,8 @@ class EngineCallbacks {
     var onPlayingChanged: (Boolean) -> Unit = {}
     var onEnded: () -> Unit = {}
     var onError: (String) -> Unit = {}
+    /** Vrai si la dernière erreur vient du réseau (serveur injoignable), et non du fichier ou d'un refus. */
+    var networkError = false
     var onVideoHeight: (Int) -> Unit = {}
     var onTracksChanged: () -> Unit = {}
 }
@@ -89,7 +91,11 @@ class ExoEngine(context: Context, userAgent: String, bufferSize: Int) : Engine {
                 if (state == Player.STATE_READY) callbacks.onReady()
                 if (state == Player.STATE_ENDED) callbacks.onEnded()
             }
-            override fun onPlayerError(error: PlaybackException) = callbacks.onError(PlayerFactory.friendlyError(error))
+            override fun onPlayerError(error: PlaybackException) {
+                callbacks.networkError = error.errorCode == PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_FAILED ||
+                    error.errorCode == PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_TIMEOUT
+                callbacks.onError(PlayerFactory.friendlyError(error))
+            }
             override fun onVideoSizeChanged(videoSize: VideoSize) = callbacks.onVideoHeight(videoSize.height)
             override fun onTracksChanged(tracks: Tracks) = callbacks.onTracksChanged()
         })
