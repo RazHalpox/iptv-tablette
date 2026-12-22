@@ -305,8 +305,8 @@ fun MovieDetailScreen(vm: AppViewModel, movie: Movie) {
                 }
                 info?.let { i ->
                     if (i.plot.isNotBlank()) Text(i.plot, fontSize = if (phone) 16.sp else 18.sp, color = Color(0xFFE6EBF2), lineHeight = if (phone) 24.sp else 27.sp, style = onImage())
-                    if (i.director.isNotBlank()) Text("Réalisation : ${i.director}", color = Color(0xFFC9D1DC), fontSize = 16.sp, style = onImage())
-                    if (i.cast.isNotBlank() && extra?.cast.isNullOrEmpty()) Text("Avec : ${i.cast}", color = Color(0xFFC9D1DC), fontSize = 16.sp, lineHeight = 23.sp, style = onImage())
+                    if (i.director.isNotBlank()) Text("Réalisation : ${i.director}", color = Color(0xFFC9D1DC), fontSize = 16.sp, style = onImage())
+                    if (i.cast.isNotBlank() && extra?.cast.isNullOrEmpty()) Text("Avec : ${i.cast}", color = Color(0xFFC9D1DC), fontSize = 16.sp, lineHeight = 23.sp, style = onImage())
                 }
                 // Résumé TMDB si le fournisseur n'en donne pas
                 val ov = extra?.overview.orEmpty()
@@ -388,7 +388,7 @@ fun SeriesScreen(vm: AppViewModel) {
         if (!ready) {
             Box(paneMod)
         } else if (list.isEmpty()) {
-            EmptyMessage(if (cat == CAT_FAV) "Aucune série en favori.\nAppuie sur « Ajouter aux favoris » dans la fiche d'une série." else "Aucune série ici.", paneMod)
+            EmptyMessage(if (cat == CAT_FAV) "Aucune série en favori.\nAppuie sur « Ajouter aux favoris » dans la fiche d'une série." else "Aucune série ici.", paneMod)
         } else {
             val state = rememberLazyGridState()
             // Retour en haut quand on change de catégorie ou de tri (mais pas en revenant d'une fiche)

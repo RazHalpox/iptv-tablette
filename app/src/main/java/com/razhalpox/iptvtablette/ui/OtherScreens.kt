@@ -136,7 +136,7 @@ fun SearchScreen(vm: AppViewModel) {
         when {
             query.trim().length < 2 -> EmptyMessage("Tape au moins 2 lettres.")
             r == null -> EmptyMessage("Recherche…")
-            r.channels.isEmpty() && r.movies.isEmpty() && r.series.isEmpty() -> EmptyMessage("Aucun résultat pour « ${query.trim()} ».")
+            r.channels.isEmpty() && r.movies.isEmpty() && r.series.isEmpty() -> EmptyMessage("Aucun résultat pour « ${query.trim()} ».")
             else -> LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 20.dp)) {
                 if (r.channels.isNotEmpty()) {
                     item { SectionTitle("Chaînes (${found(r.channels.size)})") }

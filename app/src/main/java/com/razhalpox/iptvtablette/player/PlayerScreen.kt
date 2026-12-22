@@ -560,7 +560,7 @@ fun PlayerScreen(vm: AppViewModel, request: PlayRequest) {
                 early && resumeAfterCut() -> Unit
                 early -> {
                     errorFinal = true
-                    errorText = "La lecture s'est arrêtée avant la fin : la connexion avec le serveur a été coupée."
+                    errorText = "La lecture s'est arrêtée avant la fin : la connexion avec le serveur a été coupée."
                     buffering = false
                 }
                 nextEp != null && !nextCancelled && vm.autoNextEpisode -> playNext()
@@ -643,7 +643,7 @@ fun PlayerScreen(vm: AppViewModel, request: PlayRequest) {
                     switched = false
                     useAlt = vm.prefersAltFormat(channel)
                     useVlc = true
-                    infoToast = "Pas d'image avec ExoPlayer : essai avec VLC…"
+                    infoToast = "Pas d'image avec ExoPlayer : essai avec VLC…"
                 } else {
                     engine.stopStream()
                     buffering = false
@@ -677,7 +677,7 @@ fun PlayerScreen(vm: AppViewModel, request: PlayRequest) {
         delay(1500)
         val codec = engine.videoCodec().lowercase()
         if ("hevc" in codec || "265" in codec) {
-            infoToast = "Vidéo HEVC : passage de VLC en mode performance"
+            infoToast = "Vidéo HEVC : passage de VLC en mode performance"
             channel?.let { vm.rememberVlcPerf(it) }
             vlcPerf = true
             return@LaunchedEffect
@@ -686,7 +686,7 @@ fun PlayerScreen(vm: AppViewModel, request: PlayRequest) {
             delay(2000)
             val (shown, lost) = engine.frameStats()
             if (lost > 40 && lost * 2 > shown) {
-                infoToast = "L'appareil ne suit pas : passage de VLC en mode performance"
+                infoToast = "L'appareil ne suit pas : passage de VLC en mode performance"
                 channel?.let { vm.rememberVlcPerf(it) }
                 vlcPerf = true
                 return@LaunchedEffect
@@ -797,8 +797,8 @@ fun PlayerScreen(vm: AppViewModel, request: PlayRequest) {
         fun hz(r: Float) = "%.2f".format(r).trimEnd('0').trimEnd('.', ',')
         if (fps <= 0f) {
             // Avec VLC : prévenu une seule fois par session ; sinon cadence vraiment inconnue
-            if (!useVlc) notice("AFR : cadence de la vidéo inconnue")
-            else if (!vm.afrVlcNoticeShown) { vm.afrVlcNoticeShown = true; vm.afrLastNotice = null; infoToast = "AFR : fonctionne avec le moteur EXO (pas avec VLC)" }
+            if (!useVlc) notice("AFR : cadence de la vidéo inconnue")
+            else if (!vm.afrVlcNoticeShown) { vm.afrVlcNoticeShown = true; vm.afrLastNotice = null; infoToast = "AFR : fonctionne avec le moteur EXO (pas avec VLC)" }
             Afr.cancelRelease(); Afr.apply(act, 0)
             return@LaunchedEffect
         }
@@ -808,7 +808,7 @@ fun PlayerScreen(vm: AppViewModel, request: PlayRequest) {
             val cur = d.mode
             val rates = d.supportedModes.filter { it.physicalWidth == cur.physicalWidth && it.physicalHeight == cur.physicalHeight }
                 .map { hz(it.refreshRate) }.distinct().joinToString(", ")
-            notice("AFR : vidéo à ${hz(fps)} i/s, mais le boîtier ne propose que $rates Hz en ${cur.physicalWidth}×${cur.physicalHeight}")
+            notice("AFR : vidéo à ${hz(fps)} i/s, mais le boîtier ne propose que $rates Hz en ${cur.physicalWidth}×${cur.physicalHeight}")
             Afr.cancelRelease(); Afr.apply(act, 0)
             return@LaunchedEffect
         }
@@ -817,7 +817,7 @@ fun PlayerScreen(vm: AppViewModel, request: PlayRequest) {
         val already = Afr.alreadyAt(d, mode)
         Afr.apply(act, mode.modeId)
         if (already) vm.afrLastNotice = null
-        else notice("AFR : passage en ${hz(mode.refreshRate)} Hz (vidéo à ${hz(fps)} i/s)")
+        else notice("AFR : passage en ${hz(mode.refreshRate)} Hz (vidéo à ${hz(fps)} i/s)")
     }
 
     // Minutages des génériques : demandés une fois la durée connue (elle aide TheIntroDB à choisir la bonne version)
@@ -901,7 +901,7 @@ fun PlayerScreen(vm: AppViewModel, request: PlayRequest) {
                 // Une minute sans coupure : les reprises automatiques redeviennent disponibles
                 if (cuts > 0 && position > lastCutAt + 60_000) cuts = 0
             }
-            if (showInfo) techInfo = engine.techInfo() + if (skipStatus.isNotEmpty()) "\nGénériques : $skipStatus" else ""
+            if (showInfo) techInfo = engine.techInfo() + if (skipStatus.isNotEmpty()) "\nGénériques : $skipStatus" else ""
             if (videoInfo.isEmpty() && tick % 4 == 0) {
                 val h = engine.videoHeight
                 if (h > 0) videoInfo = when {
@@ -1127,7 +1127,7 @@ fun PlayerScreen(vm: AppViewModel, request: PlayRequest) {
         }
         resizeToast?.let {
             Text(
-                "Format : $it", color = Color.White, fontSize = 18.sp,
+                "Format : $it", color = Color.White, fontSize = 18.sp,
                 modifier = Modifier
                     .align(Alignment.Center)
                     .clip(RoundedCornerShape(10.dp))
@@ -1177,7 +1177,7 @@ fun PlayerScreen(vm: AppViewModel, request: PlayRequest) {
                                 )
                             }
                             vm.nextProgramme(channel)?.let { n ->
-                                Text("Ensuite : ${formatTime(n.start)}  ${n.title}", color = Color(0xFFC9D1DC), fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                Text("Ensuite : ${formatTime(n.start)}  ${n.title}", color = Color(0xFFC9D1DC), fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                             }
                         }
                     } else if (vod != null) {
@@ -1251,9 +1251,9 @@ fun PlayerScreen(vm: AppViewModel, request: PlayRequest) {
                         }
                         Text(
                             when {
-                                isTv && live != null -> if (navMode) "Retour : quitter les commandes" else "OK : guide · ▲▼ : menu · Ch/Pg : zapper · ◀ : liste · Info"
-                                isTv -> if (navMode) "Retour : quitter les commandes" else "OK : pause · ◀ ▶ : reculer / avancer · ▲▼ : commandes"
-                                vm.swipeMode == 0 -> "Glisser à droite : volume · à gauche : luminosité"
+                                isTv && live != null -> if (navMode) "Retour : quitter les commandes" else "OK : guide · ▲▼ : menu · Ch/Pg : zapper · ◀ : liste · Info"
+                                isTv -> if (navMode) "Retour : quitter les commandes" else "OK : pause · ◀ ▶ : reculer / avancer · ▲▼ : commandes"
+                                vm.swipeMode == 0 -> "Glisser à droite : volume · à gauche : luminosité"
                                 live != null -> "Glisse vers le haut ou le bas pour changer de chaîne"
                                 else -> ""
                             },
@@ -1282,7 +1282,7 @@ fun PlayerScreen(vm: AppViewModel, request: PlayRequest) {
                         Spacer(Modifier.width(6.dp))
                         if (live == null && episodeList != null) BarButton(Icons.Filled.VideoLibrary, "Épisodes") { showList = true; poke() }
                         if (useVlc) BarButton(Icons.Filled.Tune, "Réglages de l'image") { showPicture = true; poke() }
-                        BarButton(Icons.Filled.Info, "Infos techniques") { showInfo = !showInfo; techInfo = engine.techInfo() + if (skipStatus.isNotEmpty()) "\nGénériques : $skipStatus" else ""; poke() }
+                        BarButton(Icons.Filled.Info, "Infos techniques") { showInfo = !showInfo; techInfo = engine.techInfo() + if (skipStatus.isNotEmpty()) "\nGénériques : $skipStatus" else ""; poke() }
                         BarButton(Icons.Filled.Subtitles, "Audio et sous-titres") { showTracks = true; poke() }
                         BarButton(Icons.Filled.AspectRatio, "Format de l'image") {
                             resizeIdx = (resizeIdx + 1) % RESIZE_MODES.size
@@ -1403,8 +1403,8 @@ fun PlayerScreen(vm: AppViewModel, request: PlayRequest) {
                         listOf("Désactivé", "Standard", "Fluide (50 i/s)"), vm.deinterlaceMode, { vm.setDeinterlacePref(it) }, fontSize = 14.sp, focus = first,
                     )
                     Text(
-                        "« Fluide » est conseillé pour le sport et les chaînes FHD. La chaîne redémarre à chaque changement.\n" +
-                            "Si des images se perdent (panneau ⓘ), passe sur « Standard ».",
+                        "« Fluide » est conseillé pour le sport et les chaînes FHD. La chaîne redémarre à chaque changement.\n" +
+                            "Si des images se perdent (panneau ⓘ), passe sur « Standard ».",
                         color = TextDim, fontSize = 13.sp,
                     )
                 }
@@ -1827,7 +1827,7 @@ private fun InfoPanel(vm: AppViewModel, channel: Channel?, vod: PlayRequest.Vod?
             }
             if (n != null) {
                 Text(
-                    "Ensuite : ${formatTime(n.start)}   ${n.title}",
+                    "Ensuite : ${formatTime(n.start)}   ${n.title}",
                     color = TextDim, fontSize = 16.sp, modifier = Modifier.padding(top = 12.dp), maxLines = 1, overflow = TextOverflow.Ellipsis,
                 )
             }

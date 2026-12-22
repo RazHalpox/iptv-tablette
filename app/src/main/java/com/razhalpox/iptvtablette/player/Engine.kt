@@ -173,19 +173,19 @@ class ExoEngine(context: Context, userAgent: String, bufferSize: Int) : Engine {
     override fun isTextDisabled() = !released && TrackHelper.isDisabled(player, C.TRACK_TYPE_TEXT)
 
     override fun techInfo(): String = buildString {
-        appendLine("Lecteur : ExoPlayer")
+        appendLine("Lecteur : ExoPlayer")
         val v = player.videoFormat
         if (v != null) {
-            append("Vidéo : ${v.width}×${v.height}")
+            append("Vidéo : ${v.width}×${v.height}")
             if (v.frameRate > 0) append(" · ${"%.0f".format(v.frameRate)} i/s")
             append(" · ${v.sampleMimeType?.substringAfter('/') ?: "?"}")
             if (v.bitrate > 0) append(" · ${v.bitrate / 1000} kb/s")
             appendLine()
         }
-        if (decoderName.isNotEmpty()) appendLine("Décodeur : $decoderName")
+        if (decoderName.isNotEmpty()) appendLine("Décodeur : $decoderName")
         val a = player.audioFormat
-        if (a != null) appendLine("Audio : ${a.sampleMimeType?.substringAfter('/') ?: "?"} · ${a.channelCount} canaux · ${a.sampleRate} Hz")
-        append("Images perdues : $dropped")
+        if (a != null) appendLine("Audio : ${a.sampleMimeType?.substringAfter('/') ?: "?"} · ${a.channelCount} canaux · ${a.sampleRate} Hz")
+        append("Images perdues : $dropped")
     }
 
     override fun frameStats(): Pair<Long, Long> = 0L to dropped
@@ -429,7 +429,7 @@ class VlcEngine(
     override fun videoFrameRate(): Float = 0f
 
     override fun techInfo(): String = buildString {
-        append("Lecteur : VLC")
+        append("Lecteur : VLC")
         val filters = listOfNotNull(
             when (deinterlace) { 1 -> "désentrelacement standard"; 2 -> "désentrelacement fluide 50 i/s"; else -> null },
         )
@@ -437,7 +437,7 @@ class VlcEngine(
         try {
             val t = videoTrack(requireSize = false)
             if (t != null) {
-                append("Vidéo : ")
+                append("Vidéo : ")
                 if (t.width > 0) append("${t.width}×${t.height} · ")
                 append(t.codec ?: "?")
                 if (t.frameRateDen > 0 && t.frameRateNum > 0) append(" · ${t.frameRateNum / t.frameRateDen} i/s")
@@ -452,11 +452,11 @@ class VlcEngine(
                 val st = m.stats
                 if (st != null) {
                     val kbps = (st.inputBitrate * 8000f).toInt()
-                    appendLine("Débit reçu : ${if (kbps > 0) "$kbps kb/s" else "…"}")
-                    append("Images affichées : ${st.displayedPictures} · perdues : ${st.lostPictures}")
+                    appendLine("Débit reçu : ${if (kbps > 0) "$kbps kb/s" else "…"}")
+                    append("Images affichées : ${st.displayedPictures} · perdues : ${st.lostPictures}")
                     if (st.demuxCorrupted > 0 || st.demuxDiscontinuity > 0) {
                         appendLine()
-                        append("Paquets abîmés : ${st.demuxCorrupted} · coupures : ${st.demuxDiscontinuity}")
+                        append("Paquets abîmés : ${st.demuxCorrupted} · coupures : ${st.demuxDiscontinuity}")
                     }
                 }
             } catch (e: Exception) {

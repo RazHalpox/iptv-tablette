@@ -24,8 +24,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
-private const val KEEP_HINT = "Astuce : tape « FR » dans le filtre puis « Garder uniquement ces résultats » pour ne garder que le français. " +
-    "Tu peux aussi masquer ou afficher chaque catégorie une par une. Tout se modifie plus tard dans « Organiser »."
+private const val KEEP_HINT = "Astuce : tape « FR » dans le filtre puis « Garder uniquement ces résultats » pour ne garder que le français. " +
+    "Tu peux aussi masquer ou afficher chaque catégorie une par une. Tout se modifie plus tard dans « Organiser »."
 
 /**
  * Après l'ajout d'une playlist : ce qu'elle contient, puis le tri des catégories TV, films et séries,
@@ -51,7 +51,7 @@ fun SortWizard(vm: AppViewModel) {
     when (vm.sortWizard) {
         1 -> NxDialog(
             onDismissRequest = { vm.sortWizard = 0 },
-            title = { Text("Playlist chargée !", fontWeight = FontWeight.Bold) },
+            title = { Text("Playlist chargée !", fontWeight = FontWeight.Bold) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     StatLine(Icons.Filled.LiveTv, count(cat.channels.size, "chaîne"), plural(cat.liveCategories.size, "groupe"))
@@ -59,7 +59,7 @@ fun SortWizard(vm: AppViewModel) {
                     StatLine(Icons.Filled.Tv, count(cat.series.size, "série"), plural(cat.seriesCategories.size, "catégorie"))
                     Text(
                         "Ta playlist contient sûrement des groupes qui ne t'intéressent pas (autres pays, autres langues…). " +
-                            "Fais le tri maintenant : tu choisis ce que tu gardes pour la TV, puis les films, puis les séries.",
+                            "Fais le tri maintenant : tu choisis ce que tu gardes pour la TV, puis les films, puis les séries.",
                         fontSize = 15.sp, lineHeight = 21.sp, modifier = Modifier.padding(top = 6.dp),
                     )
                 }

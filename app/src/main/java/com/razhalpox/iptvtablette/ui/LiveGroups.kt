@@ -111,7 +111,7 @@ fun CategoryActionsDialog(vm: AppViewModel, cat: Category, onDismiss: () -> Unit
     if (confirmDelete) {
         NxDialog(
             onDismissRequest = onDismiss,
-            title = { Text("Supprimer « ${cat.name} » ?") },
+            title = { Text("Supprimer « ${cat.name} » ?") },
             text = { Text("Le groupe disparaît. Les chaînes, elles, restent dans leurs catégories habituelles.") },
             confirmButton = { TextButton(modifier = Modifier.focusRing(100.dp), onClick = { vm.deleteGroup(cat.id); onDismiss() }) { Text("Supprimer", color = LiveRed) } },
             dismissButton = { TextButton(modifier = Modifier.initialFocus().focusRing(100.dp), onClick = onDismiss) { Text("Annuler") } },

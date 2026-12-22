@@ -1364,7 +1364,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 mv.forEach { (t, m) -> t.backdrop?.let { trendBackdrops[m.key] = it } }
                 trendMovies = mv
                 trendSeries = tv
-                trendStatus = "Tendances : ${mv.size} films et ${tv.size} séries trouvés dans ton catalogue " +
+                trendStatus = "Tendances : ${mv.size} films et ${tv.size} séries trouvés dans ton catalogue " +
                     "(sur ${raw.first.size} films et ${raw.second.size} séries tendance)."
             } catch (e: kotlinx.coroutines.CancellationException) {
                 throw e
@@ -1528,7 +1528,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             }
             val e = withContext(Dispatchers.Default) { matchEntries(list, tv).filter { it.key != k } }
             if (e.size >= 4) {
-                out.add(RecRow("because_$k", "Parce que tu as regardé « ${Tmdb.displayTitle(movie?.name ?: series?.name.orEmpty())} »", e.take(24)))
+                out.add(RecRow("because_$k", "Parce que tu as regardé « ${Tmdb.displayTitle(movie?.name ?: series?.name.orEmpty())} »", e.take(24)))
             }
         }
         return out
@@ -1849,11 +1849,11 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                     prefs.channelEngines = channelEngines.map { (k, v) -> k + "|" + (if (v) "vlc" else "exo") }.toSet()
                 }
                 parts.add(
-                    "Lunar TV s'est fermé pendant que VLC lisait « ${r.vlcChannelName} ». " +
+                    "Lunar TV s'est fermé pendant que VLC lisait « ${r.vlcChannelName} ». " +
                         "Cette chaîne restera désormais sur ExoPlayer (tu peux encore essayer VLC avec le bouton EXO/VLC)."
                 )
             }
-            if (r.errorText != null) parts.add("Détail de l'erreur (une photo de cet écran m'aidera à corriger) :\n\n" + r.errorText)
+            if (r.errorText != null) parts.add("Détail de l'erreur (une photo de cet écran m'aidera à corriger) :\n\n" + r.errorText)
             crashMessage = parts.joinToString("\n\n")
         }
         checkForUpdate(manual = false)

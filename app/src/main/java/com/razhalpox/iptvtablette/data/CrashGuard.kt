@@ -81,7 +81,7 @@ object CrashGuard {
             } catch (_: Exception) { null }
             buildString {
                 appendLine("${Build.MANUFACTURER} ${Build.MODEL} · Android ${Build.VERSION.RELEASE}")
-                append("Fermeture : $reason")
+                append("Fermeture : $reason")
                 if (!info.description.isNullOrBlank()) append(" · ${info.description}")
                 if (!trace.isNullOrBlank()) append("\n").append(trace)
             }

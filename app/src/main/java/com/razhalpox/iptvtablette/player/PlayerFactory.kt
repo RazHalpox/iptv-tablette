@@ -79,8 +79,8 @@ object PlayerFactory {
             val code = generateSequence<Throwable>(e) { it.cause }.take(6)
                 .filterIsInstance<androidx.media3.datasource.HttpDataSource.InvalidResponseCodeException>().firstOrNull()?.responseCode ?: 0
             when (code) {
-                404, 410 -> "Introuvable sur le serveur ($code) : ton fournisseur l'a sans doute retiré ou déplacé."
-                401, 403 -> "Le serveur refuse la lecture ($code) : abonnement expiré, ou trop de connexions en même temps."
+                404, 410 -> "Introuvable sur le serveur ($code) : ton fournisseur l'a sans doute retiré ou déplacé."
+                401, 403 -> "Le serveur refuse la lecture ($code) : abonnement expiré, ou trop de connexions en même temps."
                 in 500..599 -> "Le serveur du fournisseur a un problème ($code). Réessaie plus tard."
                 else -> "Le serveur refuse la lecture" + if (code > 0) " ($code)." else "."
             }

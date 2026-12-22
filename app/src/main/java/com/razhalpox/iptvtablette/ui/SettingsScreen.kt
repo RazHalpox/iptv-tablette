@@ -377,7 +377,7 @@ private fun PlaylistsSection(vm: AppViewModel) {
                 Column(Modifier.weight(1f)) {
                     Text(p.displayName(), fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
                     Text(
-                        if (active && cat != null) "Chaînes : ${cat.channels.size}, films : ${cat.movies.size}, séries : ${cat.series.size}"
+                        if (active && cat != null) "Chaînes : ${cat.channels.size}, films : ${cat.movies.size}, séries : ${cat.series.size}"
                         else if (p.isXtream) "Xtream Codes · ${p.user}" else "Lien M3U",
                         color = TextDim, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
                     )
@@ -407,7 +407,7 @@ private fun PlaylistsSection(vm: AppViewModel) {
     if (toDelete >= 0) {
         val name = vm.playlists.getOrNull(toDelete)?.displayName() ?: ""
         ConfirmDialog(
-            "Supprimer « $name » ?", "La playlist sera retirée de Lunar TV. Tes favoris restent enregistrés.", "Supprimer",
+            "Supprimer « $name » ?", "La playlist sera retirée de Lunar TV. Tes favoris restent enregistrés.", "Supprimer",
             onConfirm = { vm.deletePlaylist(toDelete) }, onDismiss = { toDelete = -1 },
         )
     }
@@ -465,7 +465,7 @@ private fun AppearanceSection(vm: AppViewModel) {
     ) {
         Text("Couleur du thème", fontSize = 18.sp, lineHeight = 24.sp, fontWeight = FontWeight.SemiBold, color = Color.White)
         Text(
-            "Change toute l'appli : fonds, menu, panneaux et reflets. « Cosmos » reprend les couleurs du logo Lunar TV, « Azur » marie bleu et jaune, « Miel » le miel et le violet.",
+            "Change toute l'appli : fonds, menu, panneaux et reflets. « Cosmos » reprend les couleurs du logo Lunar TV, « Azur » marie bleu et jaune, « Miel » le miel et le violet.",
             color = Color(0xFFC9D1DC), fontSize = 14.sp, lineHeight = 20.sp, modifier = Modifier.padding(top = 2.dp),
         )
         Spacer(Modifier.height(10.dp))
@@ -496,9 +496,9 @@ private fun AppearanceSection(vm: AppViewModel) {
         }
     }
     Group("Listes de chaînes")
-    SetSwitch("Afficher « Toutes les chaînes »", "En tête des catégories de TV en direct", vm.liveHeads and 1 != 0) { vm.setLiveHeadPref(1, it) }
-    SetSwitch("Afficher « Favoris »", "En tête des catégories de TV en direct", vm.liveHeads and 2 != 0) { vm.setLiveHeadPref(2, it) }
-    SetSwitch("Afficher « Récentes »", "En tête des catégories de TV en direct", vm.liveHeads and 4 != 0) { vm.setLiveHeadPref(4, it) }
+    SetSwitch("Afficher « Toutes les chaînes »", "En tête des catégories de TV en direct", vm.liveHeads and 1 != 0) { vm.setLiveHeadPref(1, it) }
+    SetSwitch("Afficher « Favoris »", "En tête des catégories de TV en direct", vm.liveHeads and 2 != 0) { vm.setLiveHeadPref(2, it) }
+    SetSwitch("Afficher « Récentes »", "En tête des catégories de TV en direct", vm.liveHeads and 4 != 0) { vm.setLiveHeadPref(4, it) }
     SetSwitch("Afficher les numéros de chaîne", null, vm.showChannelNumbers) { vm.setShowChannelNumbersPref(it) }
     SetSwitch("Afficher le programme suivant", "Sous le programme en cours, dans la liste des chaînes", vm.showNextProgramme) {
         vm.setShowNextProgrammePref(it)
@@ -515,7 +515,7 @@ private fun PlayerSection(vm: AppViewModel) {
     ) { vm.setAudioLangPref(it) }
     SetChoice(
         "Sous-titres",
-        "« Si VO » : sous-titres français seulement quand l'audio n'est pas en français (idéal pour la VOSTFR).",
+        "« Si VO » : sous-titres français seulement quand l'audio n'est pas en français (idéal pour la VOSTFR).",
         listOf("Comme le fichier", "Désactivés", "Français", "Français si VO"), vm.subtitleMode,
     ) { vm.setSubtitleModePref(it) }
     Group("Guide TV")
@@ -543,8 +543,8 @@ private fun PlayerSection(vm: AppViewModel) {
     ) { vm.setAutoNextEpisodePref(it) }
     SetChoice(
         "Génériques",
-        "Pour les épisodes connus de TheIntroDB : passer le générique de début ou le résumé, et lancer l'épisode suivant dès le générique de fin.",
-        listOf("Bouton « Passer »", "Automatique", "Désactivé"), vm.skipIntroMode.coerceIn(0, 2),
+        "Pour les épisodes connus de TheIntroDB : passer le générique de début ou le résumé, et lancer l'épisode suivant dès le générique de fin.",
+        listOf("Bouton « Passer »", "Automatique", "Désactivé"), vm.skipIntroMode.coerceIn(0, 2),
     ) { vm.setSkipIntroModePref(it) }
     Group("Moteur de lecture")
     SetChoice(
@@ -559,7 +559,7 @@ private fun PlayerSection(vm: AppViewModel) {
     Hint("ExoPlayer démarre plus vite. VLC lit presque tout et corrige les images entrelacées (1080i) des chaînes FHD.")
     SetChoice(
         "Désentrelacement (VLC)",
-        "« Fluide » donne 50 images par seconde : bien plus net en mouvement, idéal pour le sport.",
+        "« Fluide » donne 50 images par seconde : bien plus net en mouvement, idéal pour le sport.",
         listOf("Désactivé", "Standard", "Fluide (50 i/s)"), vm.deinterlaceMode,
     ) { vm.setDeinterlacePref(it) }
     SetSwitch(
@@ -598,12 +598,12 @@ private fun RemoteSettings(vm: AppViewModel) {
     var learning by remember { mutableStateOf(0) } // 1 = Guide, 2 = Favoris
     SetAction(
         "Touche Guide",
-        if (vm.guideKeyCode != 0) "Apprise : ${keyName(vm.guideKeyCode)} · ouvre le guide TV"
+        if (vm.guideKeyCode != 0) "Apprise : ${keyName(vm.guideKeyCode)} · ouvre le guide TV"
         else "Touche standard. Si le guide ne s'ouvre pas, choisis cette ligne puis appuie sur la touche Guide de ta télécommande.",
     ) { learning = 1 }
     SetAction(
         "Touche Favoris",
-        if (vm.favKeyCode != 0) "Apprise : ${keyName(vm.favKeyCode)} · ajoute ou retire la chaîne des favoris"
+        if (vm.favKeyCode != 0) "Apprise : ${keyName(vm.favKeyCode)} · ajoute ou retire la chaîne des favoris"
         else "Choisis cette ligne puis appuie sur la touche Favoris de ta télécommande.",
     ) { learning = 2 }
     if (learning != 0) {
@@ -614,18 +614,18 @@ private fun RemoteSettings(vm: AppViewModel) {
             onDismiss = { learning = 0 },
         )
     }
-    SeekStepChoice(vm, "Saut avant / arrière (◀ ▶)", "Pour les films, séries et replays : flèches gauche et droite pendant la lecture.")
+    SeekStepChoice(vm, "Saut avant / arrière (◀ ▶)", "Pour les films, séries et replays : flèches gauche et droite pendant la lecture.")
     Group("Rappel des touches pendant la lecture")
     Hint(
-        "En direct :\n" +
-            "• OK : guide TV, avec la chaîne en petit · ◀ : liste des chaînes\n" +
-            "• ▲ ▼ : commandes (favori, replay, sous-titres, format de l'image…)\n" +
-            "• CH+ / CH− : changer de chaîne · Chiffres : aller à un numéro\n" +
-            "• Info : programme en cours et suivant\n\n" +
-            "Films et séries :\n" +
-            "• OK : pause · ◀ ▶ : reculer ou avancer · ▲ ▼ : commandes\n\n" +
-            "Dans les listes :\n" +
-            "• Appui long sur OK : menu de la chaîne ou de la catégorie"
+        "En direct :\n" +
+            "• OK : guide TV, avec la chaîne en petit · ◀ : liste des chaînes\n" +
+            "• ▲ ▼ : commandes (favori, replay, sous-titres, format de l'image…)\n" +
+            "• CH+ / CH− : changer de chaîne · Chiffres : aller à un numéro\n" +
+            "• Info : programme en cours et suivant\n\n" +
+            "Films et séries :\n" +
+            "• OK : pause · ◀ ▶ : reculer ou avancer · ▲ ▼ : commandes\n\n" +
+            "Dans les listes :\n" +
+            "• Appui long sur OK : menu de la chaîne ou de la catégorie"
     )
 }
 
@@ -639,7 +639,7 @@ private fun SeekStepChoice(vm: AppViewModel, title: String, subtitle: String) {
 private fun TouchSettings(vm: AppViewModel) {
     SetChoice(
         "Glisser vers le haut ou le bas sur l'image",
-        if (vm.swipeMode == 0) "Côté droit : volume · côté gauche : luminosité" else "Change de chaîne (en direct)",
+        if (vm.swipeMode == 0) "Côté droit : volume · côté gauche : luminosité" else "Change de chaîne (en direct)",
         listOf("Volume et luminosité", "Changer de chaîne"), vm.swipeMode,
     ) { vm.setSwipeModePref(it) }
     if (vm.swipeMode == 1) {
@@ -649,15 +649,15 @@ private fun TouchSettings(vm: AppViewModel) {
             vm.swipeInverted,
         ) { vm.setSwipeInvertedPref(it) }
     }
-    SeekStepChoice(vm, "Saut avant / arrière (double appui)", "Pour les films, séries et replays : double appui à droite ou à gauche de l'image.")
+    SeekStepChoice(vm, "Saut avant / arrière (double appui)", "Pour les films, séries et replays : double appui à droite ou à gauche de l'image.")
     Group("Rappel des gestes")
     Hint(
-        "• Un appui : afficher ou masquer les commandes\n" +
-            (if (vm.swipeMode == 0) "• Glisser à droite de l'image : volume · à gauche : luminosité\n"
-            else "• Glisser vers le haut ou le bas : changer de chaîne\n") +
-            "• Boutons ⏮ ⏭ ou liste des chaînes : changer de chaîne\n" +
-            "• Double appui à gauche / à droite : reculer / avancer\n" +
-            "• Appui long sur une chaîne ou une catégorie : favoris, groupes, renommer"
+        "• Un appui : afficher ou masquer les commandes\n" +
+            (if (vm.swipeMode == 0) "• Glisser à droite de l'image : volume · à gauche : luminosité\n"
+            else "• Glisser vers le haut ou le bas : changer de chaîne\n") +
+            "• Boutons ⏮ ⏭ ou liste des chaînes : changer de chaîne\n" +
+            "• Double appui à gauche / à droite : reculer / avancer\n" +
+            "• Appui long sur une chaîne ou une catégorie : favoris, groupes, renommer"
     )
 }
 
@@ -777,7 +777,7 @@ private fun AdvancedSection(vm: AppViewModel) {
     SetAction("Vider le cache et tout recharger", "Retélécharge la playlist et le guide TV", danger = true) { confirmClear = true }
     if (confirmClear) {
         ConfirmDialog(
-            "Vider le cache ?", "La playlist et le guide TV seront retéléchargés. Tes favoris et réglages sont conservés.", "Vider",
+            "Vider le cache ?", "La playlist et le guide TV seront retéléchargés. Tes favoris et réglages sont conservés.", "Vider",
             onConfirm = { vm.clearAllCache() }, onDismiss = { confirmClear = false },
         )
     }
@@ -815,14 +815,14 @@ private fun AboutSection(vm: AppViewModel) {
     SetInfo("Android", Build.VERSION.RELEASE)
     SetInfo("Lecteurs", "ExoPlayer (Media3) et VLC (libVLC)")
     Spacer(Modifier.height(8.dp))
-    Hint("Lunar TV ne fournit aucune chaîne ni aucun contenu : l'appli lit uniquement la playlist de ton fournisseur.")
+    Hint("Lunar TV ne fournit aucune chaîne ni aucun contenu : l'appli lit uniquement la playlist de ton fournisseur.")
     Group("Crédits")
     // Attribution exigée par les conditions d'utilisation de l'API TMDB (logo + mention)
     Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(vertical = 6.dp)) {
         Image(painterResource(R.drawable.tmdb_logo), contentDescription = "Logo TMDB", modifier = Modifier.width(96.dp))
         Spacer(Modifier.width(18.dp))
         Column(Modifier.weight(1f)) {
-            Text("Affiches, résumés, casting et recommandations : The Movie Database (TMDB)", fontSize = 14.sp)
+            Text("Affiches, résumés, casting et recommandations : The Movie Database (TMDB)", fontSize = 14.sp)
             Text(
                 "Cette application utilise l'API TMDB mais n'est ni approuvée ni certifiée par TMDB.",
                 color = TextDim, fontSize = 13.sp, modifier = Modifier.padding(top = 2.dp),
@@ -877,7 +877,7 @@ private fun KeyLearnDialog(title: String, onKey: (Int) -> Unit, onReset: () -> U
                         "Si rien ne se passe, c'est que le boîtier garde cette touche pour lui.",
                     color = TextDim, fontSize = 14.sp, modifier = Modifier.padding(top = 8.dp),
                 )
-                last?.let { Text("Touche reçue : ${keyName(it)} (non utilisable)", color = TextDim, fontSize = 13.sp, modifier = Modifier.padding(top = 8.dp)) }
+                last?.let { Text("Touche reçue : ${keyName(it)} (non utilisable)", color = TextDim, fontSize = 13.sp, modifier = Modifier.padding(top = 8.dp)) }
             }
         },
         confirmButton = { TextButton(onClick = onReset, modifier = Modifier.focusRing(20.dp)) { Text("Revenir à la touche standard") } },

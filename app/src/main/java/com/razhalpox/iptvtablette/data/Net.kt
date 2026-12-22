@@ -13,7 +13,7 @@ const val DEFAULT_USER_AGENT = "Nexora/1.0 (Linux; Android)"
 
 /** Message clair selon la réponse du serveur. */
 fun httpMessage(code: Int): String = when (code) {
-    401, 403 -> "Accès refusé par le serveur ($code) : identifiants incorrects, abonnement expiré ou trop de connexions en même temps."
+    401, 403 -> "Accès refusé par le serveur ($code) : identifiants incorrects, abonnement expiré ou trop de connexions en même temps."
     404 -> "Adresse introuvable sur le serveur (404)."
     429 -> "Trop de demandes au serveur (429). Réessaie dans quelques minutes."
     in 500..599 -> "Le serveur du fournisseur a un problème ($code). Réessaie plus tard."
@@ -26,13 +26,13 @@ fun friendlyNetError(e: Throwable, fallback: String = "Réessaie dans un moment.
     val own = e.message?.takeIf { e.javaClass == IOException::class.java && it.firstOrNull()?.isUpperCase() == true && it != "Canceled" }
     return when {
         own != null -> own // nos propres messages sont déjà en français
-        chain.any { it is java.net.UnknownHostException } -> "Serveur introuvable : vérifie l'adresse et ta connexion internet."
+        chain.any { it is java.net.UnknownHostException } -> "Serveur introuvable : vérifie l'adresse et ta connexion internet."
         chain.any { it is java.net.SocketTimeoutException } -> "Le serveur met trop de temps à répondre."
         chain.any { it is javax.net.ssl.SSLException } -> "Connexion sécurisée refusée par le serveur (essaie l'adresse avec http:// au lieu de https://)."
-        chain.any { it is java.net.ConnectException || it is java.net.NoRouteToHostException } -> "Le serveur refuse la connexion : vérifie l'adresse et le port."
+        chain.any { it is java.net.ConnectException || it is java.net.NoRouteToHostException } -> "Le serveur refuse la connexion : vérifie l'adresse et le port."
         chain.any { it is java.net.SocketException || it is java.io.EOFException } -> "La connexion avec le serveur a été coupée."
         chain.any { it is org.json.JSONException || it.javaClass.simpleName == "MalformedJsonException" } -> "Réponse du serveur illisible."
-        chain.any { it is IllegalArgumentException } -> "Adresse incorrecte : vérifie qu'il n'y a pas de faute de frappe."
+        chain.any { it is IllegalArgumentException } -> "Adresse incorrecte : vérifie qu'il n'y a pas de faute de frappe."
         else -> fallback
     }
 }

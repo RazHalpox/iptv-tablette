@@ -145,7 +145,7 @@ fun HomeScreen(vm: AppViewModel) {
                         row.scrollToItem(0)
                     }
                 }
-                Section("Reprendre la lecture", hint = if (LocalIsTv.current) "Appui long sur OK : retirer" else null) {
+                Section("Reprendre la lecture", hint = if (LocalIsTv.current) "Appui long sur OK : retirer" else null) {
                     LazyRow(state = row, contentPadding = ROW_PAD, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
                         items(cont, key = { it.key }) { ContinueCard(vm, it, onMenu = { removing = it }) }
                     }
@@ -210,7 +210,7 @@ fun HomeScreen(vm: AppViewModel) {
             onDismissRequest = { removing = null },
             containerColor = Surface2,
             title = { Text(item.title, maxLines = 2, overflow = TextOverflow.Ellipsis) },
-            text = { Text("Retirer de « Reprendre la lecture » ? L'endroit où tu t'es arrêté sera oublié.", fontSize = 16.sp, lineHeight = 22.sp) },
+            text = { Text("Retirer de « Reprendre la lecture » ? L'endroit où tu t'es arrêté sera oublié.", fontSize = 16.sp, lineHeight = 22.sp) },
             confirmButton = {
                 androidx.compose.material3.TextButton(
                     modifier = Modifier.initialFocus().focusRing(100.dp),

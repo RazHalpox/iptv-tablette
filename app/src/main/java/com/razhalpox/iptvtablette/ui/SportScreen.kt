@@ -101,7 +101,7 @@ fun SportScreen(vm: AppViewModel) {
     }
     if (all.isEmpty()) {
         EmptyMessage(
-            if (vm.epg.isEmpty()) "Le guide TV n'est pas encore chargé. Ouvre « TV en direct », puis reviens ici."
+            if (vm.epg.isEmpty()) "Le guide TV n'est pas encore chargé. Ouvre « TV en direct », puis reviens ici."
             else "Aucun événement sportif trouvé dans le guide TV de tes chaînes pour les prochaines 36 heures."
         )
         return

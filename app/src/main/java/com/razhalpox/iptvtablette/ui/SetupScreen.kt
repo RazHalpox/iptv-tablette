@@ -192,7 +192,7 @@ fun SetupScreen(vm: AppViewModel, editIndex: Int = -1) {
                     modifier = Modifier.okShowsKeyboard().fillMaxWidth(),
                 )
                 Text(
-                    "Astuce : si ton lien contient « get.php?username=…&password=… », l'appli le convertit " +
+                    "Astuce : si ton lien contient « get.php?username=…&password=… », l'appli le convertit " +
                         "automatiquement en compte Xtream pour avoir aussi les films, les séries et le guide TV.",
                     color = TextDim, fontSize = 13.sp,
                 )

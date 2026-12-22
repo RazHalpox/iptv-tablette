@@ -154,14 +154,14 @@ fun UpdateDialog(vm: AppViewModel) {
                         }
                     }
                     is UpdateState.Downloading -> {
-                        Text("Version ${s.info.versionName} : ${(s.progress * 100).toInt()} %")
+                        Text("Version ${s.info.versionName} : ${(s.progress * 100).toInt()} %")
                         LinearProgressIndicator(
                             progress = { s.progress },
                             modifier = Modifier.fillMaxWidth().padding(top = 10.dp).height(5.dp),
                             color = Accent, trackColor = Surface3, drawStopIndicator = {},
                         )
                     }
-                    is UpdateState.Ready -> Text("Si l'installation ne s'est pas ouverte, appuie sur « Installer ».")
+                    is UpdateState.Ready -> Text("Si l'installation ne s'est pas ouverte, appuie sur « Installer ».")
                     is UpdateState.Failed -> Text(s.message)
                     else -> Unit
                 }
@@ -219,7 +219,7 @@ fun UpdateSettings(vm: AppViewModel) {
             else -> Unit
         }
         Text(
-            "À la première installation, Android te demandera d'autoriser Lunar TV à installer des applis : accepte, puis appuie à nouveau sur Installer.",
+            "À la première installation, Android te demandera d'autoriser Lunar TV à installer des applis : accepte, puis appuie à nouveau sur Installer.",
             color = TextDim, fontSize = 13.sp, lineHeight = 18.sp,
         )
     }

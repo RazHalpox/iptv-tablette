@@ -38,8 +38,8 @@ object Updater {
                 when (resp.code) {
                     200 -> Unit
                     401 -> throw IOException("Jeton GitHub refusé (expiré ou mal copié). Retire-le si le dépôt est public.")
-                    403 -> throw IOException(if (token.isBlank()) "GitHub limite les vérifications : réessaie dans une heure." else "Le jeton n'a pas accès au dépôt iptv-tablette.")
-                    404 -> throw IOException(if (token.isBlank()) "Dépôt introuvable : il est peut-être encore privé (ajoute un jeton)." else "Le jeton n'a pas accès au dépôt iptv-tablette.")
+                    403 -> throw IOException(if (token.isBlank()) "GitHub limite les vérifications : réessaie dans une heure." else "Le jeton n'a pas accès au dépôt iptv-tablette.")
+                    404 -> throw IOException(if (token.isBlank()) "Dépôt introuvable : il est peut-être encore privé (ajoute un jeton)." else "Le jeton n'a pas accès au dépôt iptv-tablette.")
                     else -> throw IOException("GitHub a répondu ${resp.code}.")
                 }
                 val list = org.json.JSONArray(resp.body?.string() ?: return@use null)

@@ -158,7 +158,7 @@ fun CategoryEditor(vm: AppViewModel, type: String, title: String, count: (String
                     item {
                         Text(
                             "${plural(order.count { it.id !in hidden }, "affichée")} sur ${order.size}. " +
-                                "L'œil masque une catégorie, les flèches la déplacent (double flèche : tout en haut / tout en bas).",
+                                "L'œil masque une catégorie, les flèches la déplacent (double flèche : tout en haut / tout en bas).",
                             color = TextDim, fontSize = 13.sp, modifier = Modifier.padding(bottom = 8.dp),
                         )
                     }

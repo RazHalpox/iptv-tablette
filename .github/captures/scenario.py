@@ -62,7 +62,9 @@ def nodes():
             out = []
             for n in ET.fromstring(x).iter("node"):
                 b = tuple(int(v) for v in re.findall(r"-?\d+", n.get("bounds", "")))
-                out.append((n.get("text", ""), n.get("content-desc", ""), b, n.get("focused") == "true"))
+                # espaces insécables (« … », « ? ») : ramenés à des espaces simples pour la recherche
+                t, d = (n.get(k, "").replace("\u00a0", " ") for k in ("text", "content-desc"))
+                out.append((t, d, b, n.get("focused") == "true"))
             # Fenêtre système « … ne répond pas » (appareil simulé trop lent) : on la ferme et on relit l'écran
             close = [n for n in out if n[0] in ("Close app", "Wait")]
             if len(close) == 2:

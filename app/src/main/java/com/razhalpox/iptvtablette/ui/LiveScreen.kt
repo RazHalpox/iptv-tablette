@@ -109,7 +109,7 @@ fun LiveScreen(vm: AppViewModel) {
         } else if (channels.isEmpty()) {
             EmptyMessage(
                 when (cat) {
-                    CAT_FAV -> "Aucun favori. Appuie sur l'étoile d'une chaîne (ou appui long, puis « Ajouter aux favoris »)."
+                    CAT_FAV -> "Aucun favori. Appuie sur l'étoile d'une chaîne (ou appui long, puis « Ajouter aux favoris »)."
                     CAT_RECENT -> "Aucune chaîne regardée récemment."
                     else -> if (cat.startsWith(GRP_PREFIX)) "Ce groupe est vide. Fais un appui long sur une chaîne (OK maintenu à la télécommande) puis coche ce groupe." else "Aucune chaîne dans cette catégorie."
                 },
@@ -292,7 +292,7 @@ fun ChannelRow(vm: AppViewModel, ch: Channel, modifier: Modifier = Modifier, onL
                 )
                 if (next != null && vm.showNextProgramme) {
                     Text(
-                        "Ensuite : ${formatTime(next.start)}  ${next.title}",
+                        "Ensuite : ${formatTime(next.start)}  ${next.title}",
                         color = TextDim, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
                     )
                 }

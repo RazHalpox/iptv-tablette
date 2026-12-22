@@ -72,12 +72,12 @@ fun SubtitlePreview(s: SubtitleStyle) {
         ) {
             if (s.edge == 0) {
                 Text(
-                    "… nos souvenirs de jeunesse !", fontSize = size, fontWeight = weight, color = Color.Black,
+                    "… nos souvenirs de jeunesse !", fontSize = size, fontWeight = weight, color = Color.Black,
                     style = TextStyle(drawStyle = Stroke(width = 6f)),
                 )
             }
             Text(
-                "… nos souvenirs de jeunesse !", fontSize = size, fontWeight = weight, color = color,
+                "… nos souvenirs de jeunesse !", fontSize = size, fontWeight = weight, color = color,
                 style = if (s.edge == 1) TextStyle(shadow = Shadow(Color.Black, Offset(3f, 3f), 6f)) else TextStyle.Default,
             )
         }

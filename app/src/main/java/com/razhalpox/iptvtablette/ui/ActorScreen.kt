@@ -89,7 +89,7 @@ fun SimilarScreen(vm: AppViewModel, movie: Movie?, series: Series?) {
         load = { vm.similarTo(movie, series) },
         subtitle = { w ->
             val n = w.first.size + w.second.size
-            if (n == 0) "Rien de semblable à « $name » dans ta playlist." else "$n dans ta playlist, dans le genre de « $name »"
+            if (n == 0) "Rien de semblable à « $name » dans ta playlist." else "$n dans ta playlist, dans le genre de « $name »"
         },
     )
 }
