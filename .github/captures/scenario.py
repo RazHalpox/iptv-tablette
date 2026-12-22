@@ -454,6 +454,13 @@ def go(label, exact=False, index=0, steps=26, ok=False, wait=0.8, quiet=False):
     return False
 
 
+def field(t):
+    """Saisit un texte dans le champ sélectionné, puis referme le clavier s'il s'est ouvert."""
+    type_text(t)
+    if "mInputShown=true" in sh("dumpsys input_method"):
+        key("back", wait=1)
+
+
 def rail(label, wait=3):
     """Ouvre une rubrique du menu de gauche (Retour le fait revenir quand il est effacé)."""
     for _ in range(4):
@@ -470,24 +477,27 @@ def tele():
     shot("fenetre_mise_a_jour_plus_tard", 0.6)
     where("après gauche")
     go("Plus tard", ok=True)
-    # Ajout d'une playlist
+    # Ajout d'une playlist : type, nom, adresse, utilisateur, mot de passe, de haut en bas
     shot("ajout_playlist")
     where("ajout de playlist")
-    go("Adresse du serveur")
-    type_text("10.0.2.2:8080")
-    go("Nom d'utilisateur")
+    key("down", "down")
+    where("adresse")
+    field("10.0.2.2:8080")
+    shot("ajout_playlist_champ")
+    key("down")
     key("ok")
     shot("ajout_playlist_clavier", 2.5)
-    type_text("essai")
-    key("back", wait=1)
-    go("Mot de passe", exact=True)
-    type_text("faux")
+    field("essai")
+    key("down")
+    where("mot de passe")
+    field("faux")
     go("Se connecter", ok=True)
     shot("identifiants_refuses", 4)
     where("après refus")
-    go("Mot de passe", exact=True)
+    key("up", "up", "up")
+    where("retour au mot de passe")
     sh("input keyevent 123 67 67 67 67 67 67")
-    type_text("secret")
+    field("secret")
     go("Se connecter")
     shot("ajout_playlist_bouton")
     key("ok")
@@ -498,7 +508,7 @@ def tele():
     key("ok")
     shot("tri_tv", 2)
     where("tri")
-    type_text("FR")
+    field("FR")
     shot("tri_tv_filtre")
     go("Garder uniquement")
     shot("tri_tv_boutons")
@@ -667,8 +677,8 @@ def tele():
     shot("recherche")
     key("ok")
     shot("recherche_clavier", 2.5)
-    type_text("le")
-    key("back", wait=2.5)
+    field("le")
+    time.sleep(1.5)
     shot("recherche_resultats")
     key("down")
     where("premier résultat")
