@@ -206,7 +206,7 @@ fun HomeScreen(vm: AppViewModel) {
     }
 
     removing?.let { item ->
-        androidx.compose.material3.AlertDialog(
+        NxDialog(
             onDismissRequest = { removing = null },
             containerColor = Surface2,
             title = { Text(item.title, maxLines = 2, overflow = TextOverflow.Ellipsis) },

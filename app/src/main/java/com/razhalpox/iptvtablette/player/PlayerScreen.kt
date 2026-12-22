@@ -82,7 +82,7 @@ import androidx.compose.material.icons.filled.SkipPrevious
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.filled.StarBorder
 import androidx.compose.material.icons.filled.Subtitles
-import androidx.compose.material3.AlertDialog
+import com.razhalpox.iptvtablette.ui.NxDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -1369,7 +1369,7 @@ fun PlayerScreen(vm: AppViewModel, request: PlayRequest) {
         TracksDialog(engine, tracksVersion, onStyle = { showTracks = false; showSubStyle = true }) { showTracks = false; poke() }
     }
     if (showPicture) {
-        AlertDialog(
+        NxDialog(
             onDismissRequest = { showPicture = false; poke() },
             properties = DialogProperties(usePlatformDefaultWidth = false),
             modifier = Modifier
@@ -1394,7 +1394,7 @@ fun PlayerScreen(vm: AppViewModel, request: PlayRequest) {
         )
     }
     if (showSubStyle) {
-        AlertDialog(
+        NxDialog(
             onDismissRequest = { showSubStyle = false; poke() },
             properties = DialogProperties(usePlatformDefaultWidth = false),
             modifier = Modifier
@@ -1655,7 +1655,7 @@ private fun TracksDialog(engine: Engine, version: Int, onStyle: () -> Unit, onDi
     val text = remember(version, local) { engine.textTracks() }
     val textOff = remember(version, local) { engine.isTextDisabled() }
 
-    AlertDialog(
+    NxDialog(
         onDismissRequest = onDismiss,
         properties = DialogProperties(usePlatformDefaultWidth = false),
         modifier = Modifier

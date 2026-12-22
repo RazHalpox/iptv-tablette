@@ -131,8 +131,11 @@ private class TvFocusNode(private val source: InteractionSource) : Modifier.Node
     }
 }
 
-private fun drawFocusRing(scope: ContentDrawScope, corner: Dp, fill: Boolean = true) = with(scope) {
+/** [expand] : distance entre l'élément et son contour (champs de texte : pour ne pas barrer leur étiquette). */
+private fun drawFocusRing(scope: ContentDrawScope, corner: Dp, fill: Boolean = true, expand: Dp = 0.dp) = with(scope) {
     val w = 3.5.dp.toPx()
+    val x = expand.toPx()
+    val size = Size(size.width + 2 * x, size.height + 2 * x)
     // jamais plus arrondi que la forme elle-même (une pastille = demi-hauteur)
     val c = minOf(corner.toPx(), size.height / 2f, size.width / 2f)
     if (fill) drawRoundRect(Color.White.copy(alpha = 0.14f), cornerRadius = CornerRadius(c, c))
@@ -141,7 +144,7 @@ private fun drawFocusRing(scope: ContentDrawScope, corner: Dp, fill: Boolean = t
         val g = w + i * 2.5.dp.toPx()
         drawRoundRect(
             color = AccentBright.copy(alpha = 0.22f / i),
-            topLeft = Offset(-g / 2 + w / 2, -g / 2 + w / 2),
+            topLeft = Offset(-x - g / 2 + w / 2, -x - g / 2 + w / 2),
             size = Size(size.width + g - w, size.height + g - w),
             cornerRadius = CornerRadius(c + g / 2, c + g / 2),
             style = Stroke(2.5.dp.toPx()),
@@ -149,7 +152,7 @@ private fun drawFocusRing(scope: ContentDrawScope, corner: Dp, fill: Boolean = t
     }
     drawRoundRect(
         color = AccentBright,
-        topLeft = Offset(w / 2, w / 2),
+        topLeft = Offset(-x + w / 2, -x + w / 2),
         size = Size(size.width - w, size.height - w),
         cornerRadius = CornerRadius(c, c),
         style = Stroke(w),
@@ -246,7 +249,7 @@ fun Modifier.okShowsKeyboard(): Modifier = composed {
         // survol à la télécommande : contour bien visible autour du champ (sans le remplir, pour garder le texte lisible)
         .drawWithContent {
             drawContent()
-            if (focused) drawFocusRing(this, 8.dp, fill = false)
+            if (focused) drawFocusRing(this, 10.dp, fill = false, expand = 5.dp)
         }
         .onPreviewKeyEvent { e ->
         val code = e.nativeKeyEvent.keyCode

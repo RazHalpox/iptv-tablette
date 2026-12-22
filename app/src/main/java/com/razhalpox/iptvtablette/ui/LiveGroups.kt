@@ -21,7 +21,6 @@ import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Restore
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.filled.StarBorder
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
@@ -73,7 +72,7 @@ fun NameDialog(title: String, initial: String, confirm: String, onDismiss: () ->
         kotlinx.coroutines.delay(150)
         try { focus.requestFocus() } catch (_: IllegalStateException) { }
     }
-    AlertDialog(
+    NxDialog(
         onDismissRequest = onDismiss,
         title = { Text(title) },
         text = {
@@ -110,7 +109,7 @@ fun CategoryActionsDialog(vm: AppViewModel, cat: Category, onDismiss: () -> Unit
         return
     }
     if (confirmDelete) {
-        AlertDialog(
+        NxDialog(
             onDismissRequest = onDismiss,
             title = { Text("Supprimer « ${cat.name} » ?") },
             text = { Text("Le groupe disparaît. Les chaînes, elles, restent dans leurs catégories habituelles.") },
@@ -120,7 +119,7 @@ fun CategoryActionsDialog(vm: AppViewModel, cat: Category, onDismiss: () -> Unit
         return
     }
     val original = if (isGroup) null else vm.originalLiveCategoryName(cat.id)
-    AlertDialog(
+    NxDialog(
         onDismissRequest = onDismiss,
         title = { Text(cat.name, maxLines = 2, overflow = TextOverflow.Ellipsis) },
         text = {
@@ -151,7 +150,7 @@ fun ChannelActionsDialog(vm: AppViewModel, ch: Channel, onDismiss: () -> Unit) {
         return
     }
     val fav = vm.isFavorite(ch.key)
-    AlertDialog(
+    NxDialog(
         onDismissRequest = onDismiss,
         title = { Text(ch.name, maxLines = 2, overflow = TextOverflow.Ellipsis) },
         text = {

@@ -131,7 +131,9 @@ fun PhoneCategoryBar(
         }
     }
     if (open) {
+        val density = LocalDensity.current
         Dialog(onDismissRequest = { open = false }) {
+            CompositionLocalProvider(LocalDensity provides density) {
             val state = rememberLazyListState(initialFirstVisibleItemIndex = (categories.indexOfFirst { it.id == selected } - 2).coerceAtLeast(0))
             Column(
                 Modifier
@@ -175,6 +177,7 @@ fun PhoneCategoryBar(
                         }
                     }
                 }
+            }
             }
         }
     }

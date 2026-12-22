@@ -45,7 +45,6 @@ import androidx.compose.material.icons.filled.PlayCircle
 import androidx.compose.material.icons.filled.RadioButtonUnchecked
 import androidx.compose.material.icons.filled.TouchApp
 import androidx.compose.material.icons.filled.Tune
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -283,7 +282,7 @@ private fun SetInfo(label: String, value: String) {
 
 @Composable
 private fun ConfirmDialog(title: String, text: String, confirm: String, onConfirm: () -> Unit, onDismiss: () -> Unit) {
-    AlertDialog(
+    NxDialog(
         onDismissRequest = onDismiss,
         containerColor = Surface2,
         title = { Text(title) },
@@ -839,7 +838,7 @@ private fun KeyLearnDialog(title: String, onKey: (Int) -> Unit, onReset: () -> U
         kotlinx.coroutines.delay(100)
         try { focus.requestFocus() } catch (_: IllegalStateException) { }
     }
-    AlertDialog(
+    NxDialog(
         onDismissRequest = onDismiss,
         containerColor = Surface2,
         title = { Text(title) },

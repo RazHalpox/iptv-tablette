@@ -11,7 +11,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.LiveTv
 import androidx.compose.material.icons.filled.Movie
 import androidx.compose.material.icons.filled.Tv
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
@@ -50,7 +49,7 @@ fun SortWizard(vm: AppViewModel) {
     fun isLast(step: Int) = after(step) == 0
 
     when (vm.sortWizard) {
-        1 -> AlertDialog(
+        1 -> NxDialog(
             onDismissRequest = { vm.sortWizard = 0 },
             title = { Text("Playlist chargée !", fontWeight = FontWeight.Bold) },
             text = {

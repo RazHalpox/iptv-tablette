@@ -130,7 +130,7 @@ fun UpdateDialog(vm: AppViewModel) {
     if (s is UpdateState.Ready && !launched) {
         androidx.compose.runtime.LaunchedEffect(s.file) { launched = true; installApk(context, s.file) }
     }
-    androidx.compose.material3.AlertDialog(
+    NxDialog(
         onDismissRequest = { if (s !is UpdateState.Downloading) close() },
         icon = { Icon(Icons.Filled.SystemUpdate, contentDescription = null, tint = Accent) },
         title = {

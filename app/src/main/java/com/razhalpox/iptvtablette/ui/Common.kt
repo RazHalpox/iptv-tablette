@@ -364,6 +364,36 @@ fun ChoiceBar(
     }
 }
 
+/**
+ * Fenêtre de dialogue de l'appli : mêmes réglages que celle de Material, mais elle suit la taille du texte choisie
+ * dans les réglages (Android remet la taille de l'appareil dans chaque fenêtre qui s'ouvre).
+ */
+@Composable
+fun NxDialog(
+    onDismissRequest: () -> Unit,
+    confirmButton: @Composable () -> Unit,
+    modifier: Modifier = Modifier,
+    dismissButton: (@Composable () -> Unit)? = null,
+    icon: (@Composable () -> Unit)? = null,
+    title: (@Composable () -> Unit)? = null,
+    text: (@Composable () -> Unit)? = null,
+    containerColor: Color = Surface2,
+    properties: androidx.compose.ui.window.DialogProperties = androidx.compose.ui.window.DialogProperties(),
+) {
+    val fontScale = androidx.compose.ui.platform.LocalDensity.current.fontScale
+    fun scaled(c: @Composable () -> Unit): @Composable () -> Unit = {
+        val d = androidx.compose.ui.platform.LocalDensity.current
+        androidx.compose.runtime.CompositionLocalProvider(
+            androidx.compose.ui.platform.LocalDensity provides androidx.compose.ui.unit.Density(d.density, fontScale), content = c,
+        )
+    }
+    androidx.compose.material3.AlertDialog(
+        onDismissRequest = onDismissRequest, confirmButton = scaled(confirmButton), modifier = modifier,
+        dismissButton = dismissButton?.let { scaled(it) }, icon = icon, title = title?.let { scaled(it) }, text = text?.let { scaled(it) },
+        containerColor = containerColor, properties = properties,
+    )
+}
+
 /** « Saison 2 » ; la saison 0 contient les épisodes spéciaux. */
 fun seasonLabel(n: Int): String = if (n == 0) "Épisodes spéciaux" else "Saison $n"
 

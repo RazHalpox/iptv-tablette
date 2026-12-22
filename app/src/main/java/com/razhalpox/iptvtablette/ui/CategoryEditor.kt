@@ -84,10 +84,13 @@ fun CategoryEditor(vm: AppViewModel, type: String, title: String, count: (String
     // Sur boîtier TV : la télécommande part du filtre, sinon on ne sait pas où est la sélection en arrivant
     androidx.compose.runtime.LaunchedEffect(type) { if (isTv) filterFocus.requestWhenReady() }
     val focusManager = androidx.compose.ui.platform.LocalFocusManager.current
+    // Écran plein : même échelle que le reste de l'appli (Android remet celle de l'appareil dans les fenêtres)
+    val density = androidx.compose.ui.platform.LocalDensity.current
     Dialog(
         onDismissRequest = { save(); onClose() },
         properties = DialogProperties(usePlatformDefaultWidth = false),
     ) {
+        androidx.compose.runtime.CompositionLocalProvider(androidx.compose.ui.platform.LocalDensity provides density) {
         Surface(color = Bg, contentColor = Color.White, modifier = Modifier.fillMaxSize()) {
             val phone = LocalIsPhone.current
             Column(Modifier.padding(if (phone) 14.dp else 20.dp)) {
@@ -207,6 +210,7 @@ fun CategoryEditor(vm: AppViewModel, type: String, title: String, count: (String
                     }
                 }
             }
+        }
         }
     }
 }

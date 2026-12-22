@@ -134,7 +134,7 @@ fun AppRoot(vm: AppViewModel) {
         // Assistant de tri après l'ajout d'une playlist
         if (vm.sortWizard > 0 && vm.catalog != null && vm.stack.lastOrNull() is Screen.Main) SortWizard(vm)
         vm.crashMessage?.let { msg ->
-            androidx.compose.material3.AlertDialog(
+            NxDialog(
                 onDismissRequest = { vm.crashMessage = null },
                 containerColor = Surface2,
                 title = { Text("Lunar TV s'est fermé de façon inattendue") },
