@@ -49,6 +49,8 @@ interface Engine {
     val positionMs: Long
     val durationMs: Long
     val isPlaying: Boolean
+    /** Mis en pause par l'utilisateur (et non en attente de données). */
+    val paused: Boolean
     /** Hauteur de l'image en pixels (0 si inconnue). */
     val videoHeight: Int
     fun audioTracks(): List<TrackItem>
@@ -75,6 +77,7 @@ class ExoEngine(context: Context, userAgent: String, bufferSize: Int) : Engine {
     override val callbacks = EngineCallbacks()
     private val player = PlayerFactory.build(context, userAgent, bufferSize)
     private var released = false
+    override val paused: Boolean get() = !released && !player.playWhenReady
     private var decoderName = ""
     private var dropped = 0L
 
@@ -245,6 +248,8 @@ class VlcEngine(
     private val libVlc: LibVLC
     private val mp: MediaPlayer
     private var released = false
+    override var paused = false
+        private set
     private var readyFired = false
     private var attached = false
 
@@ -357,6 +362,7 @@ class VlcEngine(
 
     override fun load(url: String, startMs: Long) {
         if (released) return
+        paused = false
         readyFired = false
         val m = Media(libVlc, Uri.parse(url))
         m.setHWDecoderEnabled(hardware, false)
@@ -372,8 +378,8 @@ class VlcEngine(
         mp.play()
     }
 
-    override fun play() { if (!released) mp.play() }
-    override fun pause() { if (!released) mp.pause() }
+    override fun play() { paused = false; if (!released) mp.play() }
+    override fun pause() { paused = true; if (!released) mp.pause() }
     override fun stopStream() { if (!released) mp.stop() }
 
     override fun restart() {

@@ -92,7 +92,7 @@ fun TvAdaptation(content: @Composable () -> Unit) {
         androidx.compose.material3.LocalRippleConfiguration provides androidx.compose.material3.RippleConfiguration(
             color = Color.White,
             rippleAlpha = androidx.compose.material.ripple.RippleAlpha(
-                draggedAlpha = 0.16f, focusedAlpha = 0.12f, hoveredAlpha = 0.18f, pressedAlpha = 0.26f,
+                draggedAlpha = 0.16f, focusedAlpha = 0.06f, hoveredAlpha = 0.12f, pressedAlpha = 0.26f,
             ),
         ),
         content = content,
@@ -169,8 +169,13 @@ fun Modifier.focusRing(corner: Dp = 24.dp): Modifier = composed {
     this
         .onFocusEvent { has = it.hasFocus }
         .drawWithContent {
+            // Voile derrière le bouton (visible seulement s'il est transparent) : son texte garde tout son contraste
+            if (has) {
+                val c = minOf(corner.toPx(), size.height / 2f, size.width / 2f)
+                drawRoundRect(Color.White.copy(alpha = 0.16f), cornerRadius = CornerRadius(c, c))
+            }
             drawContent()
-            if (has) drawFocusRing(this, corner)
+            if (has) drawFocusRing(this, corner, fill = false)
         }
 }
 

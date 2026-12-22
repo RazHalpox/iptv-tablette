@@ -85,7 +85,7 @@ fun SportScreen(vm: AppViewModel) {
                         ) {
                             ChannelLogo(ch.logo, ch.name, 40.dp)
                             Spacer(Modifier.width(12.dp))
-                            Text(ch.name, fontSize = 16.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Text(ch.name, color = Color.White, fontSize = 16.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
                         }
                     }
                 }
@@ -109,7 +109,7 @@ fun SportScreen(vm: AppViewModel) {
     // tab : 0 = Disciplines, 1 = En direct, 2 = À venir ; filter = discipline ouverte depuis une tuile
     var tab by rememberSaveable { mutableStateOf(0) }
     val sel = Sport.entries.firstOrNull { it.name == filter }
-    androidx.activity.compose.BackHandler(enabled = sel != null) { filter = null }
+    androidx.activity.compose.BackHandler(enabled = sel != null) { filter = null; vm.focusContent++ }
 
     val now = System.currentTimeMillis()
     val endOfToday = remember(now / 3_600_000) {

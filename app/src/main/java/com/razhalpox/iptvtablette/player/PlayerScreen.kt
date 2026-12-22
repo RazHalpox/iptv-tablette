@@ -269,6 +269,7 @@ fun PlayerScreen(vm: AppViewModel, request: PlayRequest) {
     var lastPos by remember(vod) { mutableLongStateOf(0L) }
     var cuts by remember(vod) { mutableIntStateOf(0) }
     var lastCutAt by remember(vod) { mutableLongStateOf(0L) }
+    var pausedAtCut by remember(vod) { mutableStateOf(false) } // coupé pendant une pause : on ne relance pas l'image tout seul
     // Génériques (TheIntroDB) : minutages de l'épisode, et bouton « Passer » quand on est dedans
     var segs by remember(vod) { mutableStateOf<com.razhalpox.iptvtablette.data.IntroDb.Segments?>(null) }
     var skipTarget by remember(vod) { mutableStateOf<Pair<String, Long>?>(null) } // libellé, position où sauter
@@ -524,6 +525,7 @@ fun PlayerScreen(vm: AppViewModel, request: PlayRequest) {
             if (vod == null || lastPos < 5_000 || cuts >= 2) return false
             cuts++
             lastCutAt = lastPos
+            pausedAtCut = engine.paused
             errorFinal = false
             errorText = "Connexion coupée, reprise…"
             retryJob?.cancel()
@@ -648,6 +650,7 @@ fun PlayerScreen(vm: AppViewModel, request: PlayRequest) {
                 else -> 0L
             }
             engine.load(vod.url, start)
+            if (pausedAtCut) { pausedAtCut = false; engine.pause() }
         }
     }
 

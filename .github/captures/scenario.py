@@ -219,6 +219,19 @@ def show_controls():
         time.sleep(0.7)
 
 
+def seek(frac):
+    """Lecteur : appuie sur la barre de lecture à cet endroit (0 = début, 1 = fin)."""
+    show_controls()
+    t = [b for tx, _, b, _ in nodes() if re.fullmatch(r"(\d+:)?\d?\d:\d\d", tx)]
+    if len(t) < 2:
+        print("barre de lecture introuvable", flush=True)
+        return
+    y = max(b[1] for b in t)
+    low = sorted(b for b in t if abs(b[1] - y) < 40)
+    x1, x2, yc = low[0][2], low[-1][0], (low[0][1] + low[0][3]) // 2
+    sh(f"input tap {int(x1 + (x2 - x1) * frac)} {yc}")
+
+
 def touch_common(phone):
     shot("accueil", 2)
     for i in range(3):
@@ -295,21 +308,25 @@ def touch_common(phone):
     tap("Style des sous-titres", required=False)
     shot("style_sous_titres")
     key("back", wait=1)
-    # Avance de 5 minutes puis retour : la fiche propose de reprendre
-    show_controls()
-    w, h = size()
-    f = find("0:", False)
-    for _ in range(4):
-        tap("Avancer de", required=False, wait=0.4)
-    sh(f"input swipe {int(w * 0.08)} {int(h * (0.88 if not phone else 0.80))} {int(w * 0.35)} {int(h * (0.88 if not phone else 0.80))} 500")
-    time.sleep(4)
+    # Avance au quart du film puis retour : la fiche propose de reprendre
+    seek(0.25)
+    time.sleep(5)
     show_controls()
     shot("lecteur_film_plus_loin", 0.3)
+    time.sleep(8)
     for _ in range(3):
         if find("Casting") or find("Bande-annonce"):
             break
         key("back", wait=2)
     shot("retour_fiche_film", 1)
+    # Fin du film : retour automatique à la fiche
+    if tap("Reprendre à", required=False, wait=7):
+        shot("lecteur_reprise", 0.3)
+        seek(0.985)
+        time.sleep(32)
+        shot("fin_du_film", 0.3)
+        if not (find("Casting") or find("Bande-annonce")):
+            key("back", wait=2)
     # Séries
     rubric("Séries", phone)
     shot("series", 1)
@@ -328,10 +345,17 @@ def touch_common(phone):
         tap("Épisode 6", required=False, wait=8)
         show_controls()
         shot("lecteur_episode_6", 0.3)
-        for _ in range(4):
-            if find("Saison 2", True) and not find("Infos techniques"):
+        # Fin de l'épisode : carte « Épisode suivant », compte à rebours, puis lancement
+        seek(0.99)
+        time.sleep(5)
+        shot("episode_suivant", 0.2)
+        time.sleep(16)
+        show_controls()
+        shot("episode_7", 0.3)
+        for _ in range(3):  # quitter le lecteur (la fiche s'ouvre sur le dernier épisode regardé)
+            if find("Épisode 7") and not find("Audio et sous-titres") and not find("Avancer de"):
                 break
-            key("back", wait=2)
+            key("back", wait=2.5)
         shot("retour_fiche_serie", 1)
     scroll(-0.8)
     scroll(-0.8)

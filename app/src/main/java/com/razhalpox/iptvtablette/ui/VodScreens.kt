@@ -268,29 +268,30 @@ fun MovieDetailScreen(vm: AppViewModel, movie: Movie) {
                 }
                 // Les boutons passent à la ligne s'ils ne tiennent pas (téléphone)
                 androidx.compose.foundation.layout.FlowRow(
-                    horizontalArrangement = Arrangement.spacedBy(16.dp),
+                    horizontalArrangement = Arrangement.spacedBy(if (phone) 10.dp else 16.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp),
+                    itemVerticalAlignment = Alignment.CenterVertically,
                     modifier = Modifier.padding(vertical = 8.dp),
                 ) {
                     PrimaryButton(
                         if (resume > 0) "Reprendre à ${formatDuration(resume)}" else "Lecture",
-                        { vm.playMovie(chosen) }, icon = Icons.Filled.PlayArrow, height = 58.dp,
+                        { vm.playMovie(chosen) }, icon = Icons.Filled.PlayArrow, height = if (phone) 50.dp else 58.dp,
                         modifier = Modifier.focusRequester(playFocus),
                     )
                     if (resume > 0) {
                         GhostButton(
                             "Depuis le début", { vm.prefs.setResume(chosen.key, 0, 0); vm.playMovie(chosen) },
-                            icon = Icons.Filled.Replay, height = 58.dp,
+                            icon = Icons.Filled.Replay, height = if (phone) 45.dp else 58.dp,
                         )
                     }
                     extra?.trailerKey?.let { k ->
                         val ctx = androidx.compose.ui.platform.LocalContext.current
-                        GhostButton("Bande-annonce", { openTrailer(ctx, k) }, icon = Icons.Filled.Movie, height = 58.dp)
+                        GhostButton("Bande-annonce", { openTrailer(ctx, k) }, icon = Icons.Filled.Movie, height = if (phone) 45.dp else 58.dp)
                     }
                     if (extra != null) {
                         GhostButton(
                             "Films similaires", { vm.navigate(Screen.Similar(movie = movie), "similar") },
-                            icon = Icons.Filled.AutoAwesome, height = 58.dp, modifier = Modifier.returnFocus(vm, "similar"),
+                            icon = Icons.Filled.AutoAwesome, height = if (phone) 45.dp else 58.dp, modifier = Modifier.returnFocus(vm, "similar"),
                         )
                     }
                     IconButton(onClick = { vm.toggleFavorite(movie.key) }, modifier = Modifier.focusRing(100.dp).then(Modifier.size(56.dp))) {
