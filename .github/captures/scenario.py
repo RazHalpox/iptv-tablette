@@ -2,6 +2,7 @@
 """Parcourt l'appli sur un appareil simulé et photographie chaque écran.
 
 Utilisation : scenario.py tablette|tele|telephone
+PARTIE (variable, facultative) : ne rejoue que ces morceaux, ex. « films,series » ou « reglages ».
 Les images (JPEG réduites) vont dans $SORTIE ; elles sont ensuite recopiées dans le journal du workflow.
 """
 import os
@@ -17,6 +18,7 @@ from PIL import Image
 MODE = sys.argv[1]
 OUT = os.environ.get("SORTIE", "/tmp/captures")
 PKG = "com.razhalpox.iptvtablette"
+PARTS = [x for x in os.environ.get("PARTIE", "").replace(" ", "").split(",") if x]
 os.makedirs(OUT, exist_ok=True)
 n_shot = 0
 
@@ -60,7 +62,16 @@ def nodes():
             out = []
             for n in ET.fromstring(x).iter("node"):
                 b = tuple(int(v) for v in re.findall(r"-?\d+", n.get("bounds", "")))
-                out.append((n.get("text", ""), n.get("content-desc", ""), b, n.get("focused") == "true"))
+                # espaces insécables (« … », « ? ») : ramenés à des espaces simples pour la recherche
+                t, d = (n.get(k, "").replace("\u00a0", " ") for k in ("text", "content-desc"))
+                out.append((t, d, b, n.get("focused") == "true"))
+            # Fenêtre système « … ne répond pas » (appareil simulé trop lent) : on la ferme et on relit l'écran
+            close = [n for n in out if n[0] in ("Close app", "Wait")]
+            if len(close) == 2:
+                x1, y1, x2, y2 = close[0][2]
+                sh(f"input tap {(x1 + x2) // 2} {(y1 + y2) // 2}")
+                time.sleep(2)
+                continue
             return out
         time.sleep(1)
     return []
@@ -129,6 +140,13 @@ def type_text(t):
     time.sleep(0.6)
 
 
+def slug(t):
+    t = t.lower()
+    for x, y in (("é", "e"), ("è", "e"), ("ê", "e"), ("à", "a"), ("ô", "o"), ("ç", "c")):
+        t = t.replace(x, y)
+    return re.sub(r"[^a-z0-9]+", "_", t).strip("_")
+
+
 def crashed():
     log = sh("logcat -d -b crash -t 200")
     if PKG in log:
@@ -186,14 +204,105 @@ def connect_touch():
     time.sleep(4)
 
 
-def touch_common(phone):
+def rubric(label, phone, wait=3):
+    """Revient à l'écran principal si besoin, puis ouvre une rubrique du menu."""
+    for _ in range(4):
+        if find("Réglages", True) or find("Menu principal", True):
+            break
+        key("back", wait=1.5)
+    if not phone and not find("Réglages", True):
+        tap("Menu principal", exact=True)
+    tap(label, exact=True, wait=wait)
+
+
+def show_controls():
+    """Lecteur : fait apparaître les commandes si elles sont masquées."""
+    w, h = size()
+    if not find("Infos techniques"):
+        sh(f"input tap {w // 2} {int(h * 0.3)}")
+        time.sleep(0.7)
+
+
+def bar():
+    """Barre de lecture : (position en s, durée en s, x de début, x de fin, y), ou None si elle n'est pas affichée."""
+    t = [(b, tx) for tx, _, b, _ in nodes() if re.fullmatch(r"(\d+:)?\d?\d:\d\d", tx)]
+    if not t:
+        return None
+    y = max(b[1] for b, _ in t)
+    low = sorted((b, tx) for b, tx in t if abs(b[1] - y) < 40)
+    if len(low) < 2:
+        return None
+
+    def secs(tx):
+        v = 0
+        for q in tx.split(":"):
+            v = v * 60 + int(q)
+        return v
+
+    b1, b2 = low[0][0], low[-1][0]
+    return secs(low[0][1]), secs(low[-1][1]), b1[2], b2[0], (b1[1] + b1[3]) // 2
+
+
+def seek(frac):
+    """Lecteur : appuie sur la barre de lecture à cet endroit (0 = début, 1 = fin)."""
+    sh("input keyevent 127")  # en pause, les commandes restent affichées le temps de les lire
+    time.sleep(1)
+    show_controls()
+    p = bar()
+    if p is None:
+        print("barre de lecture introuvable", flush=True)
+    else:
+        _, _, x1, x2, y = p
+        x1, x2 = x1 + 42, x2 - 42  # marges de la barre
+        sh(f"input tap {int(x1 + (x2 - x1) * frac)} {y}")
+        time.sleep(0.8)
+    sh("input keyevent 126")  # lecture
+
+
+def seek_keys(margin):
+    """Lecteur, à la télécommande : avance rapide (pas de 10 s) jusqu'à [margin] secondes de la fin."""
+    sh("input keyevent 127")
+    time.sleep(1)
+    p = bar()
+    if p is None:
+        print("barre de lecture introuvable", flush=True)
+    else:
+        n = max(0, (p[1] - p[0] - margin) // 10)
+        print(f"avance rapide : {n} appuis depuis {p[0]} s sur {p[1]} s", flush=True)
+        while n > 0:
+            k = min(n, 30)
+            sh("input keyevent" + " 90" * k, timeout=120)
+            n -= k
+    time.sleep(1)
+    sh("input keyevent 126")
+
+
+def player_button(label, opened):
+    """Lecteur : appuie sur un bouton des commandes, en recommençant si elles se sont masquées entre-temps."""
+    for _ in range(4):
+        show_controls()
+        f = find(label, True)
+        if f:
+            x1, y1, x2, y2 = f[0]
+            sh(f"input tap {(x1 + x2) // 2} {(y1 + y2) // 2}")
+            time.sleep(1.5)
+            if find(opened):
+                return True
+    print("bouton du lecteur sans effet :", label, flush=True)
+    return False
+
+
+def touch_accueil(phone):
     shot("accueil", 2)
     for i in range(3):
         scroll(0.75)
         shot(f"accueil_{i + 2}", 1.5)
+
+
+def touch_tv(phone):
     # TV en direct
-    tap("TV" if phone else "TV en direct", exact=True)
-    shot("tv_liste", 3)
+    rubric("TV" if phone else "TV en direct", phone)
+    shot("tv_liste")
     tap("Affichage en vignettes")
     shot("tv_vignettes", 1.5)
     tap("Affichage en liste")
@@ -202,51 +311,53 @@ def touch_common(phone):
     tap("Nouveau groupe avec")
     shot("nouveau_groupe", 1.5)
     type_text("Mes chaines")
-    key("back")
-    tap("Créer", exact=True)
+    sh("input keyevent 66")
+    shot("groupe_cree", 1.5)
     if phone:
         tap("Choisir la catégorie")
         shot("categories")
         key("back")
     # Lecteur en direct
-    tap("Une FHD", wait=4)
-    shot("lecteur_direct", 1)
-    tap("Liste des chaînes", required=False)
-    shot("lecteur_liste_chaines", 1.5)
-    key("back")
+    tap("Une FHD", wait=5)
+    show_controls()
+    shot("lecteur_direct", 0.3)
+    player_button("Liste des chaînes", "Chaînes")
+    shot("lecteur_liste_chaines", 0.5)
+    key("back", wait=1)
+    player_button("Guide TV", "Retour à la chaîne")
+    shot("lecteur_guide", 1)
     w, h = size()
-    if not find("Guide TV"):
-        sh(f"input tap {w // 2} {h // 2}")
-        time.sleep(0.8)
-    tap("Guide TV", required=False)
-    shot("lecteur_guide", 2)
-    key("back", "back")
-    time.sleep(1.5)
-    if not find("Sport"):
-        key("back")
-    # Chaîne en panne
-    scroll(0.4)
-    if tap("Neuf HD", required=False) or tap("Huit HD", required=False):
-        time.sleep(26)
-        shot("lecteur_erreur", 0.5)
-        key("back")
-        time.sleep(1.5)
-        if not find("Sport"):
-            key("back")
+    sh(f"input swipe {int(w * 0.8)} {int(h * 0.8)} {int(w * 0.45)} {int(h * 0.8)} 500")
+    shot("lecteur_guide_plus_tard", 1)
+    key("back", wait=1.5)
+    # Chaîne en panne : message et boutons
+    rubric("TV" if phone else "TV en direct", phone, wait=2)
+    for _ in range(4):
+        if find("Neuf HD"):
+            break
+        scroll(0.35)
+    if tap("Neuf HD", required=False):
+        time.sleep(58)
+        shot("lecteur_erreur", 0.3)
+        tap("Réessayer", required=False, wait=2)
+        shot("lecteur_reessayer", 0.3)
+
+
+def touch_sport(phone):
     # Sport
-    tap("Sport", exact=True, wait=3)
-    shot("sport", 2)
+    rubric("Sport", phone)
+    shot("sport")
     tap("En direct (")
     shot("sport_direct")
-    tap("Lens", required=False)
-    shot("sport_choix_chaine")
-    key("back")
-    time.sleep(1)
-    if not find("Sport"):
-        key("back")
+    if tap("(+", required=False):
+        shot("sport_choix_chaine", 1.5)
+        key("back", wait=1)
+
+
+def touch_films(phone):
     # Films
-    tap("Films", exact=True, wait=3)
-    shot("films", 2)
+    rubric("Films", phone)
+    shot("films", 1)
     w, h = size()
     sh(f"input tap {int(w * (0.18 if phone else 0.42))} {int(h * 0.42)}")
     time.sleep(5)
@@ -256,38 +367,73 @@ def touch_common(phone):
     scroll(-0.6)
     if tap("Films similaires", required=False, wait=6):
         shot("films_similaires")
-        key("back")
-    time.sleep(1.5)
-    tap("Lecture", required=False, wait=6)
-    w, h = size()
-    if not find("Audio et sous-titres"):
-        sh(f"input tap {w // 2} {int(h * 0.3)}")
-        time.sleep(0.8)
+        key("back", wait=2)
+    tap("Lecture", exact=True, wait=7)
+    show_controls()
     shot("lecteur_film", 0.3)
-    tap("Audio et sous-titres", required=False)
-    shot("pistes", 1.5)
+    player_button("Audio et sous-titres", "Désactivés")
+    shot("pistes", 0.5)
     tap("Style des sous-titres", required=False)
     shot("style_sous_titres")
-    key("back")
-    time.sleep(0.8)
-    key("back")
-    time.sleep(1.5)
-    if find("Audio et sous-titres"):
-        key("back")
-    shot("retour_fiche_film", 1.5)
-    key("back")
+    key("back", wait=1)
+    # Avance au quart du film puis retour : la fiche propose de reprendre
+    seek(0.25)
+    time.sleep(5)
+    show_controls()
+    shot("lecteur_film_plus_loin", 0.3)
+    time.sleep(8)
+    for _ in range(3):
+        if find("Casting") or find("Bande-annonce"):
+            break
+        key("back", wait=2)
+    shot("retour_fiche_film", 1)
+    # Fin du film : retour automatique à la fiche
+    if tap("Reprendre à", required=False, wait=7):
+        shot("lecteur_reprise", 0.3)
+        seek(0.985)
+        time.sleep(4)
+        shot("fin_du_film_bientot", 0.3)
+        time.sleep(28)
+        shot("fin_du_film", 0.3)
+        if not (find("Casting") or find("Bande-annonce")):
+            key("back", wait=2)
+
+
+def touch_series(phone):
     # Séries
-    time.sleep(1)
-    tap("Séries", exact=True, wait=3)
-    shot("series", 2)
+    rubric("Séries", phone)
+    shot("series", 1)
     w, h = size()
     sh(f"input tap {int(w * (0.18 if phone else 0.42))} {int(h * 0.42)}")
     time.sleep(6)
     shot("fiche_serie", 1)
+    tap("Saison 2", exact=True, required=False)
     scroll(0.6)
-    shot("fiche_serie_bas")
+    shot("fiche_serie_saison_2")
+    if tap("Épisode 4", required=False, wait=8) or tap("4. ", required=False, wait=8):
+        show_controls()
+        shot("lecteur_episode", 0.3)
+        seek(0.3)
+        time.sleep(4)
+        player_button("Épisodes", "Épisode 5")
+        shot("panneau_episodes", 0.5)
+        tap("Épisode 6", required=False, wait=8)
+        show_controls()
+        shot("lecteur_episode_6", 0.3)
+        # Fin de l'épisode : carte « Épisode suivant », compte à rebours, puis lancement
+        seek(0.99)
+        time.sleep(2.5)
+        shot("episode_suivant", 0.2)
+        time.sleep(16)
+        show_controls()
+        shot("episode_7", 0.3)
+        for _ in range(3):  # quitter le lecteur (la fiche s'ouvre sur le dernier épisode regardé)
+            if find("Épisode 7") and not find("Audio et sous-titres") and not find("Avancer de"):
+                break
+            key("back", wait=2.5)
+        shot("retour_fiche_serie", 1)
     scroll(-0.8)
-    # Un acteur du casting
+    scroll(-0.8)
     f = find("Casting")
     if f:
         x1, y1, x2, y2 = f[0]
@@ -295,63 +441,61 @@ def touch_common(phone):
         sh(f"input tap {x1 + d // 2} {y2 + d}")
         time.sleep(6)
         shot("acteur")
-        key("back")
-        time.sleep(2)
-    tap("S1", required=False, wait=7)
-    w, h = size()
-    if not find("Épisodes"):
-        sh(f"input tap {w // 2} {int(h * 0.3)}")
-        time.sleep(0.8)
-    shot("lecteur_episode", 0.3)
-    tap("Épisodes", exact=True, required=False)
-    shot("panneau_episodes", 1.5)
-    key("back")
-    time.sleep(1)
-    key("back")
-    time.sleep(1.5)
-    if find("Épisodes") and not find("Casting"):
-        key("back")
-    shot("retour_fiche_serie", 1.5)
-    key("back")
-    time.sleep(1)
+        key("back", wait=2)
+
+
+def touch_reprendre(phone):
+    # Accueil : rangée « Reprendre la lecture »
+    rubric("Accueil", phone)
+    for _ in range(12):  # l'accueil est resté là où on l'avait laissé : retour en haut
+        scroll(-0.55, wait=0.3)
+    for _ in range(7):
+        if find("Reprendre la lecture"):
+            break
+        scroll(0.45)
+    shot("accueil_reprendre")
+    if tap("Retirer", exact=True, required=False):
+        shot("accueil_retirer", 1.5)
+        key("back", wait=1)
+
+
+def touch_recherche(phone):
     # Favoris, recherche
-    tap("Favoris", exact=True)
-    shot("favoris_vide")
-    tap("Chercher" if phone else "Recherche", exact=True)
+    rubric("Favoris", phone, wait=1.5)
+    shot("favoris")
+    rubric("Chercher" if phone else "Recherche", phone, wait=1.5)
     shot("recherche_vide")
-    tap("Chercher une")
+    tap("Chaîne, film" if phone else "Chercher une")
     type_text("le")
     sh("input keyevent 66")
     shot("recherche_resultats", 2.5)
-    key("back")
-    time.sleep(0.6)
-    if not find("Réglages"):
-        sh(f"am start -n {PKG}/.MainActivity")
+
+
+def touch_reglages(phone):
     # Réglages
-    tap("Réglages", exact=True, index=-1)
-    shot("reglages_general", 1.5)
+    rubric("Réglages", phone, wait=1.5)
+    shot("reglages_general")
     for s in ["Listes de lecture", "Guide TV (EPG)", "Apparence", "Lecteur", "Commandes", "Contrôle parental", "Paramètres avancés", "À propos"]:
         if phone:
-            f = find("Général") or find("Lecteur") or find("Apparence")
-            for _ in range(4):
+            f = find("Général", True) or find("Lecteur", True) or find("Commandes", True) or find("Contrôle parental", True)
+            for _ in range(5):
                 if find(s, True):
                     break
                 w, h = size()
-                y = f[0][1] + 20 if f else int(h * 0.13)
-                sh(f"input swipe {int(w * 0.85)} {y} {int(w * 0.25)} {y} 400")
+                y = (f[0][1] + f[0][3]) // 2 if f else int(h * 0.13)
+                sh(f"input swipe {int(w * 0.85)} {y} {int(w * 0.3)} {y} 400")
                 time.sleep(0.7)
         tap(s, exact=True)
-        shot("reglages_" + re.sub(r"[^a-z]+", "_", s.lower().replace("é", "e").replace("à", "a").replace("ô", "o")).strip("_"), 1)
+        shot("reglages_" + slug(s), 1)
         if s in ("Apparence", "Lecteur", "À propos"):
-            for k in range(3 if s == "Lecteur" else 1):
+            for k in range(4 if s == "Lecteur" else 1):
                 scroll(0.75)
-                shot(f"reglages_{s[:3].lower().replace('à', 'a')}_bas{k + 1}")
+                shot(f"reglages_{slug(s)}_bas{k + 1}")
         if s == "Contrôle parental":
             tap("Créer un code")
             shot("code_parental", 1.5)
             type_text("1234")
-            key("back")
-            tap("Valider")
+            sh("input keyevent 66")
             shot("parental_categories", 1.5)
     if not phone:
         # Les thèmes à deux couleurs sur l'accueil
@@ -361,158 +505,434 @@ def touch_common(phone):
             tap("Accueil", exact=True)
             shot("theme_" + th.lower(), 2.5)
             tap("Réglages", exact=True, index=-1)
+        # Texte très grand : rien ne doit être coupé
+        tap("Apparence", exact=True)
+        tap("Très grande", exact=True)
+        shot("tres_grand_reglages", 1)
+        rubric("Films", phone)
+        shot("tres_grand_films")
+        w, h = size()
+        sh(f"input tap {int(w * 0.42)} {int(h * 0.42)}")
+        time.sleep(5)
+        shot("tres_grand_fiche")
+
+
+def touch_coupure(phone):
+    # Réseau coupé pendant un film, puis rétabli : la lecture doit reprendre au même endroit (à demander : PARTIE=coupure)
+    rubric("Films", phone)
+    w, h = size()
+    sh(f"input tap {int(w * (0.18 if phone else 0.42))} {int(h * 0.42)}")
+    time.sleep(5)
+    tap("Lecture", exact=True, wait=7)
+    seek(0.3)
+    time.sleep(6)
+    show_controls()
+    shot("coupure_avant", 0.3)
+    sh("svc wifi disable; svc data disable")
+    for k in range(12):
+        time.sleep(11)
+        shot(f"coupure_{k + 1}", 0)
+        if k == 6:
+            sh("svc wifi enable; svc data enable")
+            print("réseau rétabli", flush=True)
+    show_controls()
+    shot("coupure_apres", 0.3)
+    print("position après la coupure :", bar(), flush=True)
+
+
+def touch_common(phone):
+    if "coupure" in PARTS:
+        touch_coupure(phone)
+    for part in (touch_accueil, touch_tv, touch_sport, touch_films, touch_series, touch_reprendre, touch_recherche, touch_reglages):
+        if not PARTS or part.__name__.removeprefix("touch_") in PARTS:
+            part(phone)
 
 
 # ======================= Boîtier TV (télécommande) =======================
+# Rien que des touches, comme avec une vraie télécommande : un appui à l'écran ferait perdre la sélection.
 
-def tele():
-    shot("fenetre_mise_a_jour", 2)
-    key("left")
-    shot("fenetre_mise_a_jour_plus_tard")
-    key("ok")
-    shot("ajout_playlist")
-    tap("Adresse du serveur")
-    type_text("10.0.2.2:8080")
-    key("down")
-    type_text("essai")
-    key("down")
-    type_text("secret")
-    shot("ajout_playlist_rempli")
+def selected(ns=None):
+    """Plus petit élément sélectionné : (texte, rectangle), ou None si on ne sait pas où est la télécommande."""
+    f = [(t or d, b) for t, d, b, foc in (ns or nodes()) if foc and len(b) == 4 and b[2] > b[0]]
+    return min(f, key=lambda n: (n[1][2] - n[1][0]) * (n[1][3] - n[1][1])) if f else None
+
+
+def where(tag):
+    """Écrit dans le journal l'élément sélectionné à cet endroit du parcours."""
+    s = selected()
+    print(f"selection {tag} :", "AUCUNE" if s is None else (s[0][:70].replace("\n", " / ") or "(sans texte)", s[1]), flush=True)
+    return s
+
+
+def go(label, exact=False, index=0, steps=26, ok=False, wait=0.8, quiet=False):
+    """Déplace la sélection avec les flèches jusqu'à l'élément voulu."""
+    last, f, lab = None, None, label.lower()
+    for _ in range(steps):
+        ns = nodes()
+        t = [b for tx, d, b, _ in ns if len(b) == 4 and b[2] > b[0] and b[3] > b[1]
+             and any((v.lower() == lab if exact else lab in v.lower()) for v in (tx, d) if v)]
+        f = selected(ns)
+        if f is None or not t:
+            key("down")
+            continue
+        x1, y1, x2, y2 = f[1]
+        b = t[index if -len(t) <= index < len(t) else 0]
+        cx, cy = (b[0] + b[2]) / 2, (b[1] + b[3]) / 2
+        if x1 - 6 <= cx <= x2 + 6 and y1 - 6 <= cy <= y2 + 6:
+            if ok:
+                key("ok")
+                time.sleep(wait)
+            return True
+        dx = 0 if x1 <= cx <= x2 else cx - (x1 + x2) / 2
+        dy = 0 if y1 <= cy <= y2 else cy - (y1 + y2) / 2
+        order = ([("down" if dy > 0 else "up")] if dy else []) + ([("right" if dx > 0 else "left")] if dx else [])
+        if last == (f[1], order[0]) and len(order) > 1:
+            order.reverse()  # cette flèche ne menait nulle part : l'autre
+        key(order[0])
+        last = (f[1], order[0])
+    if not quiet:
+        print("pas atteint :", label, "| sélection :", f, flush=True)
+    return False
+
+
+def keyboard():
+    """Le clavier est-il affiché ?"""
+    return "mInputShown=true" in sh("dumpsys input_method")
+
+
+def field(t):
+    """Saisit un texte dans le champ sélectionné, puis referme le clavier s'il s'est ouvert."""
+    type_text(t)
+    if keyboard():
+        key("back", wait=1)
+
+
+def foreground():
+    """Relance l'appli si on en est sorti (un « Retour » de trop sur l'accueil)."""
+    if PKG not in sh("dumpsys window | grep mCurrentFocus"):
+        print("appli relancée", flush=True)
+        sh(f"am start -n {PKG}/.MainActivity")
+        time.sleep(4)
+
+
+def rail(label, wait=3):
+    """Ouvre une rubrique du menu de gauche (Retour le fait revenir quand il est effacé)."""
     for _ in range(4):
-        key("down")
-        f = [n for n in nodes() if n[3]]
-        print("selection :", f[:1], flush=True)
+        foreground()
+        if find("Réglages", True) and find("Recherche", True):
+            break
+        key("back", wait=1.2)
+    for _ in range(12):  # ◀ jusqu'au menu, puis ▲▼
+        f = selected()
+        if f and f[1][2] <= 260:
+            break
+        key("left")
+    go(label, exact=True, ok=True, wait=wait)
+
+
+def tele_connexion():
+    shot("fenetre_mise_a_jour", 2)
+    where("fenêtre de mise à jour")
+    key("left")
+    shot("fenetre_mise_a_jour_plus_tard", 0.6)
+    where("après gauche")
+    go("Plus tard", ok=True)
+    # Ajout d'une playlist : type, nom, adresse, utilisateur, mot de passe, de haut en bas
+    shot("ajout_playlist")
+    where("ajout de playlist")
+    key("down", "down")
+    where("adresse")
+    field("10.0.2.2:8080")
+    shot("ajout_playlist_champ")
+    key("down")
+    print("clavier en arrivant sur le champ :", keyboard(), flush=True)
+    key("ok")
+    shot("ajout_playlist_clavier", 2.5)
+    where("champ après OK")
+    field("essai")
+    key("down")
+    where("mot de passe")
+    field("faux")
+    go("Se connecter", ok=True)
+    shot("identifiants_refuses", 4)
+    where("après refus")
+    key("up", "up", "up")
+    where("retour au mot de passe")
+    sh("input keyevent 123 67 67 67 67 67 67")
+    field("secret")
+    go("Se connecter")
     shot("ajout_playlist_bouton")
-    tap("Se connecter")
+    key("ok")
+    shot("connexion_en_cours", 0.3)
     wait_for("Trier maintenant", 90)
     shot("bilan_playlist", 2)
+    where("bilan")
     key("ok")
     shot("tri_tv", 2)
-    type_text("FR")
+    print("clavier en arrivant sur le tri :", keyboard(), flush=True)
+    where("tri")
+    field("FR")
     shot("tri_tv_filtre")
-    key("up")
+    go("Garder uniquement ces résultats", exact=True)
     shot("tri_tv_boutons")
-    key("down", "down")
-    shot("tri_tv_ligne")
-    key("right", "right")
-    shot("tri_tv_ligne_fleches")
-    tap("Garder uniquement")
-    tap("Suivant")
-    tap("Suivant")
-    tap("Terminé")
+    key("ok")
+    go("Suivant", ok=True, wait=2)
+    where("tri des films")
+    shot("tri_films")
+    key("down", "right", "right")
+    shot("tri_ligne")
+    where("ligne du tri")
+    go("Suivant", ok=True, wait=2)
+    go("Terminé", ok=True, wait=2)
     wait_for("Top 10", 45)
     time.sleep(4)
+
+
+def tele_accueil():
+    # Accueil
     shot("accueil", 2)
+    where("accueil")
     key("right")
     shot("accueil_bandeau")
+    where("bandeau")
+    key("right")
+    key("ok")
+    time.sleep(5)
+    shot("fiche_depuis_bandeau")
+    where("fiche depuis le bandeau")
+    key("back")
+    time.sleep(2.5)
+    shot("accueil_retour", 0.3)
+    where("retour du bandeau")
     key("down")
     shot("accueil_top10", 1.5)
+    where("top 10")
+    key("right", "ok")
+    time.sleep(5)
+    key("back")
+    time.sleep(2.5)
+    shot("accueil_top10_retour", 0.3)
+    where("retour du top 10")
     key("down", "down")
     shot("accueil_rangees", 1.5)
-    key("back")
+
+
+def tele_tv():
     # TV en direct
-    key("left", "left", "left")
-    tap("TV en direct", exact=True)
-    shot("tv_categories", 3)
+    rail("TV en direct")
+    shot("tv_categories", 1)
+    where("catégories TV")
     key("right")
     shot("tv_liste")
+    where("liste des chaînes")
     key("down", "down")
-    shot("tv_liste_2")
     sh("input keyevent --longpress 23")
     shot("menu_chaine", 1.5)
-    key("back")
+    where("menu de la chaîne")
+    key("back", wait=1)
+    where("après le menu")
     key("ok")
-    time.sleep(6)
-    shot("lecteur_direct_1", 0.5)
+    time.sleep(7)
+    shot("lecteur_direct", 0.3)
     key("down")
     shot("lecteur_direct_commandes")
+    where("commandes du direct")
     key("back")
     key("ok")
     shot("lecteur_guide", 2)
     key("down", "right")
     shot("lecteur_guide_2")
-    key("back")
+    key("back", wait=1)
     key("left")
     shot("lecteur_liste", 1.5)
-    key("back")
-    time.sleep(0.5)
-    key("back")
-    time.sleep(1.5)
-    if not find("Sport"):
-        key("back")
-    key("back")
+    where("liste dans le lecteur")
+    key("down", "down", "ok")
+    time.sleep(5)
+    for _ in range(3):
+        if find("Catégories") or find("Réglages", True):
+            break
+        key("back", wait=1.5)
+    time.sleep(1)
+    shot("tv_retour", 0.3)
+    where("retour du lecteur (dernière chaîne regardée)")
+    # Chaîne en panne : message et boutons
+    if go("Neuf HD", steps=14, quiet=True):
+        key("ok")
+        time.sleep(56)
+        shot("lecteur_erreur", 0.3)
+        where("panneau d'erreur")
+        for _ in range(3):
+            if find("Catégories") or find("Réglages", True):
+                break
+            key("back", wait=1.5)
+
+
+def tele_sport():
     # Sport
-    tap("Sport", exact=True, wait=3)
-    shot("sport", 2)
-    key("right", "down")
+    rail("Sport")
+    shot("sport", 1)
+    where("sport")
+    key("down", "right")
     shot("sport_tuile")
+    where("tuile de sport")
+    key("ok")
+    shot("sport_choix", 2)
+    where("choix de la chaîne")
+    key("back", wait=1.5)
+    if not find("Réglages", True):
+        key("back", wait=1.5)
+
+
+def tele_films():
     # Films
-    tap("Films", exact=True, wait=3)
-    shot("films", 2)
+    rail("Films")
+    shot("films", 1)
+    where("films")
     key("right", "down")
     shot("films_affiche")
+    where("affiche")
     key("ok")
     time.sleep(6)
     shot("fiche_film")
+    where("fiche film")
     key("down")
     shot("fiche_film_bas")
+    where("sous les boutons")
     key("down")
     shot("fiche_film_casting")
     key("back")
-    time.sleep(1)
-    key("back")
+    time.sleep(2.5)
+    shot("films_retour", 0.3)
+    where("retour sur l'affiche")
+
+
+def tele_series():
     # Séries
-    tap("Séries", exact=True, wait=3)
+    rail("Séries")
     key("right", "down", "ok")
     time.sleep(7)
     shot("fiche_serie")
-    key("left")
-    shot("fiche_serie_gauche")
+    where("fiche série")
     key("down", "down", "down")
-    shot("fiche_serie_gauche_bas")
-    tap("S1", required=False, wait=8)
+    shot("fiche_serie_boutons_bas")
+    where("bas de la colonne")
+    go("S1", ok=True, wait=9)
     key("down")
     shot("lecteur_episode", 0.4)
-    tap("Épisodes", exact=True, required=False)
-    shot("panneau_episodes", 1.5)
-    key("up", "up")
-    shot("panneau_episodes_saisons")
-    key("back")
-    tap("Audio et sous-titres", required=False)
-    shot("pistes", 1.5)
-    key("down", "down", "down")
-    shot("pistes_2")
-    key("back")
-    time.sleep(0.6)
-    key("back")
-    time.sleep(1)
-    key("back")
+    where("commandes de l'épisode")
+    if go("Épisodes", exact=True, steps=12):
+        key("ok")
+        shot("panneau_episodes", 1.8)
+        where("panneau des épisodes")
+        key("up", "up")
+        shot("panneau_episodes_saisons")
+        where("saisons du panneau")
+        key("back", wait=1)
+        where("panneau refermé")
+    key("down")
+    if go("Audio et sous-titres", steps=12):
+        key("ok")
+        shot("pistes", 1.8)
+        where("pistes")
+        key("right", "down", "down", "down", "down", "down", "down", "down", "down")
+        shot("pistes_2")
+        where("pistes plus bas")
+        if go("Style des sous-titres", steps=30, quiet=True):
+            key("ok")
+            shot("style_sous_titres", 1.5)
+            where("style")
+        key("back", wait=1)
+    # Fin de l'épisode : la carte « Épisode suivant » s'affiche, puis l'épisode 2 démarre tout seul
+    seek_keys(17)
+    time.sleep(3.5)
+    shot("episode_suivant", 0.2)
+    where("carte de l'épisode suivant")
+    time.sleep(12)
+    key("down")
+    shot("episode_enchaine", 0.4)
+    sh("input keyevent" + " 90" * 14, timeout=60)  # assez loin pour être proposé dans « Reprendre la lecture »
+    time.sleep(3)
+    for _ in range(4):
+        if find("Casting") or find("Séries similaires"):
+            break
+        key("back", wait=1.5)
     time.sleep(1.5)
-    shot("retour_fiche_serie", 1)
-    key("back")
-    time.sleep(1)
-    key("back")
+    shot("retour_fiche_serie", 0.3)
+    where("retour sur la fiche série")
+    key("right")
+    where("à droite des boutons")
+    key("back", wait=2)
+
+
+def tele_reprendre():
+    # Accueil : rangée « Reprendre la lecture », puis appui long sur OK pour en retirer une vidéo
+    rail("Accueil", wait=1.5)
+    key("right")
+    for _ in range(8):
+        f = [b for t, _, b, _ in nodes() if t == "Reprendre la lecture"]
+        s = selected()
+        if f and s and 0 < s[1][1] - f[0][1] < 200:
+            break
+        key("down")
+    shot("accueil_reprendre")
+    where("rangée Reprendre")
+    sh("input keyevent --longpress 23")
+    shot("accueil_retirer", 1.5)
+    where("fenêtre Retirer")
+    key("ok")
+    shot("accueil_retire", 1.5)
+    where("après avoir retiré")
+
+
+def tele_recherche():
     # Recherche
-    tap("Recherche", exact=True)
+    rail("Recherche", wait=1.5)
+    where("recherche")
     shot("recherche")
     key("ok")
-    shot("recherche_clavier", 2)
-    key("back")
-    type_text("le")
-    shot("recherche_resultats", 2.5)
-    # Réglages
-    tap("Réglages", exact=True, index=-1)
-    shot("reglages", 1.5)
-    key("right")
-    shot("reglages_interrupteur")
+    shot("recherche_clavier", 2.5)
+    field("le")
+    time.sleep(1.5)
+    shot("recherche_resultats")
     key("down")
-    shot("reglages_choix")
-    for s in ["Apparence", "Lecteur", "Contrôle parental", "À propos"]:
-        tap(s, exact=True)
+    where("premier résultat")
+    # Favoris
+    rail("Favoris", wait=1.5)
+    shot("favoris")
+    where("favoris")
+
+
+def tele_reglages():
+    # Réglages
+    rail("Réglages", wait=1.5)
+    where("réglages")
+    for sec in ["Général", "Listes de lecture", "Guide TV (EPG)", "Apparence", "Lecteur", "Commandes", "Contrôle parental", "Paramètres avancés", "À propos"]:
+        go(sec, exact=True, ok=True)
         key("right")
-        shot("reglages_" + s[:3].lower().replace("à", "a").replace("ô", "o"), 1)
+        n = slug(sec)
+        shot("reglages_" + n, 1)
+        where("réglages " + sec)
         key("down", "down", "down")
-        shot("reglages_" + s[:3].lower().replace("à", "a").replace("ô", "o") + "_2")
+        shot("reglages_" + n + "_2")
+        where("réglages " + sec + " plus bas")
+        if sec == "Contrôle parental":
+            if go("Créer un code", steps=6):
+                key("ok")
+                shot("code_parental", 1.5)
+                where("code parental")
+                key("back", wait=1)
+        for _ in range(8):  # retour aux rubriques
+            f = selected()
+            if f and f[1][0] < 700:
+                break
+            key("left")
+
+
+def tele():
+    tele_connexion()
+    for part in (tele_accueil, tele_tv, tele_sport, tele_films, tele_series, tele_reprendre, tele_recherche, tele_reglages):
+        if not PARTS or part.__name__.removeprefix("tele_") in PARTS:
+            part()
 
 
 adb("wait-for-device")

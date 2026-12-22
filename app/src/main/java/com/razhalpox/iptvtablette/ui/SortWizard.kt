@@ -11,7 +11,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.LiveTv
 import androidx.compose.material.icons.filled.Movie
 import androidx.compose.material.icons.filled.Tv
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
@@ -25,8 +24,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
-private const val KEEP_HINT = "Astuce : tape « FR » dans le filtre puis « Garder uniquement ces résultats » pour ne garder que le français. " +
-    "Tu peux aussi masquer ou afficher chaque catégorie une par une. Tout se modifie plus tard dans « Organiser »."
+private const val KEEP_HINT = "Astuce : tape « FR » dans le filtre puis « Garder uniquement ces résultats » pour ne garder que le français. " +
+    "Tu peux aussi masquer ou afficher chaque catégorie une par une. Tout se modifie plus tard dans « Organiser »."
 
 /**
  * Après l'ajout d'une playlist : ce qu'elle contient, puis le tri des catégories TV, films et séries,
@@ -50,23 +49,23 @@ fun SortWizard(vm: AppViewModel) {
     fun isLast(step: Int) = after(step) == 0
 
     when (vm.sortWizard) {
-        1 -> AlertDialog(
+        1 -> NxDialog(
             onDismissRequest = { vm.sortWizard = 0 },
-            title = { Text("Playlist chargée !", fontWeight = FontWeight.Bold) },
+            title = { Text("Playlist chargée !", fontWeight = FontWeight.Bold) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    StatLine(Icons.Filled.LiveTv, "${fmt(cat.channels.size)} chaînes", "${cat.liveCategories.size} groupes")
-                    StatLine(Icons.Filled.Movie, "${fmt(cat.movies.size)} films", "${cat.movieCategories.size} catégories")
-                    StatLine(Icons.Filled.Tv, "${fmt(cat.series.size)} séries", "${cat.seriesCategories.size} catégories")
+                    StatLine(Icons.Filled.LiveTv, count(cat.channels.size, "chaîne"), plural(cat.liveCategories.size, "groupe"))
+                    StatLine(Icons.Filled.Movie, count(cat.movies.size, "film"), plural(cat.movieCategories.size, "catégorie"))
+                    StatLine(Icons.Filled.Tv, count(cat.series.size, "série"), plural(cat.seriesCategories.size, "catégorie"))
                     Text(
                         "Ta playlist contient sûrement des groupes qui ne t'intéressent pas (autres pays, autres langues…). " +
-                            "Fais le tri maintenant : tu choisis ce que tu gardes pour la TV, puis les films, puis les séries.",
+                            "Fais le tri maintenant : tu choisis ce que tu gardes pour la TV, puis les films, puis les séries.",
                         fontSize = 15.sp, lineHeight = 21.sp, modifier = Modifier.padding(top = 6.dp),
                     )
                 }
             },
             confirmButton = {
-                Button(onClick = { vm.sortWizard = after(1) }, modifier = Modifier.focusRing(24.dp)) { Text("Trier maintenant") }
+                Button(onClick = { vm.sortWizard = after(1) }, modifier = Modifier.initialFocus().focusRing(24.dp)) { Text("Trier maintenant") }
             },
             dismissButton = {
                 TextButton(onClick = { vm.sortWizard = 0 }, modifier = Modifier.focusRing(20.dp)) { Text("Plus tard") }
@@ -97,6 +96,9 @@ private fun StatLine(icon: ImageVector, main: String, sub: String) {
         Text(sub, fontSize = 14.sp, color = TextDim)
     }
 }
+
+/** « 12 345 films », « 1 film ». */
+private fun count(n: Int, word: String) = fmt(n) + " " + word + if (n > 1) "s" else ""
 
 /** 12 345 */
 private fun fmt(n: Int): String = String.format(java.util.Locale.FRANCE, "%,d", n).replace('\u202f', ' ').replace('\u00a0', ' ')

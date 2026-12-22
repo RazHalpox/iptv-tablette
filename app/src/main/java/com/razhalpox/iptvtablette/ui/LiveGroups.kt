@@ -21,7 +21,6 @@ import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Restore
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.filled.StarBorder
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
@@ -49,9 +48,9 @@ import com.razhalpox.iptvtablette.data.Channel
 
 /** Une ligne d'action dans les menus (icône + texte), utilisable au doigt comme à la télécommande. */
 @Composable
-private fun ActionRow(icon: ImageVector, text: String, tint: Color = AccentBright, onClick: () -> Unit) {
+private fun ActionRow(icon: ImageVector, text: String, tint: Color = AccentBright, modifier: Modifier = Modifier, onClick: () -> Unit) {
     Row(
-        Modifier
+        modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(12.dp))
             .clickable(onClick = onClick)
@@ -73,14 +72,19 @@ fun NameDialog(title: String, initial: String, confirm: String, onDismiss: () ->
         kotlinx.coroutines.delay(150)
         try { focus.requestFocus() } catch (_: IllegalStateException) { }
     }
-    AlertDialog(
+    NxDialog(
         onDismissRequest = onDismiss,
         title = { Text(title) },
         text = {
             OutlinedTextField(
                 value = value, onValueChange = { value = it },
                 singleLine = true,
-                keyboardOptions = androidx.compose.foundation.text.KeyboardOptions.Default.tvKeyboard(),
+                keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(
+                    capitalization = androidx.compose.ui.text.input.KeyboardCapitalization.Sentences,
+                    imeAction = androidx.compose.ui.text.input.ImeAction.Done,
+                ).tvKeyboard(),
+                // Touche « OK » du clavier : valide directement
+                keyboardActions = androidx.compose.foundation.text.KeyboardActions(onDone = { if (value.text.isNotBlank()) onConfirm(value.text) }),
                 modifier = Modifier.fillMaxWidth().focusRequester(focus).okShowsKeyboard(),
             )
         },
@@ -105,22 +109,22 @@ fun CategoryActionsDialog(vm: AppViewModel, cat: Category, onDismiss: () -> Unit
         return
     }
     if (confirmDelete) {
-        AlertDialog(
+        NxDialog(
             onDismissRequest = onDismiss,
-            title = { Text("Supprimer « ${cat.name} » ?") },
+            title = { Text("Supprimer « ${cat.name} » ?") },
             text = { Text("Le groupe disparaît. Les chaînes, elles, restent dans leurs catégories habituelles.") },
             confirmButton = { TextButton(modifier = Modifier.focusRing(100.dp), onClick = { vm.deleteGroup(cat.id); onDismiss() }) { Text("Supprimer", color = LiveRed) } },
-            dismissButton = { TextButton(modifier = Modifier.focusRing(100.dp), onClick = onDismiss) { Text("Annuler") } },
+            dismissButton = { TextButton(modifier = Modifier.initialFocus().focusRing(100.dp), onClick = onDismiss) { Text("Annuler") } },
         )
         return
     }
     val original = if (isGroup) null else vm.originalLiveCategoryName(cat.id)
-    AlertDialog(
+    NxDialog(
         onDismissRequest = onDismiss,
         title = { Text(cat.name, maxLines = 2, overflow = TextOverflow.Ellipsis) },
         text = {
             Column {
-                ActionRow(Icons.Filled.Edit, "Renommer") { renaming = true }
+                ActionRow(Icons.Filled.Edit, "Renommer", modifier = Modifier.initialFocus()) { renaming = true }
                 if (original != null && original != cat.name) {
                     ActionRow(Icons.Filled.Restore, "Remettre le nom d'origine ($original)") {
                         vm.renameLiveCategory(cat.id, "")
@@ -146,7 +150,7 @@ fun ChannelActionsDialog(vm: AppViewModel, ch: Channel, onDismiss: () -> Unit) {
         return
     }
     val fav = vm.isFavorite(ch.key)
-    AlertDialog(
+    NxDialog(
         onDismissRequest = onDismiss,
         title = { Text(ch.name, maxLines = 2, overflow = TextOverflow.Ellipsis) },
         text = {
@@ -154,11 +158,12 @@ fun ChannelActionsDialog(vm: AppViewModel, ch: Channel, onDismiss: () -> Unit) {
                 ActionRow(
                     if (fav) Icons.Filled.Star else Icons.Filled.StarBorder,
                     if (fav) "Retirer des favoris" else "Ajouter aux favoris",
-                    Color(0xFFFFC94D),
+                    Color(0xFFFFC94D), Modifier.initialFocus(),
                 ) { vm.toggleFavorite(ch.key); onDismiss() }
                 if (vm.customGroups.isNotEmpty()) {
                     Text("Mes groupes", color = TextDim, fontSize = 14.sp, modifier = Modifier.padding(start = 12.dp, top = 10.dp, bottom = 2.dp))
-                    LazyColumn(Modifier.heightIn(max = 300.dp)) {
+                    // Prend la place restante : « Nouveau groupe » reste toujours visible en dessous
+                    LazyColumn(Modifier.weight(1f, fill = false).heightIn(max = 300.dp)) {
                         items(vm.customGroups, key = { it.id }) { g ->
                             val inIt = ch.key in g.keys
                             ActionRow(if (inIt) Icons.Filled.CheckBox else Icons.Filled.CheckBoxOutlineBlank, g.name) {

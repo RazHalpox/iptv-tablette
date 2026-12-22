@@ -63,7 +63,7 @@ object IntroDb {
             }
         }
         // Pas mis en cache : nouvel essai la prochaine fois qu'on lance l'épisode
-        Lookup(null, "$label : TheIntroDB injoignable ($lastError)")
+        Lookup(null, "$label : TheIntroDB injoignable ($lastError)")
     }
 
     /**

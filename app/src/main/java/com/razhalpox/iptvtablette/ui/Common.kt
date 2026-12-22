@@ -25,16 +25,20 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material3.Icon
+import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -47,18 +51,20 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
 import com.razhalpox.iptvtablette.data.Category
-import java.text.SimpleDateFormat
-import java.util.Date
 import java.util.Locale
 
-private val timeFmt = SimpleDateFormat("HH:mm", Locale.FRANCE)
-private val dayFmt = SimpleDateFormat("EEE d MMM", Locale.FRANCE)
+private val timeFmt = java.time.format.DateTimeFormatter.ofPattern("HH:mm", Locale.FRANCE)
+private val dayFmt = java.time.format.DateTimeFormatter.ofPattern("EEE d MMM", Locale.FRANCE)
+private fun localTime(ms: Long) = java.time.Instant.ofEpochMilli(ms).atZone(java.time.ZoneId.systemDefault())
+
+/** « 1 chaîne », « 12 chaînes ». */
+fun plural(n: Int, word: String): String = "$n $word" + if (n > 1) "s" else ""
 
 /** Note numérique (« 7,4 », « 8 »…), null si absente ou nulle. */
 fun ratingValue(r: String): Double? = r.replace(',', '.').trim().toDoubleOrNull()?.takeIf { it > 0.0 }
 
-fun formatTime(ms: Long): String = timeFmt.format(Date(ms))
-fun formatDay(ms: Long): String = dayFmt.format(Date(ms))
+fun formatTime(ms: Long): String = timeFmt.format(localTime(ms))
+fun formatDay(ms: Long): String = dayFmt.format(localTime(ms))
 
 fun formatDuration(ms: Long): String {
     if (ms <= 0) return "0:00"
@@ -134,11 +140,12 @@ fun PosterCard(
                 )
             }
             langTag(title)?.let { tag ->
-                val tabShape = RoundedCornerShape(bottomStart = 8.dp, bottomEnd = 8.dp)
+                // En bas : en haut, la note la recouvrait
+                val tabShape = RoundedCornerShape(topStart = 8.dp, topEnd = 8.dp)
                 Text(
                     tag, fontSize = 11.sp, color = TextMain, fontWeight = FontWeight.Bold, letterSpacing = 1.sp,
                     modifier = Modifier
-                        .align(Alignment.TopCenter)
+                        .align(Alignment.BottomCenter)
                         .clip(tabShape)
                         .background(Petrol.copy(alpha = 0.92f))
                         .border(1.dp, AccentBright.copy(alpha = 0.55f), tabShape)
@@ -177,7 +184,6 @@ fun PosterCard(
 fun CategoryColumn(
     categories: List<Category>,
     selected: String,
-    count: (String) -> Int,
     onSelect: (String) -> Unit,
     modifier: Modifier = Modifier,
     onEdit: (() -> Unit)? = null,
@@ -218,24 +224,26 @@ fun CategoryColumn(
                 Text(menu.title, color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.Bold, maxLines = 1)
             }
         }
-        Row(
-            Modifier
-                .fillMaxWidth()
-                .padding(start = 22.dp, end = 8.dp, top = 12.dp, bottom = 4.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Text("Catégories", color = TextMain, fontSize = 17.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
-            if (onEdit != null) {
-                Row(
-                    Modifier
-                        .clip(RoundedCornerShape(10.dp))
-                        .clickable(onClick = onEdit)
-                        .padding(horizontal = 10.dp, vertical = 8.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Icon(Icons.Filled.Edit, contentDescription = null, tint = AccentBright, modifier = Modifier.size(18.dp))
-                    Spacer(Modifier.width(6.dp))
-                    Text("Organiser", color = AccentBright, fontSize = 15.sp, fontWeight = FontWeight.Medium)
+        CapTextScale {
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .padding(start = 22.dp, end = 8.dp, top = 12.dp, bottom = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text("Catégories", color = TextMain, fontSize = 17.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+                if (onEdit != null) {
+                    Row(
+                        Modifier
+                            .clip(RoundedCornerShape(10.dp))
+                            .clickable(onClick = onEdit)
+                            .padding(horizontal = 10.dp, vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Icon(Icons.Filled.Edit, contentDescription = null, tint = AccentBright, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text("Organiser", color = AccentBright, fontSize = 15.sp, fontWeight = FontWeight.Medium)
+                    }
                 }
             }
         }
@@ -260,7 +268,6 @@ fun CategoryColumn(
                         fontSize = 16.sp, lineHeight = 20.sp,
                         modifier = Modifier.weight(1f),
                     )
-
                 }
             }
             if (onAddGroup != null) item {
@@ -285,9 +292,126 @@ fun CategoryColumn(
 @Composable
 fun EmptyMessage(text: String, modifier: Modifier = Modifier) {
     Box(modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-        Text(text, color = TextDim, fontSize = 16.sp, modifier = Modifier.padding(32.dp))
+        Text(
+            text, color = TextDim, fontSize = 16.sp, lineHeight = 23.sp,
+            textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+            modifier = Modifier.padding(32.dp).widthIn(max = 620.dp),
+        )
     }
 }
+
+/** Pas de catalogue : chargement en cours, ou échec avec un bouton pour réessayer (avant : « Chargement… » sans fin). */
+@Composable
+fun NoCatalog(vm: AppViewModel) {
+    if (vm.loadingMessage != null) {
+        EmptyMessage("Chargement de ta playlist…")
+        return
+    }
+    val retry = remember { androidx.compose.ui.focus.FocusRequester() }
+    FocusContentOnOk(vm, retry)
+    Column(
+        Modifier.fillMaxSize().padding(32.dp),
+        verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Text("La playlist n'est pas chargée.", color = TextDim, fontSize = 17.sp, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+        Spacer(Modifier.height(18.dp))
+        PrimaryButton("Réessayer", { vm.refresh(force = true) }, Modifier.focusRequester(retry), icon = Icons.Filled.Refresh)
+    }
+}
+
+/**
+ * Un choix parmi quelques-uns : barre segmentée, ou pastilles qui passent à la ligne quand les libellés ne tiennent
+ * pas (téléphone, grand texte, petite fenêtre) au lieu d'être coupés. À la télécommande, le contour montre où l'on est.
+ */
+@Composable
+@OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
+fun ChoiceBar(
+    options: List<String>,
+    selected: Int,
+    onSelect: (Int) -> Unit,
+    modifier: Modifier = Modifier,
+    fontSize: androidx.compose.ui.unit.TextUnit = 15.sp,
+    focus: androidx.compose.ui.focus.FocusRequester? = null,
+) {
+    val style = androidx.compose.material3.MaterialTheme.typography.labelLarge.copy(fontSize = fontSize, fontWeight = FontWeight.SemiBold)
+    val measurer = androidx.compose.ui.text.rememberTextMeasurer()
+    val density = androidx.compose.ui.platform.LocalDensity.current
+    // Place prise par le libellé le plus long, avec ses marges et la coche
+    val each = remember(options, fontSize, density) {
+        with(density) { options.maxOf { measurer.measure(it, style, maxLines = 1).size.width }.toDp() } + 54.dp
+    }
+    fun mod(i: Int) = if (focus != null && i == selected) Modifier.focusRequester(focus) else Modifier
+    androidx.compose.foundation.layout.BoxWithConstraints(modifier.fillMaxWidth()) {
+        if (each * options.size > maxWidth) {
+            androidx.compose.foundation.layout.FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                options.forEachIndexed { i, o -> NxChip(o, { onSelect(i) }, mod(i), filled = i == selected) }
+            }
+        } else {
+            androidx.compose.material3.SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
+                options.forEachIndexed { i, o ->
+                    SegmentedButton(
+                        selected = i == selected, onClick = { onSelect(i) },
+                        shape = androidx.compose.material3.SegmentedButtonDefaults.itemShape(i, options.size),
+                        colors = androidx.compose.material3.SegmentedButtonDefaults.colors(
+                            activeContainerColor = AccentDeep, activeContentColor = Color.White, activeBorderColor = AccentBright,
+                            inactiveContainerColor = Color.Transparent, inactiveContentColor = TextMain, inactiveBorderColor = P.mutedText,
+                        ),
+                        modifier = mod(i).focusRing(20.dp),
+                    ) { Text(o, style = style, fontWeight = if (i == selected) FontWeight.SemiBold else FontWeight.Medium, maxLines = 1) }
+                }
+            }
+        }
+    }
+}
+
+/**
+ * Fenêtre de dialogue de l'appli : mêmes réglages que celle de Material, mais elle suit la taille du texte choisie
+ * dans les réglages (Android remet la taille de l'appareil dans chaque fenêtre qui s'ouvre).
+ */
+@Composable
+fun NxDialog(
+    onDismissRequest: () -> Unit,
+    confirmButton: @Composable () -> Unit,
+    modifier: Modifier = Modifier,
+    dismissButton: (@Composable () -> Unit)? = null,
+    icon: (@Composable () -> Unit)? = null,
+    title: (@Composable () -> Unit)? = null,
+    text: (@Composable () -> Unit)? = null,
+    containerColor: Color = Surface2,
+    properties: androidx.compose.ui.window.DialogProperties = androidx.compose.ui.window.DialogProperties(),
+) {
+    val fontScale = androidx.compose.ui.platform.LocalDensity.current.fontScale
+    fun scaled(c: @Composable () -> Unit): @Composable () -> Unit = {
+        val d = androidx.compose.ui.platform.LocalDensity.current
+        androidx.compose.runtime.CompositionLocalProvider(
+            androidx.compose.ui.platform.LocalDensity provides androidx.compose.ui.unit.Density(d.density, fontScale), content = c,
+        )
+    }
+    androidx.compose.material3.AlertDialog(
+        onDismissRequest = onDismissRequest, confirmButton = scaled(confirmButton), modifier = modifier,
+        dismissButton = dismissButton?.let { scaled(it) }, icon = icon, title = title?.let { scaled(it) }, text = text?.let { scaled(it) },
+        containerColor = containerColor, properties = properties,
+    )
+}
+
+/**
+ * Zones étroites (menu, en-têtes) : le texte n'y grossit que jusqu'à [max]. Avec « Très grande », les mots s'y
+ * coupaient en deux (« Recherch-e », « Catégori-es »).
+ */
+@Composable
+fun CapTextScale(max: Float = 1.1f, content: @Composable () -> Unit) {
+    val d = androidx.compose.ui.platform.LocalDensity.current
+    if (d.fontScale <= max) content()
+    else androidx.compose.runtime.CompositionLocalProvider(
+        androidx.compose.ui.platform.LocalDensity provides androidx.compose.ui.unit.Density(d.density, max), content = content,
+    )
+}
+
+/** « Saison 2 » ; la saison 0 contient les épisodes spéciaux. */
+fun seasonLabel(n: Int): String = if (n == 0) "Épisodes spéciaux" else "Saison $n"
 
 /** Menu principal effacé (façon TiviMate) : titre de la rubrique et action pour le faire revenir. */
 class RailMenu(val title: String, val open: () -> Unit)

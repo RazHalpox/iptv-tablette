@@ -16,21 +16,15 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.SystemUpdate
-import androidx.compose.material.icons.filled.Visibility
-import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -38,8 +32,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.PasswordVisualTransformation
-import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -73,16 +65,9 @@ fun UpdateBanner(vm: AppViewModel) {
     val context = LocalContext.current
     if (vm.updateBannerHidden) return
     if (s !is UpdateState.Available && s !is UpdateState.Downloading && s !is UpdateState.Ready) return
-    Row(
-        Modifier
-            .fillMaxWidth()
-            .background(Accent.copy(alpha = 0.18f))
-            .padding(horizontal = 16.dp, vertical = 8.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Icon(Icons.Filled.SystemUpdate, contentDescription = null, tint = Accent)
-        Spacer(Modifier.width(12.dp))
-        Column(Modifier.weight(1f)) {
+    val phone = LocalIsPhone.current
+    val message: @Composable (Modifier) -> Unit = { m ->
+        Column(m) {
             when (s) {
                 is UpdateState.Available -> {
                     Text("Lunar TV ${s.info.versionName} est disponible", fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
@@ -95,7 +80,7 @@ fun UpdateBanner(vm: AppViewModel) {
                     LinearProgressIndicator(
                         progress = { s.progress },
                         modifier = Modifier
-                            .fillMaxWidth(0.6f)
+                            .fillMaxWidth(if (phone) 1f else 0.6f)
                             .padding(top = 6.dp)
                             .height(4.dp),
                         color = Accent, trackColor = Surface3, drawStopIndicator = {},
@@ -105,6 +90,8 @@ fun UpdateBanner(vm: AppViewModel) {
                 else -> Unit
             }
         }
+    }
+    val buttons: @Composable () -> Unit = {
         when (s) {
             is UpdateState.Available -> {
                 Button(modifier = Modifier.focusRing(100.dp), onClick = { vm.downloadUpdate() }) { Text("Installer${sizeMo(s.info.size)}") }
@@ -113,6 +100,21 @@ fun UpdateBanner(vm: AppViewModel) {
             is UpdateState.Ready -> Button(modifier = Modifier.focusRing(100.dp), onClick = { installApk(context, s.file) }) { Text("Installer maintenant") }
             else -> Unit
         }
+    }
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .background(Accent.copy(alpha = 0.18f))
+            .padding(horizontal = 16.dp, vertical = 8.dp),
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Icon(Icons.Filled.SystemUpdate, contentDescription = null, tint = Accent)
+            Spacer(Modifier.width(12.dp))
+            message(Modifier.weight(1f))
+            if (!phone) buttons()
+        }
+        // Téléphone : les boutons en dessous, sinon le texte n'avait plus que quelques lettres de large
+        if (phone && s !is UpdateState.Downloading) Row(Modifier.padding(start = 36.dp, top = 4.dp), verticalAlignment = Alignment.CenterVertically) { buttons() }
     }
 }
 
@@ -128,7 +130,7 @@ fun UpdateDialog(vm: AppViewModel) {
     if (s is UpdateState.Ready && !launched) {
         androidx.compose.runtime.LaunchedEffect(s.file) { launched = true; installApk(context, s.file) }
     }
-    androidx.compose.material3.AlertDialog(
+    NxDialog(
         onDismissRequest = { if (s !is UpdateState.Downloading) close() },
         icon = { Icon(Icons.Filled.SystemUpdate, contentDescription = null, tint = Accent) },
         title = {
@@ -148,18 +150,18 @@ fun UpdateDialog(vm: AppViewModel) {
                     is UpdateState.Available -> {
                         Text("Lunar TV ${s.info.versionName}${sizeMo(s.info.size)}", fontWeight = FontWeight.SemiBold)
                         if (s.info.notes.isNotBlank()) {
-                            Text(s.info.notes, color = TextDim, fontSize = 14.sp, maxLines = 6, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 8.dp))
+                            ScrollText(s.info.notes, Modifier.padding(top = 8.dp), fontSize = 14.sp, lineHeight = 20.sp, color = TextDim, maxHeight = 180.dp)
                         }
                     }
                     is UpdateState.Downloading -> {
-                        Text("Version ${s.info.versionName} : ${(s.progress * 100).toInt()} %")
+                        Text("Version ${s.info.versionName} : ${(s.progress * 100).toInt()} %")
                         LinearProgressIndicator(
                             progress = { s.progress },
                             modifier = Modifier.fillMaxWidth().padding(top = 10.dp).height(5.dp),
                             color = Accent, trackColor = Surface3, drawStopIndicator = {},
                         )
                     }
-                    is UpdateState.Ready -> Text("Si l'installation ne s'est pas ouverte, appuie sur « Installer ».")
+                    is UpdateState.Ready -> Text("Si l'installation ne s'est pas ouverte, appuie sur « Installer ».")
                     is UpdateState.Failed -> Text(s.message)
                     else -> Unit
                 }
@@ -167,10 +169,11 @@ fun UpdateDialog(vm: AppViewModel) {
         },
         confirmButton = {
             when (s) {
-                is UpdateState.Available -> Button(modifier = Modifier.focusRing(100.dp), onClick = { vm.downloadUpdate() }) { Text("Installer") }
-                is UpdateState.Ready -> Button(modifier = Modifier.focusRing(100.dp), onClick = { installApk(context, s.file) }) { Text("Installer") }
+                // Boîtier TV : la sélection est sur « Installer » dès l'ouverture, et suit d'une étape à l'autre
+                is UpdateState.Available -> Button(modifier = Modifier.initialFocus().focusRing(100.dp), onClick = { vm.downloadUpdate() }) { Text("Installer") }
+                is UpdateState.Ready -> Button(modifier = Modifier.initialFocus().focusRing(100.dp), onClick = { installApk(context, s.file) }) { Text("Installer") }
                 is UpdateState.Downloading -> Unit
-                else -> Button(modifier = Modifier.focusRing(100.dp), onClick = close) { Text("Fermer") }
+                else -> Button(modifier = Modifier.initialFocus().focusRing(100.dp), onClick = close) { Text("Fermer") }
             }
         },
         dismissButton = {
@@ -189,13 +192,13 @@ fun UpdateSettings(vm: AppViewModel) {
         }
         val s = vm.updateState
         val (msg, color) = when (s) {
-            UpdateState.Idle -> "Vérification automatique au lancement, au plus toutes les 12 h." to TextDim
+            UpdateState.Idle -> "Vérification automatique à chaque ouverture de l'appli." to TextDim
             UpdateState.Checking -> "Recherche d'une nouvelle version…" to TextDim
             UpdateState.UpToDate -> "Lunar TV est à jour." to Color(0xFF2ED47A)
             is UpdateState.Available -> "Version ${s.info.versionName} disponible." to Accent
             is UpdateState.Downloading -> "Téléchargement… ${(s.progress * 100).toInt()} %" to Accent
             is UpdateState.Ready -> "Version ${s.info.versionName} téléchargée." to Accent
-            is UpdateState.Failed -> s.message to LiveRed
+            is UpdateState.Failed -> s.message to Color(0xFFFF7B7B)
         }
         Text(msg, color = color, fontSize = 15.sp)
         when (s) {
@@ -216,7 +219,7 @@ fun UpdateSettings(vm: AppViewModel) {
             else -> Unit
         }
         Text(
-            "À la première installation, Android te demandera d'autoriser Lunar TV à installer des applis : accepte, puis appuie à nouveau sur Installer.",
+            "À la première installation, Android te demandera d'autoriser Lunar TV à installer des applis : accepte, puis appuie à nouveau sur Installer.",
             color = TextDim, fontSize = 13.sp, lineHeight = 18.sp,
         )
     }

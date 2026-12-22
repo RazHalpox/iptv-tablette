@@ -49,19 +49,27 @@ class Repository(context: Context) {
             }
         }
         return if (c.isXtream) c.copy(server = cleanServer(c.server), user = c.user.trim(), pass = c.pass.trim())
-        else c.copy(m3uUrl = c.m3uUrl.trim())
+        else c.copy(m3uUrl = cleanScheme(c.m3uUrl))
+    }
+
+    private val schemeRx = Regex("^(https?)\\s*[:;.]?\\s*[/\\\\]+", RegexOption.IGNORE_CASE)
+
+    /** « http:/ », « http// », « HTTP:// », espaces au milieu… : fautes courantes au clavier d'une télécommande. */
+    private fun cleanScheme(s: String): String {
+        val u = s.filterNot { it.isWhitespace() }
+        return schemeRx.find(u)?.let { m -> m.groupValues[1].lowercase() + "://" + u.substring(m.range.last + 1) } ?: u
     }
 
     private fun cleanServer(s: String): String {
-        var u = s.trim()
+        var u = cleanScheme(s)
         if (!u.startsWith("http://", true) && !u.startsWith("https://", true)) u = "http://$u"
         u = u.substringBefore("/player_api.php").substringBefore("/get.php").substringBefore("/xmltv.php")
         return u.trimEnd('/')
     }
 
+    /** Identité envoyée au fournisseur. */
     private fun ua(c: PlaylistConfig) = c.userAgent.ifBlank { DEFAULT_USER_AGENT }
 
-    /** Identité envoyée au fournisseur (aussi utilisée pour les téléchargements). */
     private fun enc(s: String) = URLEncoder.encode(s, "UTF-8")
 
     private fun api(c: PlaylistConfig) = "${c.server}/player_api.php?username=${enc(c.user)}&password=${enc(c.pass)}"
@@ -221,14 +229,42 @@ class Repository(context: Context) {
 
     // ---------- Adresses de lecture ----------
 
+    /** Identifiant ou mot de passe placé dans une adresse : seuls les caractères qui la couperaient en deux sont codés. */
+    private fun part(s: String): String = buildString {
+        for (ch in s) when (ch) {
+            '%' -> append("%25")
+            '#' -> append("%23")
+            '?' -> append("%3F")
+            '/' -> append("%2F")
+            ' ' -> append("%20")
+            else -> append(ch)
+        }
+    }
+
+    private fun account(c: PlaylistConfig) = "${part(c.user)}/${part(c.pass)}"
+
     fun liveUrl(c: PlaylistConfig, ch: Channel, format: String): String =
-        ch.url.ifEmpty { "${c.server}/live/${c.user}/${c.pass}/${ch.streamId}.$format" }
+        ch.url.ifEmpty { "${c.server}/live/${account(c)}/${ch.streamId}.$format" }
 
     fun movieUrl(c: PlaylistConfig, m: Movie): String =
-        m.url.ifEmpty { "${c.server}/movie/${c.user}/${c.pass}/${m.streamId}.${m.ext.ifBlank { "mp4" }}" }
+        m.url.ifEmpty { "${c.server}/movie/${account(c)}/${m.streamId}.${m.ext.ifBlank { "mp4" }}" }
 
     fun episodeUrl(c: PlaylistConfig, e: Episode): String =
-        "${c.server}/series/${c.user}/${c.pass}/${e.id}.${e.ext.ifBlank { "mp4" }}"
+        "${c.server}/series/${account(c)}/${e.id}.${e.ext.ifBlank { "mp4" }}"
+
+    /**
+     * Adresse d'un film ou d'un épisode déjà commencé, refaite avec les identifiants actuels : celle enregistrée au
+     * moment du visionnage ne marchait plus après un changement de mot de passe ou d'adresse de serveur.
+     */
+    fun currentVodUrl(c: PlaylistConfig, saved: String): String {
+        if (!c.isXtream) return saved
+        val kind = when {
+            "/movie/" in saved -> "movie"
+            "/series/" in saved -> "series"
+            else -> return saved
+        }
+        return "${c.server}/$kind/${account(c)}/${saved.substringAfterLast('/')}"
+    }
 
     fun catchupUrl(c: PlaylistConfig, ch: Channel, p: Programme, serverTz: String): String {
         val zone = try {
@@ -238,7 +274,7 @@ class Repository(context: Context) {
         }
         val start = Instant.ofEpochMilli(p.start).atZone(zone).format(DateTimeFormatter.ofPattern("yyyy-MM-dd:HH-mm"))
         val minutes = ((p.stop - p.start) / 60_000L).coerceAtLeast(1)
-        return "${c.server}/timeshift/${c.user}/${c.pass}/$minutes/$start/${ch.streamId}.ts"
+        return "${c.server}/timeshift/${account(c)}/$minutes/$start/${ch.streamId}.ts"
     }
 
     // ---------- Fiches détaillées ----------
@@ -253,11 +289,24 @@ class Repository(context: Context) {
             director = i.str("director"),
             cast = i.str("cast").ifBlank { i.str("actors") },
             releaseDate = i.str("releasedate").ifBlank { i.str("release_date") },
-            duration = i.str("duration"),
+            duration = usefulDuration(i.str("duration")),
             rating = i.str("rating"),
             poster = i.str("movie_image").ifBlank { i.str("cover_big") }.ifBlank { m.poster ?: "" }.ifBlank { null },
             backdrop = firstImage(i.opt("backdrop_path")),
         )
+    }
+
+    /** Durée lisible : « 01:52:00 » → « 1 h 52 », « 00:23:40 » → « 24 min » ; vide si le fournisseur envoie zéro. */
+    private fun usefulDuration(s: String): String {
+        val p = s.trim().split(':').map { it.trim().toIntOrNull() ?: return s.trim() }
+        val sec = when (p.size) {
+            3 -> p[0] * 3600 + p[1] * 60 + p[2]
+            2 -> p[0] * 60 + p[1]
+            else -> return if (p.firstOrNull() == 0) "" else s.trim()
+        }
+        if (sec <= 0) return ""
+        val min = ((sec + 30) / 60).coerceAtLeast(1)
+        return if (min >= 60) "${min / 60} h ${(min % 60).toString().padStart(2, '0')}" else "$min min"
     }
 
     suspend fun seriesInfo(c: PlaylistConfig, s: Series): SeriesInfo {
@@ -278,7 +327,7 @@ class Repository(context: Context) {
                     ext = e.str("container_extension"),
                     plot = info?.str("plot") ?: "",
                     image = info?.str("movie_image")?.ifBlank { null },
-                    duration = info?.str("duration") ?: "",
+                    duration = usefulDuration(info?.str("duration") ?: ""),
                 )
                 if (ep.id.isNotBlank()) seasons.getOrPut(season) { mutableListOf() }.add(ep)
             }
@@ -292,7 +341,8 @@ class Repository(context: Context) {
                 eps.optJSONArray(k)?.let { addEpisodes(it, k + 1) }
             }
         }
-        seasons.values.forEach { list -> list.sortBy { it.number } }
+        // Dans l'ordre, et sans doublon (certains fournisseurs envoient deux fois le même épisode)
+        seasons.keys.toList().forEach { k -> seasons[k] = seasons.getValue(k).distinctBy { it.id }.sortedBy { it.number }.toMutableList() }
 
         return SeriesInfo(
             plot = i.str("plot").ifBlank { s.plot },

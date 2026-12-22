@@ -9,6 +9,12 @@ import androidx.compose.foundation.interaction.FocusInteraction
 import androidx.compose.foundation.interaction.InteractionSource
 import androidx.compose.foundation.interaction.PressInteraction
 import androidx.compose.foundation.LocalIndication
+import androidx.compose.foundation.focusGroup
+import androidx.compose.foundation.focusable
+import androidx.compose.foundation.gestures.scrollBy
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
@@ -19,6 +25,8 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.composed
 import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.focus.focusProperties
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusEvent
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.layout.onSizeChanged
@@ -41,6 +49,8 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
 // ======================= Mode TV (boîtier + télécommande) =======================
@@ -64,7 +74,7 @@ private const val TV_WIDTH_DP = 1280f
  * cyan bien visible autour de l'élément sélectionné à la télécommande. Sur la tablette : ne change rien.
  */
 @Composable
-@OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
+@OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class, androidx.compose.ui.ExperimentalComposeUiApi::class)
 fun TvAdaptation(content: @Composable () -> Unit) {
     val context = LocalContext.current
     val isTv = remember { isTvDevice(context) }
@@ -85,11 +95,12 @@ fun TvAdaptation(content: @Composable () -> Unit) {
         androidx.compose.material3.LocalRippleConfiguration provides androidx.compose.material3.RippleConfiguration(
             color = Color.White,
             rippleAlpha = androidx.compose.material.ripple.RippleAlpha(
-                draggedAlpha = 0.16f, focusedAlpha = 0.12f, hoveredAlpha = 0.18f, pressedAlpha = 0.26f,
+                draggedAlpha = 0.16f, focusedAlpha = 0.06f, hoveredAlpha = 0.12f, pressedAlpha = 0.26f,
             ),
         ),
-        content = content,
-    )
+    ) {
+        androidx.compose.ui.platform.InterceptPlatformTextInput(KeyboardOnOk, content)
+    }
 }
 
 /** Effet visuel des éléments cliquables en mode TV : voile clair + contour cyan quand ils ont le focus. */
@@ -124,8 +135,11 @@ private class TvFocusNode(private val source: InteractionSource) : Modifier.Node
     }
 }
 
-private fun drawFocusRing(scope: ContentDrawScope, corner: Dp, fill: Boolean = true) = with(scope) {
+/** [expand] : distance entre l'élément et son contour (champs de texte : pour ne pas barrer leur étiquette). */
+private fun drawFocusRing(scope: ContentDrawScope, corner: Dp, fill: Boolean = true, expand: Dp = 0.dp) = with(scope) {
     val w = 3.5.dp.toPx()
+    val x = expand.toPx()
+    val size = Size(size.width + 2 * x, size.height + 2 * x)
     // jamais plus arrondi que la forme elle-même (une pastille = demi-hauteur)
     val c = minOf(corner.toPx(), size.height / 2f, size.width / 2f)
     if (fill) drawRoundRect(Color.White.copy(alpha = 0.14f), cornerRadius = CornerRadius(c, c))
@@ -134,7 +148,7 @@ private fun drawFocusRing(scope: ContentDrawScope, corner: Dp, fill: Boolean = t
         val g = w + i * 2.5.dp.toPx()
         drawRoundRect(
             color = AccentBright.copy(alpha = 0.22f / i),
-            topLeft = Offset(-g / 2 + w / 2, -g / 2 + w / 2),
+            topLeft = Offset(-x - g / 2 + w / 2, -x - g / 2 + w / 2),
             size = Size(size.width + g - w, size.height + g - w),
             cornerRadius = CornerRadius(c + g / 2, c + g / 2),
             style = Stroke(2.5.dp.toPx()),
@@ -142,7 +156,7 @@ private fun drawFocusRing(scope: ContentDrawScope, corner: Dp, fill: Boolean = t
     }
     drawRoundRect(
         color = AccentBright,
-        topLeft = Offset(w / 2, w / 2),
+        topLeft = Offset(-x + w / 2, -x + w / 2),
         size = Size(size.width - w, size.height - w),
         cornerRadius = CornerRadius(c, c),
         style = Stroke(w),
@@ -159,8 +173,13 @@ fun Modifier.focusRing(corner: Dp = 24.dp): Modifier = composed {
     this
         .onFocusEvent { has = it.hasFocus }
         .drawWithContent {
+            // Voile derrière le bouton (visible seulement s'il est transparent) : son texte garde tout son contraste
+            if (has) {
+                val c = minOf(corner.toPx(), size.height / 2f, size.width / 2f)
+                drawRoundRect(Color.White.copy(alpha = 0.16f), cornerRadius = CornerRadius(c, c))
+            }
             drawContent()
-            if (has) drawFocusRing(this, corner)
+            if (has) drawFocusRing(this, corner, fill = false)
         }
 }
 
@@ -172,16 +191,31 @@ private val OK_KEYS = setOf(
     android.view.KeyEvent.KEYCODE_NUMPAD_ENTER,
 )
 
-/** Sur boîtier TV : le clavier ne s'ouvre pas au simple survol d'une zone de texte. */
+private val ARROWS = mapOf(
+    android.view.KeyEvent.KEYCODE_DPAD_UP to androidx.compose.ui.focus.FocusDirection.Up,
+    android.view.KeyEvent.KEYCODE_DPAD_DOWN to androidx.compose.ui.focus.FocusDirection.Down,
+    android.view.KeyEvent.KEYCODE_DPAD_LEFT to androidx.compose.ui.focus.FocusDirection.Left,
+    android.view.KeyEvent.KEYCODE_DPAD_RIGHT to androidx.compose.ui.focus.FocusDirection.Right,
+)
+
+/** Vrai quand on a appuyé sur OK dans un champ de texte : on est en train d'y écrire. */
+private val typing = mutableStateOf(false)
+
+/**
+ * Boîtier TV : Android ouvre le clavier dès qu'un champ de texte est sélectionné. Il s'ouvrait donc rien qu'en passant
+ * dessus, et le OK suivant tapait une lettre. Ici, le champ attend qu'on appuie sur OK.
+ */
+@OptIn(androidx.compose.ui.ExperimentalComposeUiApi::class)
+private val KeyboardOnOk = androidx.compose.ui.platform.PlatformTextInputInterceptor { request, next ->
+    kotlinx.coroutines.delay(50) // le temps que le champ qu'on quitte rende la main
+    androidx.compose.runtime.snapshotFlow { typing.value }.first { it }
+    next.startInputMethod(request)
+}
+
+/** Sur boîtier TV : la touche « Suivant » du clavier passe au champ suivant (adresse → identifiant → mot de passe…). */
 @Composable
 fun androidx.compose.foundation.text.KeyboardOptions.tvKeyboard(): androidx.compose.foundation.text.KeyboardOptions =
-    if (LocalIsTv.current) {
-        // Touche « Suivant » du clavier : passe au champ suivant (adresse → identifiant → mot de passe…)
-        copy(
-            showKeyboardOnFocus = false,
-            imeAction = if (imeAction == androidx.compose.ui.text.input.ImeAction.Default) androidx.compose.ui.text.input.ImeAction.Next else imeAction,
-        )
-    } else this
+    if (LocalIsTv.current && imeAction == androidx.compose.ui.text.input.ImeAction.Default) copy(imeAction = androidx.compose.ui.text.input.ImeAction.Next) else this
 
 /**
  * Zone de texte : quand le clavier s'ouvre, l'écran défile pour garder le champ bien visible au-dessus du clavier.
@@ -193,15 +227,22 @@ fun Modifier.okShowsKeyboard(): Modifier = composed {
     val isTv = LocalIsTv.current
     val kb = androidx.compose.ui.platform.LocalSoftwareKeyboardController.current
     val focusManager = androidx.compose.ui.platform.LocalFocusManager.current
-    val scope = androidx.compose.runtime.rememberCoroutineScope()
     val density = LocalDensity.current
     val requester = remember { androidx.compose.foundation.relocation.BringIntoViewRequester() }
     var size by remember { mutableStateOf(androidx.compose.ui.unit.IntSize.Zero) }
     var focused by remember { mutableStateOf(false) }
-    var armed by remember { mutableStateOf(false) }
+    var armed by remember { mutableStateOf(false) } // OK a été appuyé dans ce champ
+    var okDown by remember { mutableStateOf(false) }
+    // Fenêtre fermée pendant la saisie : le prochain champ attendra lui aussi un OK
+    androidx.compose.runtime.DisposableEffect(Unit) { onDispose { if (armed) typing.value = false } }
     val imeVisible = WindowInsets.isImeVisible
+    // Lu dans la gestion des touches : le clavier est-il ouvert en ce moment ?
+    val keyboardOpen by androidx.compose.runtime.rememberUpdatedState(imeVisible)
+    // Fenêtre (code parental, nom de groupe…) : Android la place lui-même au-dessus du clavier. Demander encore de la
+    // place sous le champ décalait son contenu, et le haut de la fenêtre était coupé.
+    val inDialog = androidx.compose.ui.platform.LocalView.current.parent is androidx.compose.ui.window.DialogWindowProvider
     androidx.compose.runtime.LaunchedEffect(focused, imeVisible, armed) {
-        if (focused && (imeVisible || armed)) {
+        if (!inDialog && focused && (imeVisible || armed)) {
             kotlinx.coroutines.delay(250) // le temps que le clavier finisse de s'ouvrir
             // On demande à voir le champ ET la place en dessous : il remonte ainsi au-dessus du clavier
             val below = with(density) { (if (isTv) 340.dp else 140.dp).toPx() }
@@ -218,11 +259,9 @@ fun Modifier.okShowsKeyboard(): Modifier = composed {
         .onSizeChanged { size = it }
         .onFocusChanged { s ->
             focused = s.hasFocus || s.isFocused
-            if (focused) {
-                // simple survol au boîtier : on referme le clavier si le système l'a ouvert quand même
-                if (isTv && !armed) scope.launch { kotlinx.coroutines.delay(40); kb?.hide() }
-            } else {
-                armed = false
+            if (!focused) {
+                if (armed) { armed = false; typing.value = false }
+                okDown = false
             }
         }
     if (!isTv) return@composed base
@@ -230,28 +269,31 @@ fun Modifier.okShowsKeyboard(): Modifier = composed {
         // survol à la télécommande : contour bien visible autour du champ (sans le remplir, pour garder le texte lisible)
         .drawWithContent {
             drawContent()
-            if (focused) drawFocusRing(this, 8.dp, fill = false)
+            if (focused) drawFocusRing(this, 10.dp, fill = false, expand = 5.dp)
         }
         .onPreviewKeyEvent { e ->
         val code = e.nativeKeyEvent.keyCode
         when {
+            // Au relâchement de OK (dès l'appui, le clavier recevrait la fin de ce même appui)
             code in OK_KEYS -> {
                 if (e.nativeKeyEvent.action == android.view.KeyEvent.ACTION_DOWN) {
+                    okDown = true
+                } else if (okDown) {
+                    okDown = false
+                    if (armed) kb?.show() // refermé avec Retour : on le rouvre
                     armed = true
-                    kb?.show()
+                    typing.value = true
                 }
                 true
             }
-            // Haut / bas : on change de champ nous-mêmes. Certaines télécommandes (Xiaomi, Bluetooth) se
+            // Flèches : on change de champ nous-mêmes. Certaines télécommandes (Xiaomi, Bluetooth) se
             // déclarent comme un clavier : la zone de texte prenait alors ces flèches pour déplacer le
-            // curseur, et on restait bloqué dans le champ.
-            code == android.view.KeyEvent.KEYCODE_DPAD_DOWN || code == android.view.KeyEvent.KEYCODE_DPAD_UP -> {
-                if (e.nativeKeyEvent.action == android.view.KeyEvent.ACTION_DOWN) {
-                    focusManager.moveFocus(
-                        if (code == android.view.KeyEvent.KEYCODE_DPAD_DOWN) androidx.compose.ui.focus.FocusDirection.Down
-                        else androidx.compose.ui.focus.FocusDirection.Up
-                    )
-                }
+            // curseur, et on restait bloqué dans le champ. Gauche / droite ne servent au curseur que
+            // pendant la saisie (clavier ouvert).
+            code in ARROWS -> {
+                val sideways = code == android.view.KeyEvent.KEYCODE_DPAD_LEFT || code == android.view.KeyEvent.KEYCODE_DPAD_RIGHT
+                if (sideways && armed && keyboardOpen) return@onPreviewKeyEvent false
+                if (e.nativeKeyEvent.action == android.view.KeyEvent.ACTION_DOWN) focusManager.moveFocus(ARROWS.getValue(code))
                 true
             }
             else -> false
@@ -259,18 +301,126 @@ fun Modifier.okShowsKeyboard(): Modifier = composed {
     }
 }
 
+// ---------- Où va la sélection de la télécommande ----------
+
+/** Demande la sélection, en réessayant un court instant si l'élément n'est pas encore à l'écran (liste, fenêtre…). */
+suspend fun androidx.compose.ui.focus.FocusRequester.requestWhenReady(tries: Int = 14): Boolean {
+    repeat(tries) {
+        kotlinx.coroutines.delay(70)
+        try {
+            requestFocus()
+            return true
+        } catch (_: IllegalStateException) {
+            // pas encore affiché : nouvel essai
+        }
+    }
+    return false
+}
+
+/**
+ * Panneau posé par-dessus l'écran (épisodes, liste des chaînes) : les flèches y restent. Sans ça, ▲ en haut du
+ * panneau partait sur un bouton caché derrière. On le quitte avec Retour.
+ */
+fun Modifier.keepFocus(): Modifier = this
+    .focusProperties { onExit = { cancelFocusChange() } }
+    .focusGroup()
+
+/** Sur boîtier TV : cet élément reçoit la sélection dès qu'il apparaît (bouton principal d'une fenêtre, première affiche…). */
+fun Modifier.initialFocus(enabled: Boolean = true): Modifier = composed {
+    if (!LocalIsTv.current || !enabled) return@composed this
+    val requester = remember { androidx.compose.ui.focus.FocusRequester() }
+    androidx.compose.runtime.LaunchedEffect(Unit) { requester.requestWhenReady() }
+    this.focusRequester(requester)
+}
+
+/**
+ * Sur boîtier TV : au retour d'une fiche ou du lecteur, la sélection revient sur l'élément qu'on avait ouvert
+ * ([id], donné à [AppViewModel.navigate]) au lieu de repartir du menu de gauche.
+ */
+fun Modifier.returnFocus(vm: AppViewModel, id: String): Modifier = composed {
+    if (!LocalIsTv.current || vm.returnTo != id) return@composed this
+    val requester = remember { androidx.compose.ui.focus.FocusRequester() }
+    androidx.compose.runtime.LaunchedEffect(Unit) {
+        requester.requestWhenReady()
+        vm.returnTo = null
+    }
+    this.focusRequester(requester)
+}
+
+/**
+ * Sur boîtier TV : sélection de départ d'une fiche, sur son bouton principal ([main]) dès que la page est prête.
+ * En revenant d'une page ouverte depuis cette fiche, c'est l'élément ouvert qui reprend la sélection
+ * ([returnFocus]) ; le bouton principal prend le relais s'il n'est plus là.
+ */
+@Composable
+fun ScreenFocus(vm: AppViewModel, main: androidx.compose.ui.focus.FocusRequester, ready: Boolean = true) {
+    if (!LocalIsTv.current) return
+    androidx.compose.runtime.LaunchedEffect(ready) {
+        if (!ready) return@LaunchedEffect
+        if (vm.returnTo != null) {
+            kotlinx.coroutines.delay(1500)
+            if (vm.returnTo == null) return@LaunchedEffect // retrouvé
+            vm.returnTo = null
+        }
+        main.requestWhenReady()
+    }
+}
+
 /**
  * Sur boîtier TV : quand on valide une rubrique du menu (OK), la sélection passe dans le contenu de l'écran,
  * sur l'élément tenu par [requester] (rubrique des réglages, catégorie en cours, bouton Lecture…).
+ * Une seule fois par validation : en revenant d'une fiche, c'est [returnFocus] qui replace la sélection.
  */
 @Composable
 fun FocusContentOnOk(vm: AppViewModel, requester: androidx.compose.ui.focus.FocusRequester) {
     val isTv = LocalIsTv.current
     androidx.compose.runtime.LaunchedEffect(vm.focusContent) {
-        if (!isTv || vm.focusContent == 0) return@LaunchedEffect
-        kotlinx.coroutines.delay(80)
-        try { requester.requestFocus() } catch (_: IllegalStateException) { }
+        if (!isTv || vm.focusContent == vm.focusContentDone) return@LaunchedEffect
+        vm.focusContentDone = vm.focusContent
+        requester.requestWhenReady()
     }
+}
+
+/**
+ * Texte long dans une fenêtre : il défile au doigt, et à la télécommande avec ▲▼ (arrivé au bout, la sélection
+ * passe aux boutons). Avant, la fin du texte restait cachée.
+ */
+@Composable
+fun ScrollText(
+    text: String,
+    modifier: Modifier = Modifier,
+    fontSize: androidx.compose.ui.unit.TextUnit = 15.sp,
+    lineHeight: androidx.compose.ui.unit.TextUnit = 22.sp,
+    color: Color = Color(0xFFDDE3EA),
+    maxHeight: Dp = 340.dp,
+) {
+    val state = androidx.compose.foundation.rememberScrollState()
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
+    val stepPx = with(LocalDensity.current) { 110.dp.toPx() }
+    // Sélectionnable à la télécommande seulement s'il y a quelque chose à faire défiler
+    val scrollable = LocalIsTv.current && state.maxValue in 1 until Int.MAX_VALUE
+    androidx.compose.material3.Text(
+        text, fontSize = fontSize, lineHeight = lineHeight, color = color,
+        modifier = modifier
+            .fillMaxWidth()
+            .heightIn(max = maxHeight)
+            .then(
+                if (!scrollable) Modifier else Modifier
+                    .onPreviewKeyEvent { e ->
+                        val delta = when (e.nativeKeyEvent.keyCode) {
+                            android.view.KeyEvent.KEYCODE_DPAD_DOWN -> if (state.value < state.maxValue) stepPx else 0f
+                            android.view.KeyEvent.KEYCODE_DPAD_UP -> if (state.value > 0) -stepPx else 0f
+                            else -> 0f
+                        }
+                        if (delta == 0f) return@onPreviewKeyEvent false
+                        if (e.nativeKeyEvent.action == android.view.KeyEvent.ACTION_DOWN) scope.launch { state.scrollBy(delta) }
+                        true
+                    }
+                    .focusRing(8.dp)
+                    .focusable()
+            )
+            .verticalScroll(state),
+    )
 }
 
 /**

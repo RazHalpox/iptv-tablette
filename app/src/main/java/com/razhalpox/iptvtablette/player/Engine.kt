@@ -26,6 +26,8 @@ class EngineCallbacks {
     var onPlayingChanged: (Boolean) -> Unit = {}
     var onEnded: () -> Unit = {}
     var onError: (String) -> Unit = {}
+    /** Vrai si la dernière erreur vient du réseau (serveur injoignable), et non du fichier ou d'un refus. */
+    var networkError = false
     var onVideoHeight: (Int) -> Unit = {}
     var onTracksChanged: () -> Unit = {}
 }
@@ -38,7 +40,8 @@ interface Engine {
     val callbacks: EngineCallbacks
     fun createView(context: Context): View
     fun releaseView(view: View)
-    fun configureView(view: View, resizeIdx: Int, style: SubtitleStyle)
+    /** [lift] : hauteur occupée par les commandes en bas de l'écran (part de la hauteur) ; les sous-titres passent au-dessus. */
+    fun configureView(view: View, resizeIdx: Int, style: SubtitleStyle, lift: Float = 0f)
     fun load(url: String, startMs: Long)
     fun play()
     fun pause()
@@ -48,6 +51,8 @@ interface Engine {
     val positionMs: Long
     val durationMs: Long
     val isPlaying: Boolean
+    /** Mis en pause par l'utilisateur (et non en attente de données). */
+    val paused: Boolean
     /** Hauteur de l'image en pixels (0 si inconnue). */
     val videoHeight: Int
     fun audioTracks(): List<TrackItem>
@@ -74,6 +79,7 @@ class ExoEngine(context: Context, userAgent: String, bufferSize: Int) : Engine {
     override val callbacks = EngineCallbacks()
     private val player = PlayerFactory.build(context, userAgent, bufferSize)
     private var released = false
+    override val paused: Boolean get() = !released && !player.playWhenReady
     private var decoderName = ""
     private var dropped = 0L
 
@@ -85,7 +91,11 @@ class ExoEngine(context: Context, userAgent: String, bufferSize: Int) : Engine {
                 if (state == Player.STATE_READY) callbacks.onReady()
                 if (state == Player.STATE_ENDED) callbacks.onEnded()
             }
-            override fun onPlayerError(error: PlaybackException) = callbacks.onError(PlayerFactory.friendlyError(error))
+            override fun onPlayerError(error: PlaybackException) {
+                callbacks.networkError = error.errorCode == PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_FAILED ||
+                    error.errorCode == PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_TIMEOUT
+                callbacks.onError(PlayerFactory.friendlyError(error))
+            }
             override fun onVideoSizeChanged(videoSize: VideoSize) = callbacks.onVideoHeight(videoSize.height)
             override fun onTracksChanged(tracks: Tracks) = callbacks.onTracksChanged()
         })
@@ -116,14 +126,14 @@ class ExoEngine(context: Context, userAgent: String, bufferSize: Int) : Engine {
         (view as? PlayerView)?.player = null
     }
 
-    override fun configureView(view: View, resizeIdx: Int, style: SubtitleStyle) {
+    override fun configureView(view: View, resizeIdx: Int, style: SubtitleStyle, lift: Float) {
         val pv = view as? PlayerView ?: return
         pv.resizeMode = when (resizeIdx) {
             1 -> AspectRatioFrameLayout.RESIZE_MODE_FILL
             2 -> AspectRatioFrameLayout.RESIZE_MODE_ZOOM
             else -> AspectRatioFrameLayout.RESIZE_MODE_FIT
         }
-        applySubtitleStyle(pv, style)
+        applySubtitleStyle(pv, style, lift)
     }
 
     override fun load(url: String, startMs: Long) {
@@ -169,19 +179,19 @@ class ExoEngine(context: Context, userAgent: String, bufferSize: Int) : Engine {
     override fun isTextDisabled() = !released && TrackHelper.isDisabled(player, C.TRACK_TYPE_TEXT)
 
     override fun techInfo(): String = buildString {
-        appendLine("Lecteur : ExoPlayer")
+        appendLine("Lecteur : ExoPlayer")
         val v = player.videoFormat
         if (v != null) {
-            append("Vidéo : ${v.width}×${v.height}")
+            append("Vidéo : ${v.width}×${v.height}")
             if (v.frameRate > 0) append(" · ${"%.0f".format(v.frameRate)} i/s")
             append(" · ${v.sampleMimeType?.substringAfter('/') ?: "?"}")
             if (v.bitrate > 0) append(" · ${v.bitrate / 1000} kb/s")
             appendLine()
         }
-        if (decoderName.isNotEmpty()) appendLine("Décodeur : $decoderName")
+        if (decoderName.isNotEmpty()) appendLine("Décodeur : $decoderName")
         val a = player.audioFormat
-        if (a != null) appendLine("Audio : ${a.sampleMimeType?.substringAfter('/') ?: "?"} · ${a.channelCount} canaux · ${a.sampleRate} Hz")
-        append("Images perdues : $dropped")
+        if (a != null) appendLine("Audio : ${a.sampleMimeType?.substringAfter('/') ?: "?"} · ${a.channelCount} canaux · ${a.sampleRate} Hz")
+        append("Images perdues : $dropped")
     }
 
     override fun frameStats(): Pair<Long, Long> = 0L to dropped
@@ -244,6 +254,8 @@ class VlcEngine(
     private val libVlc: LibVLC
     private val mp: MediaPlayer
     private var released = false
+    override var paused = false
+        private set
     private var readyFired = false
     private var attached = false
 
@@ -343,7 +355,7 @@ class VlcEngine(
         }
     }
 
-    override fun configureView(view: View, resizeIdx: Int, style: SubtitleStyle) {
+    override fun configureView(view: View, resizeIdx: Int, style: SubtitleStyle, lift: Float) {
         if (released) return
         mp.setVideoScale(
             when (resizeIdx) {
@@ -356,6 +368,7 @@ class VlcEngine(
 
     override fun load(url: String, startMs: Long) {
         if (released) return
+        paused = false
         readyFired = false
         val m = Media(libVlc, Uri.parse(url))
         m.setHWDecoderEnabled(hardware, false)
@@ -371,8 +384,8 @@ class VlcEngine(
         mp.play()
     }
 
-    override fun play() { if (!released) mp.play() }
-    override fun pause() { if (!released) mp.pause() }
+    override fun play() { paused = false; if (!released) mp.play() }
+    override fun pause() { paused = true; if (!released) mp.pause() }
     override fun stopStream() { if (!released) mp.stop() }
 
     override fun restart() {
@@ -422,7 +435,7 @@ class VlcEngine(
     override fun videoFrameRate(): Float = 0f
 
     override fun techInfo(): String = buildString {
-        append("Lecteur : VLC")
+        append("Lecteur : VLC")
         val filters = listOfNotNull(
             when (deinterlace) { 1 -> "désentrelacement standard"; 2 -> "désentrelacement fluide 50 i/s"; else -> null },
         )
@@ -430,7 +443,7 @@ class VlcEngine(
         try {
             val t = videoTrack(requireSize = false)
             if (t != null) {
-                append("Vidéo : ")
+                append("Vidéo : ")
                 if (t.width > 0) append("${t.width}×${t.height} · ")
                 append(t.codec ?: "?")
                 if (t.frameRateDen > 0 && t.frameRateNum > 0) append(" · ${t.frameRateNum / t.frameRateDen} i/s")
@@ -445,11 +458,11 @@ class VlcEngine(
                 val st = m.stats
                 if (st != null) {
                     val kbps = (st.inputBitrate * 8000f).toInt()
-                    appendLine("Débit reçu : ${if (kbps > 0) "$kbps kb/s" else "…"}")
-                    append("Images affichées : ${st.displayedPictures} · perdues : ${st.lostPictures}")
+                    appendLine("Débit reçu : ${if (kbps > 0) "$kbps kb/s" else "…"}")
+                    append("Images affichées : ${st.displayedPictures} · perdues : ${st.lostPictures}")
                     if (st.demuxCorrupted > 0 || st.demuxDiscontinuity > 0) {
                         appendLine()
-                        append("Paquets abîmés : ${st.demuxCorrupted} · coupures : ${st.demuxDiscontinuity}")
+                        append("Paquets abîmés : ${st.demuxCorrupted} · coupures : ${st.demuxDiscontinuity}")
                     }
                 }
             } catch (e: Exception) {

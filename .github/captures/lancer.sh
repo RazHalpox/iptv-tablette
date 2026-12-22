@@ -8,9 +8,13 @@ if [ "$1" = "tablette" ]; then
   adb shell wm density 400
 fi
 adb shell settings put global hidden_api_policy 1 || true
+# L'appareil simulé est lent au démarrage : pas de fenêtre « ne répond pas » par-dessus l'appli
+adb shell settings put global hide_error_dialogs 1
+adb shell settings put secure anr_show_background 0
 adb shell settings put system screen_off_timeout 1800000
 adb shell svc power stayon true
 adb install -r -g app-debug.apk
+sleep 20
 timeout 1900 python3 .github/captures/scenario.py "$1"
 adb logcat -d -b crash -t 300 | tail -120
 exit 0

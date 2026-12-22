@@ -40,7 +40,7 @@ L'interface s'adapte toute seule à l'appareil :
 - **Thèmes de couleur**, dont « Cosmos » aux couleurs du logo, et taille du texte réglable.
 
 ### Lecteur
-- Deux moteurs au choix, **ExoPlayer** et **VLC**. Le choix est mémorisé chaque chaîne, avec bascule automatique en cas de souci.
+- Deux moteurs au choix, **ExoPlayer** et **VLC**. Le choix est mémorisé pour chaque chaîne, avec bascule automatique en cas de souci.
 - Qualité maximale forcée avec ExoPlayer. Le son AC3 / E-AC3 / DTS est lu même si l'appareil ne le gère pas (décodeur FFmpeg).
 - **AFR** (fréquence d'image automatique) sur les boîtiers TV, avec ExoPlayer : l'écran passe en 24, 25, 50 ou 60 Hz selon la vidéo.
 - Zapping par glisser haut/bas ou à la télécommande, avec le guide accessible depuis la lecture.
@@ -68,6 +68,7 @@ Une mise à jour s'installe par-dessus l'ancienne version sans perdre les régla
 - Mettre `[skip ci]` dans le message d'un commit évite la compilation.
 - Mettre `[nettoyage]` dans le message d'un commit supprime les anciennes versions publiées.
 - Workflow « Vérification du code » (`verif.yml`), à lancer à la main : contrôle Android Lint.
+- Workflow « Captures d'écran » (`captures.yml`), à lancer à la main : fait tourner l'appli sur trois appareils simulés (tablette, télé avec télécommande, téléphone) avec un faux fournisseur, et photographie les écrans. Les images sont dans le journal du workflow.
 - Workflow « menage » (`menage.yml`), à lancer à la main : supprime toutes les versions publiées sauf celle indiquée.
 
 ### Secrets GitHub nécessaires

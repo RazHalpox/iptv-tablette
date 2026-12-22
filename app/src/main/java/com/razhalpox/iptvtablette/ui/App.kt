@@ -51,9 +51,6 @@ import androidx.compose.material.icons.filled.DateRange
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
-import androidx.compose.material3.NavigationRail
-import androidx.compose.material3.NavigationRailItem
-import androidx.compose.material3.NavigationRailItemDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -70,7 +67,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.razhalpox.iptvtablette.player.PlayerScreen
@@ -80,9 +76,7 @@ fun AppRoot(vm: AppViewModel) {
     val screen = vm.current
     val holder = rememberSaveableStateHolder()
 
-    BackHandler(enabled = vm.stack.size > 1) { vm.back() }
-    // Aussi sur l'écran d'ajout de playlist : un nouvel utilisateur bloqué là reçoit quand même les correctifs
-    if (screen is Screen.Main || screen is Screen.Setup) UpdateDialog(vm)
+    BackHandler(enabled = vm.stack.size > 1) { if (screen is Screen.Setup) vm.cancelConnect(); vm.back() }
     // Sur l'écran principal, « retour » ramène d'abord à l'accueil
     BackHandler(enabled = vm.stack.size <= 1 && screen is Screen.Main && vm.tab != Tab.HOME) { vm.tab = Tab.HOME }
 
@@ -133,22 +127,22 @@ fun AppRoot(vm: AppViewModel) {
                 is Screen.Similar -> Box(Modifier.safeDrawingPadding()) { SimilarScreen(vm, screen.movie, screen.series) }
             }
         }
+        // Nouvelle version. Dessinée ici, dans l'adaptation TV : sinon la fenêtre ne sait pas qu'elle est sur un
+        // boîtier et n'affiche aucun contour de sélection.
+        // Aussi sur l'écran d'ajout de playlist : un nouvel utilisateur bloqué là reçoit quand même les correctifs
+        if ((screen is Screen.Main || screen is Screen.Setup) && vm.sortWizard == 0) UpdateDialog(vm)
         // Assistant de tri après l'ajout d'une playlist
         if (vm.sortWizard > 0 && vm.catalog != null && vm.stack.lastOrNull() is Screen.Main) SortWizard(vm)
         vm.crashMessage?.let { msg ->
-            androidx.compose.material3.AlertDialog(
+            NxDialog(
                 onDismissRequest = { vm.crashMessage = null },
                 containerColor = Surface2,
                 title = { Text("Lunar TV s'est fermé de façon inattendue") },
                 text = {
-                    androidx.compose.foundation.layout.Column(
-                        Modifier
-                            .height(380.dp)
-                            .verticalScroll(androidx.compose.foundation.rememberScrollState())
-                    ) { Text(msg, fontSize = 13.sp, lineHeight = 18.sp) }
+                    ScrollText(msg, fontSize = 13.sp, lineHeight = 18.sp)
                 },
                 confirmButton = {
-                    androidx.compose.material3.TextButton(onClick = { vm.crashMessage = null }, modifier = Modifier.focusRing(20.dp)) { Text("Fermer") }
+                    androidx.compose.material3.TextButton(onClick = { vm.crashMessage = null }, modifier = Modifier.initialFocus().focusRing(20.dp)) { Text("Fermer") }
                 },
             )
         }
@@ -167,7 +161,6 @@ private fun iconFor(t: Tab): ImageVector = when (t) {
     Tab.HOME -> Icons.Filled.Home
     Tab.LIVE -> Icons.Filled.LiveTv
     Tab.SPORT -> Icons.Filled.EmojiEvents
-    Tab.GUIDE -> Icons.Filled.DateRange
     Tab.MOVIES -> Icons.Filled.Movie
     Tab.SERIES -> Icons.Filled.Tv
     Tab.FAVORITES -> Icons.Filled.Star
@@ -182,12 +175,24 @@ fun MainScreen(vm: AppViewModel) {
         // Téléphone : le contenu au-dessus, le menu en bas
         Column(Modifier.fillMaxSize()) {
             MainContent(vm, tabHolder, Modifier.weight(1f))
-            PhoneTabBar(vm)
+            CapTextScale { PhoneTabBar(vm) }
         }
     } else {
         // Façon TiviMate : dans TV en direct, Films et Séries, le menu s'efface et les catégories prennent sa place.
         // Retour (ou Gauche à la télécommande, ou le bouton menu) le fait revenir.
         val collapsed = vm.tab in COLLAPSING_TABS && vm.railCollapsed
+        if (LocalIsTv.current) {
+            // Retour d'une fiche ou du lecteur : la sélection revient sur l'élément ouvert (returnFocus).
+            // S'il n'est plus à l'écran (liste modifiée…), elle va dans le contenu plutôt que nulle part.
+            LaunchedEffect(vm.returnTo) {
+                if (vm.returnTo == null) return@LaunchedEffect
+                kotlinx.coroutines.delay(1600)
+                vm.returnTo = null
+                vm.focusContent++
+            }
+            // Menu effacé et rien à retrouver : sélection sur les catégories
+            LaunchedEffect(Unit) { if (vm.returnTo == null && collapsed) vm.focusContent++ }
+        }
         BackHandler(enabled = collapsed && vm.stack.size <= 1) { vm.railCollapsed = false }
         // Animation légère : la mise en page change une seule fois, le glissement est fait par la carte graphique
         // (aucun recalcul de l'écran à chaque image, indispensable sur les boîtiers TV peu puissants)
@@ -229,7 +234,7 @@ fun MainScreen(vm: AppViewModel) {
                             translationX = -progress * railPx
                             alpha = 1f - progress * 0.5f
                         }
-                ) { SideRail(vm) }
+                ) { CapTextScale { SideRail(vm) } }
             }
         }
     }
@@ -269,7 +274,6 @@ private fun MainContent(vm: AppViewModel, tabHolder: androidx.compose.runtime.sa
                     when (vm.tab) {
                         Tab.HOME -> HomeScreen(vm)
                         Tab.LIVE -> LiveScreen(vm)
-                        Tab.GUIDE -> GuideScreen(vm)
                         Tab.MOVIES -> MoviesScreen(vm)
                         Tab.SERIES -> SeriesScreen(vm)
                         Tab.SPORT -> SportScreen(vm)
@@ -294,7 +298,7 @@ private fun PhoneTabBar(vm: AppViewModel) {
             .padding(horizontal = 2.dp, vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Tab.entries.filter { it != Tab.GUIDE }.forEach { t ->
+        Tab.entries.forEach { t ->
             val sel = vm.tab == t
             Column(
                 Modifier
@@ -351,15 +355,18 @@ private fun SideRail(vm: AppViewModel) {
                 contentDescription = "Lunar TV",
                 modifier = Modifier.padding(top = 18.dp, bottom = 10.dp).width(150.dp).height(58.dp),
             )
-            Spacer(Modifier.height(18.dp))
             val isTv = LocalIsTv.current
             val tabFocus = remember { androidx.compose.ui.focus.FocusRequester() }
-            LaunchedEffect(Unit) {
-                if (isTv) try { tabFocus.requestFocus() } catch (_: IllegalStateException) { }
-            }
-            // L'onglet Guide TV n'est plus dans le menu : le guide s'ouvre depuis une chaîne (OK)
-            // Pas de téléchargements sur le boîtier TV (il ne quitte pas la maison)
-            Tab.entries.filter { it != Tab.GUIDE }.forEach { t ->
+            // Au lancement, la sélection est sur la rubrique en cours (en revenant d'une fiche, elle retourne sur la fiche)
+            LaunchedEffect(Unit) { if (isTv && vm.returnTo == null) tabFocus.requestWhenReady() }
+            // Les rubriques défilent si l'écran est peu haut (petite tablette, texte très grand)
+            Column(
+                Modifier
+                    .weight(1f)
+                    .verticalScroll(androidx.compose.foundation.rememberScrollState())
+                    .padding(top = 18.dp, bottom = 12.dp)
+            ) {
+            Tab.entries.forEach { t ->
                 val sel = vm.tab == t
                 val shape = RoundedCornerShape(14.dp)
                 Row(
@@ -373,7 +380,7 @@ private fun SideRail(vm: AppViewModel) {
                             if (t in COLLAPSING_TABS) vm.railCollapsed = true
                             if (isTv) vm.focusContent++
                         }
-                        .padding(horizontal = 12.dp, vertical = 13.dp),
+                        .padding(start = 12.dp, end = 4.dp, top = 13.dp, bottom = 13.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Icon(
@@ -381,7 +388,7 @@ private fun SideRail(vm: AppViewModel) {
                         tint = if (sel) Color.White else Color(0xFFDCE3EC),
                         modifier = Modifier.size(24.dp),
                     )
-                    Spacer(Modifier.width(12.dp))
+                    Spacer(Modifier.width(10.dp))
                     Text(
                         t.label, fontSize = 14.sp, maxLines = 2, lineHeight = 17.sp,
                         color = if (sel) Color.White else TextMain,
@@ -389,8 +396,8 @@ private fun SideRail(vm: AppViewModel) {
                     )
                 }
             }
+            }
             if (vm.parentalPin.isNotEmpty()) {
-                Spacer(Modifier.weight(1f))
                 var askPin by remember { mutableStateOf(false) }
                 IconButton(modifier = Modifier.focusRing(100.dp), onClick = { if (vm.parentalUnlocked) vm.relockParental() else askPin = true }) {
                     Icon(

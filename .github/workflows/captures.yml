@@ -8,6 +8,9 @@ on:
       appareils:
         description: "Appareils à photographier (tablette, tele, telephone, séparés par des virgules)"
         default: "tablette,tele,telephone"
+      partie:
+        description: "Morceaux du parcours à rejouer (vide = tout), ex. films,series"
+        default: ""
 
 permissions:
   contents: read
@@ -46,14 +49,14 @@ jobs:
           - { appareil: tele, api: 34, cible: android-tv, arch: x86, profil: tv_1080p }
           - { appareil: telephone, api: 34, cible: google_apis, arch: x86_64, profil: pixel_6 }
     steps:
-      - if: contains(inputs.appareils, matrix.appareil)
+      - if: contains(format(',{0},', inputs.appareils), format(',{0},', matrix.appareil))
         uses: actions/checkout@v4
-      - if: contains(inputs.appareils, matrix.appareil)
+      - if: contains(format(',{0},', inputs.appareils), format(',{0},', matrix.appareil))
         uses: actions/download-artifact@v4
         with:
           name: apk-essai
       - name: Outils, vidéos d'essai et faux fournisseur
-        if: contains(inputs.appareils, matrix.appareil)
+        if: contains(format(',{0},', inputs.appareils), format(',{0},', matrix.appareil))
         env:
           TMDB_KEY: ${{ secrets.TMDB_KEY }}
         run: |
@@ -76,8 +79,10 @@ jobs:
           for k in $(seq 1 60); do curl -s -o /dev/null "http://localhost:8080/player_api.php" && break; sleep 2; done
           cat /tmp/serveur.log
       - name: Photographier les écrans
-        if: contains(inputs.appareils, matrix.appareil)
+        if: contains(format(',{0},', inputs.appareils), format(',{0},', matrix.appareil))
         uses: reactivecircus/android-emulator-runner@v2
+        env:
+          PARTIE: ${{ inputs.partie }}
         with:
           api-level: ${{ matrix.api }}
           target: ${{ matrix.cible }}
@@ -91,7 +96,7 @@ jobs:
           script: |
             bash .github/captures/lancer.sh ${{ matrix.appareil }}
       - name: Images (texte codé, à récupérer dans le journal)
-        if: always() && contains(inputs.appareils, matrix.appareil)
+        if: always() && contains(format(',{0},', inputs.appareils), format(',{0},', matrix.appareil))
         run: |
           for f in /tmp/captures/*.jpg; do
             echo "@@@ $(basename "$f")"

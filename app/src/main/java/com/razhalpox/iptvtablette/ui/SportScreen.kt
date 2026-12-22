@@ -22,13 +22,14 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -65,23 +66,26 @@ fun SportScreen(vm: AppViewModel) {
     var filter by rememberSaveable { mutableStateOf<String?>(null) }
     var choose by remember { mutableStateOf<SportEvent?>(null) }
     choose?.let { e ->
-        AlertDialog(
+        NxDialog(
             onDismissRequest = { choose = null },
             title = { Text("Regarder sur…") },
             text = {
-                Column {
-                    e.channels.forEachIndexed { i, ch ->
+                // La liste défile : un grand match peut passer sur plus de chaînes que la fenêtre ne peut en montrer
+                LazyColumn(Modifier.heightIn(max = 420.dp)) {
+                    items(e.channels.size) { i ->
+                        val ch = e.channels[i]
                         Row(
                             Modifier
                                 .fillMaxWidth()
+                                .initialFocus(i == 0)
                                 .clip(RoundedCornerShape(12.dp))
-                                .clickable { choose = null; vm.playChannel(e.channels, i) }
+                                .clickable { choose = null; vm.playChannel(e.channels, i, sportFrom(e)) }
                                 .padding(horizontal = 10.dp, vertical = 10.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             ChannelLogo(ch.logo, ch.name, 40.dp)
                             Spacer(Modifier.width(12.dp))
-                            Text(ch.name, fontSize = 16.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Text(ch.name, color = Color.White, fontSize = 16.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
                         }
                     }
                 }
@@ -97,7 +101,7 @@ fun SportScreen(vm: AppViewModel) {
     }
     if (all.isEmpty()) {
         EmptyMessage(
-            if (vm.epg.isEmpty()) "Le guide TV n'est pas encore chargé. Ouvre « TV en direct », puis reviens ici."
+            if (vm.epg.isEmpty()) "Le guide TV n'est pas encore chargé. Ouvre « TV en direct », puis reviens ici."
             else "Aucun événement sportif trouvé dans le guide TV de tes chaînes pour les prochaines 36 heures."
         )
         return
@@ -105,7 +109,7 @@ fun SportScreen(vm: AppViewModel) {
     // tab : 0 = Disciplines, 1 = En direct, 2 = À venir ; filter = discipline ouverte depuis une tuile
     var tab by rememberSaveable { mutableStateOf(0) }
     val sel = Sport.entries.firstOrNull { it.name == filter }
-    androidx.activity.compose.BackHandler(enabled = sel != null) { filter = null }
+    androidx.activity.compose.BackHandler(enabled = sel != null) { filter = null; vm.focusContent++ }
 
     val now = System.currentTimeMillis()
     val endOfToday = remember(now / 3_600_000) {
@@ -115,12 +119,14 @@ fun SportScreen(vm: AppViewModel) {
         }.timeInMillis
     }
     val phone = LocalIsPhone.current
-    val open: (SportEvent) -> Unit = { e -> if (e.channels.size == 1) vm.playChannel(e.channels, 0) else choose = e }
+    val open: (SportEvent) -> Unit = { e -> if (e.channels.size == 1) vm.playChannel(e.channels, 0, sportFrom(e)) else choose = e }
+    val firstFocus = remember { androidx.compose.ui.focus.FocusRequester() }
+    FocusContentOnOk(vm, firstFocus)
 
     Column(Modifier.fillMaxSize()) {
         Row(Modifier.padding(start = 24.dp, end = 16.dp, top = 18.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
             Text(sel?.label ?: "Sport", fontSize = if (phone) 26.sp else 32.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
-            if (sel != null) NxChip("← Toutes les disciplines", { filter = null }, filled = false)
+            if (sel != null) NxChip("← Toutes les disciplines", { filter = null; vm.focusContent++ }, Modifier.initialFocus(vm.returnTo == null), filled = false)
         }
         if (sel == null) {
             LazyRow(
@@ -128,7 +134,7 @@ fun SportScreen(vm: AppViewModel) {
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
             ) {
                 val liveCount = all.count { it.live }
-                item { NxChip("Disciplines", { tab = 0 }, filled = tab == 0) }
+                item { NxChip("Disciplines", { tab = 0 }, Modifier.focusRequester(firstFocus), filled = tab == 0) }
                 item { NxChip("En direct ($liveCount)", { tab = 1 }, filled = tab == 1) }
                 item { NxChip("À venir (${all.size - liveCount})", { tab = 2 }, filled = tab == 2) }
             }
@@ -156,6 +162,9 @@ fun SportScreen(vm: AppViewModel) {
         }
     }
 }
+
+/** Identifiant d'un événement, pour y ramener la sélection en quittant la chaîne. */
+private fun sportFrom(e: SportEvent) = "sport/" + e.programme.start + e.programme.title + e.channels.first().key
 
 /** Liste d'événements : En direct, Aujourd'hui, Demain. */
 @Composable
@@ -226,7 +235,7 @@ private fun SportTile(sport: Sport, live: Int, upcoming: Int, onClick: () -> Uni
             Text(sport.label, fontSize = if (phone) 18.sp else 22.sp, fontWeight = FontWeight.Bold, color = Color.White)
             Text(
                 when {
-                    upcoming == 0 -> "Rien d'autre aujourd'hui"
+                    upcoming == 0 -> "Rien d'autre à venir"
                     upcoming == 1 -> "1 à venir"
                     else -> "$upcoming à venir"
                 },
@@ -245,6 +254,7 @@ private fun SportRow(vm: AppViewModel, e: SportEvent, now: Long, onClick: () -> 
             .padding(horizontal = if (phone) 12.dp else 20.dp, vertical = 5.dp)
             .fillMaxWidth()
             .card(14.dp)
+            .returnFocus(vm, sportFrom(e))
             .clickable(onClick = onClick)
             .padding(horizontal = 14.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -260,7 +270,10 @@ private fun SportRow(vm: AppViewModel, e: SportEvent, now: Long, onClick: () -> 
             } else {
                 Text(formatTime(p.start), fontSize = if (phone) 18.sp else 22.sp, fontWeight = FontWeight.Bold)
             }
-            Text(e.sport.label, color = AccentBright, fontSize = 11.sp, maxLines = 1, modifier = Modifier.padding(top = 4.dp))
+            Text(
+                e.sport.label, color = AccentBright, fontSize = 11.sp, lineHeight = 14.sp, maxLines = 2, overflow = TextOverflow.Ellipsis,
+                textAlign = androidx.compose.ui.text.style.TextAlign.Center, modifier = Modifier.padding(top = 4.dp),
+            )
         }
         Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) {

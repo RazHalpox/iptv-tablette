@@ -12,6 +12,7 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -38,8 +39,6 @@ import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.PlayArrow
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.Text
@@ -55,8 +54,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.draw.drawWithCache
-import androidx.compose.ui.draw.drawWithContent
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
@@ -82,7 +79,7 @@ private val ROW_PAD = PaddingValues(horizontal = 28.dp)
 @Composable
 fun HomeScreen(vm: AppViewModel) {
     if (vm.catalog == null) {
-        EmptyMessage(if (vm.loadingMessage != null) "Chargement de ton catalogue…" else "Aucune playlist chargée.")
+        NoCatalog(vm)
         return
     }
     val k = listOf(vm.catalog, vm.favorites, vm.catOrders, vm.catHidden, vm.catLocked, vm.parentalUnlocked, vm.parentalPin)
@@ -98,6 +95,7 @@ fun HomeScreen(vm: AppViewModel) {
     val movieCats = remember(k) { vm.orderedCategories(TYPE_MOVIE, false).take(5).map { it to vm.moviesFor(it.id).take(24) } }
     val seriesCats = remember(k) { vm.orderedCategories(TYPE_SERIES, false).take(4).map { it to vm.seriesFor(it.id).take(24) } }
     val cont = vm.continueForCurrent()
+    var removing by remember { mutableStateOf<ContinueItem?>(null) }
 
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 40.dp)) {
         // Tendances en cours de recherche : on garde la place du bandeau et des Top 10 (rien ne s'affiche puis ne change)
@@ -112,7 +110,8 @@ fun HomeScreen(vm: AppViewModel) {
             Section("Top 10 des films cette semaine") {
                 LazyRow(contentPadding = ROW_PAD, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     itemsIndexed(trendM.take(10)) { n, (t, m) ->
-                        TopCard(n + 1, t.poster ?: m.poster, m.name) { vm.navigate(Screen.MovieDetail(m)) }
+                        val from = "topm/" + m.key
+                        TopCard(n + 1, t.poster ?: m.poster, m.name, Modifier.returnFocus(vm, from)) { vm.navigate(Screen.MovieDetail(m), from) }
                     }
                 }
             }
@@ -121,7 +120,8 @@ fun HomeScreen(vm: AppViewModel) {
             Section("Top 10 des séries cette semaine") {
                 LazyRow(contentPadding = ROW_PAD, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     itemsIndexed(trendS.take(10)) { n, (t, se) ->
-                        TopCard(n + 1, t.poster ?: se.cover, se.name) { vm.navigate(Screen.SeriesDetail(se)) }
+                        val from = "tops/" + se.key
+                        TopCard(n + 1, t.poster ?: se.cover, se.name, Modifier.returnFocus(vm, from)) { vm.navigate(Screen.SeriesDetail(se), from) }
                     }
                 }
             }
@@ -129,16 +129,25 @@ fun HomeScreen(vm: AppViewModel) {
         if (trendM.size > 10) item(key = "morem") {
             Section("Autres films tendance") {
                 LazyRow(contentPadding = ROW_PAD, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-                    items(trendM.drop(10)) { (_, m) -> MovieCard(vm, m) }
+                    items(trendM.drop(10)) { (_, m) -> MovieCard(vm, m, "morem") }
                 }
             }
         }
 
         if (cont.isNotEmpty()) {
             item(key = "cont") {
-                Section("Reprendre la lecture") {
-                    LazyRow(contentPadding = ROW_PAD, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-                        items(cont, key = { it.key }) { ContinueCard(vm, it) }
+                // Une vidéo qu'on vient de regarder passe en tête : la rangée revient au début pour la montrer
+                val row = androidx.compose.foundation.lazy.rememberLazyListState()
+                var first by rememberSaveable { mutableStateOf(cont.first().key) }
+                LaunchedEffect(cont.first().key) {
+                    if (first != cont.first().key) {
+                        first = cont.first().key
+                        row.scrollToItem(0)
+                    }
+                }
+                Section("Reprendre la lecture", hint = if (LocalIsTv.current) "Appui long sur OK : retirer" else null) {
+                    LazyRow(state = row, contentPadding = ROW_PAD, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                        items(cont, key = { it.key }) { ContinueCard(vm, it, onMenu = { removing = it }) }
                     }
                 }
             }
@@ -155,7 +164,10 @@ fun HomeScreen(vm: AppViewModel) {
                     onSeeAll = { vm.saveLiveCategory(if (favChannels.isNotEmpty()) CAT_FAV else CAT_RECENT); vm.tab = Tab.LIVE },
                 ) {
                     LazyRow(contentPadding = ROW_PAD, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-                        itemsIndexed(chans) { i, ch -> LiveTile(vm, ch) { vm.playChannel(chans, i) } }
+                        itemsIndexed(chans) { i, ch ->
+                            val from = "chan/" + ch.key
+                            LiveTile(vm, ch, Modifier.returnFocus(vm, from)) { vm.playChannel(chans, i, from) }
+                        }
                     }
                 }
             }
@@ -165,32 +177,56 @@ fun HomeScreen(vm: AppViewModel) {
         for (r in vm.recRows) item(key = "rec_${r.id}") { RecRowSection(vm, r) }
 
         if (news.isNotEmpty()) item(key = "new") {
-            MovieRow(vm, "Nouveautés", news) { vm.movieCategory = CAT_NEW; vm.tab = Tab.MOVIES }
+            MovieRow(vm, "Nouveautés", news, "new") { vm.movieCategory = CAT_NEW; vm.tab = Tab.MOVIES }
         }
         if (favMovies.isNotEmpty() || favSeries.isNotEmpty()) item(key = "list") {
             Section("Ma liste", onSeeAll = { vm.tab = Tab.FAVORITES }) {
                 LazyRow(contentPadding = ROW_PAD, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-                    items(favMovies) { m -> MovieCard(vm, m) }
-                    items(favSeries) { s -> SeriesCard(vm, s) }
+                    items(favMovies) { m -> MovieCard(vm, m, "list") }
+                    items(favSeries) { s -> SeriesCard(vm, s, "list") }
                 }
             }
         }
-        if (topRated.isNotEmpty()) item(key = "top") { MovieRow(vm, "Les mieux notés", topRated, onSeeAll = null) }
+        if (topRated.isNotEmpty()) item(key = "top") { MovieRow(vm, "Les mieux notés", topRated, "top", onSeeAll = null) }
 
         movieCats.forEachIndexed { n, (c, list) ->
             if (list.isNotEmpty()) item(key = "mc_$n") {
-                MovieRow(vm, c.name, list) { vm.movieCategory = c.id; vm.tab = Tab.MOVIES }
+                MovieRow(vm, c.name, list, "mc_$n") { vm.movieCategory = c.id; vm.tab = Tab.MOVIES }
             }
         }
         seriesCats.forEachIndexed { n, (c, list) ->
             if (list.isNotEmpty()) item(key = "sc_$n") {
                 Section(c.name, onSeeAll = { vm.seriesCategory = c.id; vm.tab = Tab.SERIES }) {
                     LazyRow(contentPadding = ROW_PAD, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-                        items(list) { s -> SeriesCard(vm, s) }
+                        items(list) { s -> SeriesCard(vm, s, "sc_$n") }
                     }
                 }
             }
         }
+    }
+
+    removing?.let { item ->
+        NxDialog(
+            onDismissRequest = { removing = null },
+            containerColor = Surface2,
+            title = { Text(item.title, maxLines = 2, overflow = TextOverflow.Ellipsis) },
+            text = { Text("Retirer de « Reprendre la lecture » ? L'endroit où tu t'es arrêté sera oublié.", fontSize = 16.sp, lineHeight = 22.sp) },
+            confirmButton = {
+                androidx.compose.material3.TextButton(
+                    modifier = Modifier.initialFocus().focusRing(100.dp),
+                    onClick = {
+                        val i = cont.indexOfFirst { it.key == item.key }
+                        vm.removeContinue(item.key)
+                        removing = null
+                        // À la télécommande, la sélection passe à la vidéo d'à côté
+                        vm.returnTo = (cont.getOrNull(i + 1) ?: cont.getOrNull(i - 1))?.let { "cont/" + it.key }
+                    },
+                ) { Text("Retirer", color = LiveRed) }
+            },
+            dismissButton = {
+                androidx.compose.material3.TextButton(modifier = Modifier.focusRing(100.dp), onClick = { removing = null }) { Text("Annuler") }
+            },
+        )
     }
 }
 
@@ -339,20 +375,20 @@ private fun HeroBanner(vm: AppViewModel, hero: List<HeroItem>) {
                         val m = h.movie
                         val se = h.series
                         val label = when {
-                            se != null -> "Voir les épisodes"
-                            m != null && vm.prefs.getResume(m.key) > 0 -> "Reprendre"
+                            se != null -> if (phone) "Épisodes" else "Voir les épisodes"
+                            m != null && vm.resumeOf(m.key) > 0 -> "Reprendre"
                             else -> "Lecture"
                         }
                         PrimaryButton(
                             label,
-                            { if (m != null) vm.playMovie(m) else if (se != null) vm.navigate(Screen.SeriesDetail(se)) },
+                            { if (m != null) vm.playMovie(m, "hero") else if (se != null) vm.navigate(Screen.SeriesDetail(se), "hero") },
                             icon = Icons.Filled.PlayArrow, height = 56.dp,
-                            modifier = Modifier.focusRequester(heroFocus),
+                            modifier = Modifier.focusRequester(heroFocus).returnFocus(vm, "hero"),
                         )
                         GhostButton(
                             "Plus d'infos",
-                            { if (m != null) vm.navigate(Screen.MovieDetail(m)) else if (se != null) vm.navigate(Screen.SeriesDetail(se)) },
-                            icon = Icons.Filled.Info, height = 56.dp,
+                            { if (m != null) vm.navigate(Screen.MovieDetail(m), "heroinfo") else if (se != null) vm.navigate(Screen.SeriesDetail(se), "heroinfo") },
+                            icon = Icons.Filled.Info, height = 56.dp, modifier = Modifier.returnFocus(vm, "heroinfo"),
                         )
                     }
                 }
@@ -360,6 +396,7 @@ private fun HeroBanner(vm: AppViewModel, hero: List<HeroItem>) {
         }
         // Points de navigation (téléphone : centrés sous les boutons, sinon ils passaient par-dessus)
         val phoneDots = LocalIsPhone.current
+        val tv = LocalIsTv.current
         Row(
             Modifier
                 .align(if (phoneDots) Alignment.BottomCenter else Alignment.BottomEnd)
@@ -375,7 +412,8 @@ private fun HeroBanner(vm: AppViewModel, hero: List<HeroItem>) {
                         .then(if (k == i) Modifier.glow(Accent, 6.dp, 5.dp, 0.4f) else Modifier)
                         .clip(CircleShape)
                         .background(if (k == i) AccentBright else Color.White.copy(alpha = 0.4f))
-                        .clickable { idx = k }
+                        // Au doigt seulement : à la télécommande, ces points minuscules piégeaient la sélection
+                        .then(if (tv) Modifier else Modifier.clickable { idx = k })
                 )
             }
         }
@@ -384,12 +422,12 @@ private fun HeroBanner(vm: AppViewModel, hero: List<HeroItem>) {
 
 /** Carte « Top 10 » : grand chiffre de classement à côté de l'affiche. */
 @Composable
-private fun TopCard(rank: Int, poster: String?, title: String, onClick: () -> Unit) {
+private fun TopCard(rank: Int, poster: String?, title: String, modifier: Modifier = Modifier, onClick: () -> Unit) {
     // Pas de cadre autour du chiffre : seule l'affiche s'illumine quand elle est sélectionnée
     val source = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
     val focused by source.collectIsFocusedAsState()
     Box(
-        Modifier
+        modifier
             .width(if (rank == 10) 250.dp else 215.dp)
             .height(225.dp)
             .clickable(interactionSource = source, indication = null, onClick = onClick),
@@ -485,7 +523,7 @@ private fun cleanTitle(s: String): String =
 // ======================= Rangées =======================
 
 @Composable
-private fun Section(title: String, onSeeAll: (() -> Unit)? = null, content: @Composable () -> Unit) {
+private fun Section(title: String, onSeeAll: (() -> Unit)? = null, hint: String? = null, content: @Composable () -> Unit) {
     Column(Modifier.padding(top = 22.dp)) {
         Row(
             Modifier
@@ -494,6 +532,7 @@ private fun Section(title: String, onSeeAll: (() -> Unit)? = null, content: @Com
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Text(title, fontSize = 24.sp, fontWeight = FontWeight.SemiBold, color = Color.White, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+            if (hint != null) Text(hint, color = TextDim, fontSize = 14.sp, modifier = Modifier.padding(end = 10.dp))
             if (onSeeAll != null) {
                 Row(
                     Modifier
@@ -512,36 +551,40 @@ private fun Section(title: String, onSeeAll: (() -> Unit)? = null, content: @Com
 }
 
 @Composable
-private fun MovieRow(vm: AppViewModel, title: String, movies: List<Movie>, onSeeAll: (() -> Unit)?) {
+private fun MovieRow(vm: AppViewModel, title: String, movies: List<Movie>, row: String, onSeeAll: (() -> Unit)?) {
     Section(title, onSeeAll) {
         LazyRow(contentPadding = ROW_PAD, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-            items(movies) { m -> MovieCard(vm, m) }
+            items(movies) { m -> MovieCard(vm, m, row) }
         }
     }
 }
 
+/** [row] : nom de la rangée (un même film peut être dans plusieurs), pour y ramener la sélection au retour. */
 @Composable
-private fun MovieCard(vm: AppViewModel, m: Movie) {
+private fun MovieCard(vm: AppViewModel, m: Movie, row: String) {
+    val from = "$row/${m.key}"
     PosterCard(
         title = m.name, image = m.poster, favorite = vm.isFavorite(m.key),
         badge = ratingValue(m.rating)?.let { "★ " + if (it % 1.0 == 0.0) it.toInt() else "%.1f".format(it) },
-        onClick = { vm.navigate(Screen.MovieDetail(m)) },
-        modifier = Modifier.width(158.dp),
+        onClick = { vm.navigate(Screen.MovieDetail(m), from) },
+        modifier = Modifier.returnFocus(vm, from).width(158.dp),
     )
 }
 
 @Composable
-private fun SeriesCard(vm: AppViewModel, s: Series) {
+private fun SeriesCard(vm: AppViewModel, s: Series, row: String) {
+    val from = "$row/${s.key}"
     PosterCard(
         title = s.name, image = s.cover, favorite = vm.isFavorite(s.key),
         badge = "SÉRIE",
-        onClick = { vm.navigate(Screen.SeriesDetail(s)) },
-        modifier = Modifier.width(158.dp),
+        onClick = { vm.navigate(Screen.SeriesDetail(s), from) },
+        modifier = Modifier.returnFocus(vm, from).width(158.dp),
     )
 }
 
 @Composable
-private fun ContinueCard(vm: AppViewModel, item: ContinueItem) {
+private fun ContinueCard(vm: AppViewModel, item: ContinueItem, onMenu: () -> Unit) {
+    val from = "cont/" + item.key
     Column(Modifier.width(290.dp)) {
         Box(
             Modifier
@@ -550,7 +593,9 @@ private fun ContinueCard(vm: AppViewModel, item: ContinueItem) {
                 .clip(RoundedCornerShape(14.dp))
                 .background(Surface2)
                 .border(1.dp, Color.White.copy(alpha = 0.14f), RoundedCornerShape(14.dp))
-                .clickable { vm.resume(item) },
+                .returnFocus(vm, from)
+                // Appui long : retirer de la liste (la croix n'est pas atteignable à la télécommande)
+                .combinedClickable(onClick = { vm.resume(item, from) }, onLongClick = onMenu),
         ) {
             if (!item.image.isNullOrBlank()) {
                 AsyncImage(model = item.image, contentDescription = item.title, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
@@ -568,16 +613,16 @@ private fun ContinueCard(vm: AppViewModel, item: ContinueItem) {
                     .background(Color.Black.copy(alpha = 0.55f)),
                 contentAlignment = Alignment.Center,
             ) { Icon(Icons.Filled.PlayArrow, contentDescription = "Reprendre", tint = Color.White, modifier = Modifier.size(32.dp)) }
-            Box(
+            if (!LocalIsTv.current) Box(
                 Modifier
                     .align(Alignment.TopEnd)
-                    .padding(6.dp)
-                    .size(30.dp)
+                    .padding(4.dp)
+                    .size(36.dp)
                     .clip(CircleShape)
-                    .background(Color.Black.copy(alpha = 0.55f))
-                    .clickable { vm.removeContinue(item.key) },
+                    .background(Color.Black.copy(alpha = 0.6f))
+                    .clickable(onClick = onMenu),
                 contentAlignment = Alignment.Center,
-            ) { Icon(Icons.Filled.Close, contentDescription = "Retirer", tint = Color.White, modifier = Modifier.size(18.dp)) }
+            ) { Icon(Icons.Filled.Close, contentDescription = "Retirer", tint = Color.White, modifier = Modifier.size(20.dp)) }
             LinearProgressIndicator(
                 progress = { item.progress },
                 modifier = Modifier
@@ -597,7 +642,7 @@ private fun ContinueCard(vm: AppViewModel, item: ContinueItem) {
 }
 
 @Composable
-private fun LiveTile(vm: AppViewModel, ch: Channel, onClick: () -> Unit) {
+private fun LiveTile(vm: AppViewModel, ch: Channel, modifier: Modifier = Modifier, onClick: () -> Unit) {
     val p = vm.nowProgramme(ch)
     Column(Modifier.width(240.dp)) {
         Box(
@@ -607,6 +652,7 @@ private fun LiveTile(vm: AppViewModel, ch: Channel, onClick: () -> Unit) {
                 .clip(RoundedCornerShape(14.dp))
                 .background(CardBrush)
                 .border(1.dp, Separator, RoundedCornerShape(14.dp))
+                .then(modifier)
                 .clickable(onClick = onClick),
             contentAlignment = Alignment.Center,
         ) {
@@ -618,7 +664,10 @@ private fun LiveTile(vm: AppViewModel, ch: Channel, onClick: () -> Unit) {
                         .fillMaxHeight(0.55f),
                 )
             } else {
-                Text(ch.name, fontSize = 20.sp, fontWeight = FontWeight.Bold, maxLines = 2, modifier = Modifier.padding(12.dp))
+                Text(
+                    ch.name, fontSize = 20.sp, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis,
+                    textAlign = androidx.compose.ui.text.style.TextAlign.Center, modifier = Modifier.padding(horizontal = 12.dp, vertical = 26.dp),
+                )
             }
             Text(
                 "EN DIRECT", color = Color.White, fontSize = 10.sp, fontWeight = FontWeight.Bold,
@@ -652,13 +701,14 @@ private fun LiveTile(vm: AppViewModel, ch: Channel, onClick: () -> Unit) {
 private fun RecRowSection(vm: AppViewModel, r: RecRow) {
     Section(r.title) {
         LazyRow(contentPadding = ROW_PAD, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-            items(r.entries, key = { it.key }) { e -> RecCard(vm, e) }
+            items(r.entries, key = { it.key }) { e -> RecCard(vm, e, "rec_${r.id}") }
         }
     }
 }
 
 @Composable
-private fun RecCard(vm: AppViewModel, e: RecEntry) {
+private fun RecCard(vm: AppViewModel, e: RecEntry, row: String) {
+    val from = "$row/${e.key}"
     val name = e.movie?.name ?: e.series?.name.orEmpty()
     PosterCard(
         title = name,
@@ -668,8 +718,8 @@ private fun RecCard(vm: AppViewModel, e: RecEntry) {
         onClick = {
             val m = e.movie
             val s = e.series
-            if (m != null) vm.navigate(Screen.MovieDetail(m)) else if (s != null) vm.navigate(Screen.SeriesDetail(s))
+            if (m != null) vm.navigate(Screen.MovieDetail(m), from) else if (s != null) vm.navigate(Screen.SeriesDetail(s), from)
         },
-        modifier = Modifier.width(158.dp),
+        modifier = Modifier.returnFocus(vm, from).width(158.dp),
     )
 }
