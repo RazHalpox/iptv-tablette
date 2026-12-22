@@ -238,8 +238,11 @@ fun Modifier.okShowsKeyboard(): Modifier = composed {
     val imeVisible = WindowInsets.isImeVisible
     // Lu dans la gestion des touches : le clavier est-il ouvert en ce moment ?
     val keyboardOpen by androidx.compose.runtime.rememberUpdatedState(imeVisible)
+    // Fenêtre (code parental, nom de groupe…) : Android la place lui-même au-dessus du clavier. Demander encore de la
+    // place sous le champ décalait son contenu, et le haut de la fenêtre était coupé.
+    val inDialog = androidx.compose.ui.platform.LocalView.current.parent is androidx.compose.ui.window.DialogWindowProvider
     androidx.compose.runtime.LaunchedEffect(focused, imeVisible, armed) {
-        if (focused && (imeVisible || armed)) {
+        if (!inDialog && focused && (imeVisible || armed)) {
             kotlinx.coroutines.delay(250) // le temps que le clavier finisse de s'ouvrir
             // On demande à voir le champ ET la place en dessous : il remonte ainsi au-dessus du clavier
             val below = with(density) { (if (isTv) 340.dp else 140.dp).toPx() }
