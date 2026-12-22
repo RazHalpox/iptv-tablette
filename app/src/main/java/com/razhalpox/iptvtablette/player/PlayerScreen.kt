@@ -61,7 +61,6 @@ import com.razhalpox.iptvtablette.ui.initialFocus
 import com.razhalpox.iptvtablette.ui.keepFocus
 import com.razhalpox.iptvtablette.ui.NxChip
 import com.razhalpox.iptvtablette.ui.SEEK_STEPS
-import com.razhalpox.iptvtablette.ui.keepFocus
 import com.razhalpox.iptvtablette.ui.requestWhenReady
 import com.razhalpox.iptvtablette.ui.seekStepLabel
 import androidx.compose.ui.window.DialogProperties

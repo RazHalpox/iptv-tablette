@@ -1232,15 +1232,14 @@ def pause():
     time.sleep(1)
 
 
-def ou():
-    """Position affichée par la barre de lecture (s)."""
-    for _ in range(3):
-        if MODE != "tele":
-            show_controls()
+def ou(touche=127):
+    """Position affichée par la barre (s). La touche (127 pause, 126 lecture) fait apparaître les commandes."""
+    for _ in range(4):
+        sh(f"input keyevent {touche}")
+        time.sleep(0.6)
         p = bar()
         if p:
             return p[0]
-        pause()
     return -1
 
 
@@ -1255,9 +1254,10 @@ def pastille():
     """Saut affiché par la pastille de la barre."""
     if MODE != "tele":
         show_controls()
-    for t, d, _, _ in nodes():
+    ns = nodes()
+    for _, d, b, _ in ns:
         if "Choisir le saut" in d:
-            return t
+            return " ".join(t for t, _, c, _ in ns if t and b[1] - 30 < c[1] < b[3] + 30 and b[0] - 10 <= c[0] <= b[2] + 160 and re.fullmatch(r"\d+ (s|min)", t))
     return "introuvable"
 
 
@@ -1282,18 +1282,22 @@ def avancer(n):
 
 def maintenir(code, secs):
     """Garde une touche enfoncée (au niveau du noyau : Android la répète lui-même)."""
-    adb("root")
+    print("droits :", (adb("root") or "").strip(), flush=True)
+    time.sleep(3)
     adb("wait-for-device")
-    time.sleep(2)
+    print("identité :", sh("id").strip()[:60], flush=True)
     dev = None
-    for bloc in sh("getevent -pl").split("add device")[1:]:
-        if "KEY_RIGHT " in bloc or "KEY_RIGHT\n" in bloc:
-            dev = re.search(r"/dev/input/event\d+", bloc).group(0)
-            break
+    for d in sh("getevent -pl").split("add device")[1:]:
+        nom = re.search(r'name:\s+"([^"]*)"', d)
+        chemin = re.search(r"/dev/input/event\d+", d)
+        if chemin and re.search(r"\bKEY_RIGHT\b", d):
+            print("clavier simulé :", chemin.group(0), nom.group(1) if nom else "", flush=True)
+            dev = dev or chemin.group(0)
     if dev is None:
         print("aucun clavier simulé pour maintenir une touche", flush=True)
         return False
-    sh(f"sendevent {dev} 1 {code} 1; sendevent {dev} 0 0 0; sleep {secs}; sendevent {dev} 1 {code} 0; sendevent {dev} 0 0 0")
+    r = sh(f"sendevent {dev} 1 {code} 1; sendevent {dev} 0 0 0; sleep {secs}; sendevent {dev} 1 {code} 0; sendevent {dev} 0 0 0; echo envoyé $?")
+    print("touche maintenue :", r.strip()[:160], flush=True)
     return True
 
 
@@ -1344,7 +1348,8 @@ def sauts():
     else:
         w, h = size()
         p = ou()
-        sh(f"input tap {int(w * 0.86)} {int(h * 0.36)}; input tap {int(w * 0.86)} {int(h * 0.36)}")
+        x, y = int(w * 0.86), int(h * 0.36)
+        sh(f"input tap {x} {y} & sleep 0.12; input tap {x} {y}; wait")
         p = saut("double appui à droite, 1 min", p, 60)
     # 20 s, puis touche maintenue
     ouvrir_menu()
@@ -1372,20 +1377,18 @@ def sauts():
         tap("EXO", exact=True, wait=12)
     pause()
     dit("moteur VLC", True, bool(find("VLC", exact=True)))
-    p = ou()
     if MODE == "tele":
         key("back", wait=1)  # quitte les commandes : les flèches servent aux sauts
-        pause()
-    sh("input keyevent 126")  # en lecture : c'est là que VLC annonce encore l'ancienne position
+    # En lecture : c'est là que VLC annonce encore l'ancienne position après un saut
+    p = ou(126)
     time.sleep(2)
-    p = ou()
+    p = ou(126)
     avancer(4)
-    time.sleep(0.6)
-    q = ou()
-    dit(f"VLC, quatre appuis rapprochés de 20 s ({p} s -> {q} s)", True, 76 <= q - p <= 100)
-    time.sleep(5)
-    r = ou()
-    dit(f"VLC, la barre ne revient pas en arrière ({q} s -> {r} s)", True, 0 <= r - q <= 30)
+    q = ou(126)
+    dit(f"VLC, quatre appuis rapprochés de 20 s ({p} s -> {q} s)", True, 78 <= q - p <= 100)
+    time.sleep(4)
+    r = ou(126)
+    dit(f"VLC, la lecture continue de là ({q} s -> {r} s)", True, 1 <= r - q <= 25)
     shot("sauts_vlc", 0)
     key("home", wait=4)
     print("enregistré :", sh(f"run-as {PKG} grep saut_s shared_prefs/reglages.xml").strip(), flush=True)
