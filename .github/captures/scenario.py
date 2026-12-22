@@ -935,10 +935,66 @@ def tele():
             part()
 
 
+# ======================= Mise à jour de l'appli =======================
+
+def relance():
+    """Ferme complètement l'appli puis la rouvre."""
+    sh(f"am force-stop {PKG}")
+    time.sleep(1)
+    sh(f"am start -n {PKG}/.MainActivity")
+
+
+def maj_proposee(cas, secs=40):
+    ok = wait_for("Nouvelle version", secs)
+    print(f"MISE A JOUR | {cas} : {'proposée' if ok else 'NON PROPOSÉE'}", flush=True)
+    shot("maj_" + slug(cas), 0.5)
+    return ok
+
+
+def maj():
+    # À demander : PARTIE=maj. La version d'essai a un petit numéro : la dernière version publiée doit être proposée.
+    maj_proposee("premier lancement")
+    relance()
+    maj_proposee("relancée tout de suite")
+    # Appareil qui se réveille avant le Wi-Fi
+    sh(f"pm clear {PKG}")
+    sh("svc wifi disable; svc data disable")
+    time.sleep(4)
+    relance()
+    time.sleep(25)
+    shot("maj_sans_reseau", 0)
+    sh("svc wifi enable; svc data enable")
+    maj_proposee("réseau arrivé après l'ouverture", 100)
+    # Ancien jeton GitHub périmé, resté enregistré par une vieille version
+    sh(f"am force-stop {PKG}")
+    sh(f"pm clear {PKG}")
+    prefs = "<?xml version=\\\"1.0\\\" encoding=\\\"utf-8\\\"?><map><string name=\\\"jeton_github\\\">ghp_perime</string></map>"
+    sh(f"run-as {PKG} sh -c 'mkdir -p shared_prefs; echo \"{prefs}\" > shared_prefs/reglages.xml'")
+    print("réglages préparés :", sh(f"run-as {PKG} cat shared_prefs/reglages.xml").strip(), flush=True)
+    relance()
+    if not maj_proposee("ancien jeton périmé"):
+        return
+    # Téléchargement jusqu'au bout (l'installation elle-même est refusée : la version d'essai n'a pas la même signature)
+    if MODE == "tele":
+        go("Installer", exact=True, ok=True, wait=2)
+    else:
+        tap("Installer", exact=True, wait=2)
+    shot("maj_telechargement", 0)
+    for _ in range(40):
+        ici = sh("dumpsys activity activities | grep -m1 -i resumedactivity")
+        if PKG + "/" not in ici or find("Prête à installer"):
+            break
+        time.sleep(3)
+    print("MISE A JOUR | après le téléchargement :", ici.strip(), flush=True)
+    shot("maj_installation", 1)
+
+
 adb("wait-for-device")
 start()
 try:
-    if MODE == "tele":
+    if PARTS == ["maj"]:
+        maj()
+    elif MODE == "tele":
         tele()
     else:
         connect_touch()

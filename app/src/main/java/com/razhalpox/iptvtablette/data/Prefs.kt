@@ -303,15 +303,6 @@ class Prefs(context: Context) {
         get() = sp.getStringSet("chaines_vlc", emptySet())?.toSet() ?: emptySet()
         set(value) = sp.edit().putStringSet("chaines_vlc", value).apply()
 
-    /** Jeton GitHub en lecture seule, pour vérifier les mises à jour de Nexora. */
-    var githubToken: String
-        get() = sp.getString("jeton_github", "") ?: ""
-        set(value) = sp.edit().putString("jeton_github", value).apply()
-
-    var lastUpdateCheck: Long
-        get() = sp.getLong("derniere_verif_maj", 0L)
-        set(value) = sp.edit().putLong("derniere_verif_maj", value).apply()
-
     var continueList: List<ContinueItem>
         get() = try {
             val arr = org.json.JSONArray(sp.getString("continuer", "[]"))

@@ -34,6 +34,15 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.withContext
 import java.text.Normalizer
 
+/** Retour dans l'appli : pas de nouvelle vérification si la dernière a moins de 10 minutes. */
+private const val UPDATE_RECHECK_MS = 10 * 60_000L
+/** Appli laissée ouverte : une vérification par heure. */
+private const val UPDATE_WATCH_MS = 60 * 60_000L
+/** Appli laissée ouverte : une version refusée est proposée à nouveau après une demi-journée. */
+private const val UPDATE_REMIND_MS = 12 * 60 * 60_000L
+/** Attente avant chaque nouvel essai quand la vérification échoue (le dernier délai se répète). */
+private val UPDATE_RETRY_MS = longArrayOf(5_000L, 15_000L, 30_000L, 60_000L, 5 * 60_000L)
+
 /** Où en est la mise à jour de l'appli. */
 sealed class UpdateState {
     data object Idle : UpdateState()
@@ -352,14 +361,15 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     // ---------- Mises à jour de l'appli ----------
-    var githubToken by mutableStateOf(prefs.githubToken)
-        private set
     var updateState by mutableStateOf<UpdateState>(UpdateState.Idle)
         private set
     var updateBannerHidden by mutableStateOf(false)
     /** Fenêtre « nouvelle version » affichée d'elle-même quand une mise à jour est trouvée au lancement. */
     var updateDialog by mutableStateOf(false)
     private var promptedVersion = 0L
+    private var promptedAt = 0L
+    /** Dernière vérification réussie (temps depuis l'allumage) ; 0 à chaque lancement, qui vérifie donc toujours. */
+    private var lastUpdateCheck = 0L
 
     private val installedVersion: Long = try {
         val pm = app.packageManager
@@ -370,31 +380,63 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
 
     /**
-     * manual = depuis les réglages. Sinon : à chaque ouverture ou retour dans l'appli
-     * (au plus toutes les 10 minutes, sans message d'erreur), avec une fenêtre si une version est trouvée.
+     * Surveille les nouvelles versions tant que l'appli est à l'écran : à chaque ouverture, puis toutes les heures.
+     * Si GitHub ne répond pas (boîtier réveillé avant le Wi-Fi…), on réessaie au lieu d'abandonner sans rien dire.
      */
-    fun checkForUpdate(manual: Boolean) {
-        val token = githubToken
-        if (!manual && System.currentTimeMillis() - prefs.lastUpdateCheck < 10 * 60_000L) return
+    suspend fun watchUpdates() {
+        var failures = 0
+        while (true) {
+            val now = android.os.SystemClock.elapsedRealtime()
+            if (lastUpdateCheck == 0L || now - lastUpdateCheck >= UPDATE_RECHECK_MS) {
+                try {
+                    showUpdate(com.razhalpox.iptvtablette.data.Updater.latest(installedVersion), manual = false)
+                    failures = 0
+                } catch (e: kotlinx.coroutines.CancellationException) {
+                    throw e
+                } catch (_: Exception) {
+                    delay(UPDATE_RETRY_MS[failures.coerceAtMost(UPDATE_RETRY_MS.lastIndex)])
+                    failures++
+                    continue
+                }
+            }
+            delay(UPDATE_WATCH_MS)
+        }
+    }
+
+    /** Bouton « Vérifier maintenant » des réglages : le résultat s'affiche toujours, erreur comprise. */
+    fun checkForUpdate() {
         if (updateState is UpdateState.Checking || updateState is UpdateState.Downloading || updateState is UpdateState.Ready) return
         viewModelScope.launch {
             updateState = UpdateState.Checking
             try {
-                val info = com.razhalpox.iptvtablette.data.Updater.latest(token)
-                prefs.lastUpdateCheck = System.currentTimeMillis()
-                updateState = if (info != null && info.versionCode > installedVersion) {
-                    updateBannerHidden = false
-                    if (!manual && info.versionCode != promptedVersion) {
-                        promptedVersion = info.versionCode
-                        updateDialog = true
-                    }
-                    UpdateState.Available(info)
-                } else UpdateState.UpToDate
+                showUpdate(com.razhalpox.iptvtablette.data.Updater.latest(installedVersion), manual = true)
             } catch (e: kotlinx.coroutines.CancellationException) {
                 throw e
             } catch (e: Exception) {
-                updateState = if (manual) UpdateState.Failed(com.razhalpox.iptvtablette.data.friendlyNetError(e, "Vérification impossible.")) else UpdateState.Idle
+                updateState = UpdateState.Failed(com.razhalpox.iptvtablette.data.friendlyNetError(e, "Vérification impossible."))
             }
+        }
+    }
+
+    private fun showUpdate(info: com.razhalpox.iptvtablette.data.UpdateInfo?, manual: Boolean) {
+        val now = android.os.SystemClock.elapsedRealtime()
+        lastUpdateCheck = now
+        val current = updateState
+        if (current is UpdateState.Downloading) return
+        if (info == null) {
+            updateState = UpdateState.UpToDate
+            return
+        }
+        val ready = current is UpdateState.Ready && current.info.versionCode == info.versionCode
+        if (!ready) updateState = UpdateState.Available(info)
+        if (manual) {
+            updateBannerHidden = false
+        } else if (info.versionCode != promptedVersion || now - promptedAt >= UPDATE_REMIND_MS) {
+            // Après « Plus tard », on laisse tranquille jusqu'au prochain lancement (ou une demi-journée si l'appli reste ouverte)
+            promptedVersion = info.versionCode
+            promptedAt = now
+            updateBannerHidden = false
+            if (!ready) updateDialog = true
         }
     }
 
@@ -408,7 +450,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             val file = java.io.File(getApplication<Application>().cacheDir, "maj/LunarTV-${info.versionName.replace(Regex("[^0-9A-Za-z.]+"), "_")}.apk")
             try {
                 updateState = UpdateState.Downloading(info, 0f)
-                com.razhalpox.iptvtablette.data.Updater.download(githubToken, info, file) { p ->
+                com.razhalpox.iptvtablette.data.Updater.download(info, file) { p ->
                     updateState = UpdateState.Downloading(info, p)
                 }
                 updateState = UpdateState.Ready(info, file)
@@ -1856,7 +1898,6 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             if (r.errorText != null) parts.add("Détail de l'erreur (une photo de cet écran m'aidera à corriger) :\n\n" + r.errorText)
             crashMessage = parts.joinToString("\n\n")
         }
-        checkForUpdate(manual = false)
         if (config == null) stack.add(Screen.Setup()) else {
             stack.add(Screen.Main)
             refresh(force = false)

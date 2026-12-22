@@ -3,76 +3,99 @@ package com.razhalpox.iptvtablette.data
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
+import okhttp3.OkHttpClient
 import okhttp3.Request
+import org.json.JSONObject
 import java.io.File
 import java.io.IOException
+import java.util.concurrent.TimeUnit
 
 /** Une version publiée sur GitHub. */
 data class UpdateInfo(
     val versionCode: Long,
     val versionName: String,
     val notes: String,
-    val assetApiUrl: String,
+    val url: String,
     val size: Long,
 )
 
-/**
- * Recherche et téléchargement des nouvelles versions de Nexora dans les « Releases » du dépôt GitHub.
- * Dépôt public : aucun jeton nécessaire. Le jeton (facultatif) ne sert que si le dépôt est privé.
- */
+/** Recherche et téléchargement des nouvelles versions de Lunar TV dans les « Releases » du dépôt GitHub (public). */
 object Updater {
     private const val REPO = "RazHalpox/iptv-tablette"
+    private const val SITE = "https://github.com/$REPO/releases"
+    private const val API = "https://api.github.com/repos/$REPO/releases"
 
-    private fun request(url: String, token: String, accept: String) = Request.Builder()
-        .url(url)
-        .apply { if (token.isNotBlank()) header("Authorization", "Bearer ${token.trim()}") }
-        .header("Accept", accept)
-        .header("X-GitHub-Api-Version", "2022-11-28")
-        .header("User-Agent", "Nexora")
-        .build()
-
-    /** Dernière version publiée de Nexora : étiquettes « v<version>.<build> » (ex. v1.0.52), sans les bêtas (null si aucune). */
-    suspend fun latest(token: String): UpdateInfo? = withContext(Dispatchers.IO) {
-        Net.client.newCall(request("https://api.github.com/repos/$REPO/releases?per_page=100", token, "application/vnd.github+json"))
-            .execute().use { resp ->
-                when (resp.code) {
-                    200 -> Unit
-                    401 -> throw IOException("Jeton GitHub refusé (expiré ou mal copié). Retire-le si le dépôt est public.")
-                    403 -> throw IOException(if (token.isBlank()) "GitHub limite les vérifications : réessaie dans une heure." else "Le jeton n'a pas accès au dépôt iptv-tablette.")
-                    404 -> throw IOException(if (token.isBlank()) "Dépôt introuvable : il est peut-être encore privé (ajoute un jeton)." else "Le jeton n'a pas accès au dépôt iptv-tablette.")
-                    else -> throw IOException("GitHub a répondu ${resp.code}.")
-                }
-                val list = org.json.JSONArray(resp.body?.string() ?: return@use null)
-                // On prend le plus grand numéro (GitHub ne les classe pas toujours dans l'ordre)
-                val o = (0 until list.length()).asSequence()
-                    .mapNotNull { list.optJSONObject(it) }
-                    .filter { it.optString("tag_name").startsWith("v") && !it.optBoolean("prerelease") && !it.optBoolean("draft") }
-                    .maxByOrNull { it.optString("tag_name").substringAfterLast('.').toLongOrNull() ?: -1L } ?: return@use null
-                val tag = o.optString("tag_name")                      // ex. "v1.0.29"
-                val code = tag.substringAfterLast('.').toLongOrNull() ?: return@use null
-                val assets = o.optJSONArray("assets") ?: return@use null
-                var url = ""
-                var size = 0L
-                for (i in 0 until assets.length()) {
-                    val a = assets.optJSONObject(i) ?: continue
-                    if (a.optString("name").endsWith(".apk")) {
-                        url = a.optString("url")
-                        size = a.optLong("size")
-                        break
-                    }
-                }
-                if (url.isEmpty()) return@use null
-                // « v1.0.52 » -> « 1.0 · build 52 »
-                val label = "${tag.removePrefix("v").substringBeforeLast('.')} · build $code"
-                UpdateInfo(code, label, o.optString("body").trim(), url, size)
-            }
+    /** Délais courts : une vérification qui traîne doit échouer vite pour être relancée. */
+    private val client: OkHttpClient by lazy {
+        Net.client.newBuilder().connectTimeout(15, TimeUnit.SECONDS).callTimeout(30, TimeUnit.SECONDS).build()
+    }
+    private val noRedirect: OkHttpClient by lazy {
+        client.newBuilder().followRedirects(false).followSslRedirects(false).build()
     }
 
-    /** Télécharge l'APK (GitHub redirige vers son stockage : OkHttp n'y renvoie pas le jeton). */
-    suspend fun download(token: String, info: UpdateInfo, dest: File, progress: (Float) -> Unit) = withContext(Dispatchers.IO) {
+    private fun request(url: String, accept: String = "*/*") = Request.Builder()
+        .url(url)
+        .header("Accept", accept)
+        .header("User-Agent", "LunarTV")
+        .build()
+
+    /** Numéro de compilation d'une étiquette « v<version>.<build> » (v1.0.52 -> 52). */
+    private fun buildOf(tag: String): Long? =
+        if (tag.startsWith("v")) tag.substringAfterLast('.').toLongOrNull() else null
+
+    /**
+     * Version plus récente que celle installée, ou null s'il n'y en a pas.
+     *
+     * On demande d'abord le numéro au site de GitHub, qui ne limite pas les demandes. Son API, elle, n'en accepte
+     * que 60 par heure pour toute la maison : elle ne sert qu'à lire les nouveautés quand il y a une mise à jour,
+     * et la mise à jour est proposée quand même si elle refuse.
+     */
+    suspend fun latest(installed: Long): UpdateInfo? = withContext(Dispatchers.IO) {
+        val tag = try { latestTag() } catch (_: IOException) { null }
+        val build = tag?.let { buildOf(it) }
+        if (build != null && build <= installed) return@withContext null
+        val info = try {
+            details(tag)
+        } catch (e: Exception) {
+            if (tag == null || build == null) throw e
+            UpdateInfo(build, label(tag), "", "$SITE/download/$tag/Nexora.apk", 0L)
+        }
+        info?.takeIf { it.versionCode > installed }
+    }
+
+    /** « v1.0.52 » -> « 1.0 · build 52 » */
+    private fun label(tag: String) = "${tag.removePrefix("v").substringBeforeLast('.')} · build ${tag.substringAfterLast('.')}"
+
+    /** L'adresse « latest » renvoie vers la page de la dernière version : …/releases/tag/v1.0.52 */
+    private fun latestTag(): String? = noRedirect.newCall(request("$SITE/latest")).execute().use { resp ->
+        resp.header("Location")?.substringAfter("/releases/tag/", "")?.takeIf { buildOf(it) != null }
+    }
+
+    /** Nouveautés, adresse et taille du fichier (null si l'APK n'est pas encore en ligne). */
+    private fun details(tag: String?): UpdateInfo? {
+        val url = if (tag != null) "$API/tags/$tag" else "$API/latest"
+        return client.newCall(request(url, "application/vnd.github+json")).execute().use { resp ->
+            when (resp.code) {
+                200 -> Unit
+                403, 429 -> throw IOException("GitHub limite les vérifications : réessaie dans une heure.")
+                404 -> throw IOException("Aucune version trouvée sur GitHub.")
+                else -> throw IOException("GitHub a répondu ${resp.code}.")
+            }
+            val o = JSONObject(resp.body?.string().orEmpty())
+            val name = o.optString("tag_name")
+            val build = buildOf(name) ?: return@use null
+            val assets = o.optJSONArray("assets") ?: return@use null
+            val apk = (0 until assets.length()).mapNotNull { assets.optJSONObject(it) }
+                .firstOrNull { it.optString("name").endsWith(".apk") } ?: return@use null
+            UpdateInfo(build, label(name), o.optString("body").trim(), apk.optString("browser_download_url"), apk.optLong("size"))
+        }
+    }
+
+    /** Télécharge l'APK (à la même adresse que Downloader : aucun quota). */
+    suspend fun download(info: UpdateInfo, dest: File, progress: (Float) -> Unit) = withContext(Dispatchers.IO) {
         dest.parentFile?.mkdirs()
         val tmp = File(dest.path + ".part")
-        Net.client.newCall(request(info.assetApiUrl, token, "application/octet-stream")).execute().use { resp ->
+        Net.client.newCall(request(info.url)).execute().use { resp ->
             if (!resp.isSuccessful) throw IOException("Téléchargement refusé (${resp.code}).")
             val body = resp.body ?: throw IOException("Téléchargement vide.")
             val total = if (body.contentLength() > 0) body.contentLength() else info.size
