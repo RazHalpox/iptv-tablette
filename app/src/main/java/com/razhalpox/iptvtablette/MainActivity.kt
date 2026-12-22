@@ -4,10 +4,15 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.ViewModelProvider
+import androidx.lifecycle.lifecycleScope
+import androidx.lifecycle.repeatOnLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.razhalpox.iptvtablette.ui.AppRoot
 import com.razhalpox.iptvtablette.ui.AppTheme
 import com.razhalpox.iptvtablette.ui.AppViewModel
+import kotlinx.coroutines.launch
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -22,19 +27,14 @@ class MainActivity : ComponentActivity() {
         val dark = androidx.activity.SystemBarStyle.dark(android.graphics.Color.TRANSPARENT)
         enableEdgeToEdge(dark, dark)
         com.razhalpox.iptvtablette.data.Images.install(this)
+        // Nouvelles versions : surveillées tant que l'appli est à l'écran
+        val model = ViewModelProvider(this)[AppViewModel::class.java]
+        lifecycleScope.launch { repeatOnLifecycle(Lifecycle.State.STARTED) { model.watchUpdates() } }
         setContent {
             AppTheme {
                 val vm: AppViewModel = viewModel()
                 AppRoot(vm)
             }
         }
-    }
-
-    /** À chaque ouverture ou retour dans l'appli : on regarde s'il existe une nouvelle version. */
-    override fun onStart() {
-        super.onStart()
-        try {
-            androidx.lifecycle.ViewModelProvider(this)[AppViewModel::class.java].checkForUpdate(manual = false)
-        } catch (_: Exception) { }
     }
 }

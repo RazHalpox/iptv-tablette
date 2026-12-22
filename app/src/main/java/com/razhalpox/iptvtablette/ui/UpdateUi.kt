@@ -187,7 +187,7 @@ fun UpdateDialog(vm: AppViewModel) {
 fun UpdateSettings(vm: AppViewModel) {
     val context = LocalContext.current
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        Button(modifier = Modifier.focusRing(100.dp), onClick = { vm.checkForUpdate(manual = true) }) {
+        Button(modifier = Modifier.focusRing(100.dp), onClick = { vm.checkForUpdate() }) {
             Text("Vérifier maintenant")
         }
         val s = vm.updateState
