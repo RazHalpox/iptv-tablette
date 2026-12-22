@@ -13,6 +13,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
@@ -36,16 +37,16 @@ fun subBackground(i: Int): Color = when (i) {
 }
 
 @Composable
-private fun Choice(label: String, options: List<String>, selected: Int, onSelect: (Int) -> Unit) {
+private fun Choice(label: String, options: List<String>, selected: Int, focus: FocusRequester? = null, onSelect: (Int) -> Unit) {
     if (LocalIsPhone.current) {
         // Téléphone : le nom au-dessus, les choix ont toute la largeur
         Column(Modifier.padding(vertical = 5.dp)) {
             Text(label, color = TextDim, fontSize = 15.sp, modifier = Modifier.padding(bottom = 6.dp))
-            ChoiceBar(options, selected, onSelect, fontSize = 14.sp)
+            ChoiceBar(options, selected, onSelect, fontSize = 14.sp, focus = focus)
         }
     } else Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(vertical = 4.dp)) {
         Text(label, color = TextDim, fontSize = 15.sp, modifier = Modifier.width(110.dp))
-        ChoiceBar(options, selected, onSelect, Modifier.weight(1f), fontSize = 14.sp)
+        ChoiceBar(options, selected, onSelect, Modifier.weight(1f), fontSize = 14.sp, focus = focus)
     }
 }
 
@@ -83,12 +84,13 @@ fun SubtitlePreview(s: SubtitleStyle) {
     }
 }
 
+/** [firstFocus] : première ligne, où commence la sélection de la télécommande quand ces réglages s'ouvrent dans une fenêtre. */
 @Composable
-fun SubtitleStyleControls(vm: AppViewModel, showPreview: Boolean) {
+fun SubtitleStyleControls(vm: AppViewModel, showPreview: Boolean, firstFocus: FocusRequester? = null) {
     val s = vm.subtitleStyle
     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
         if (showPreview) SubtitlePreview(s)
-        Choice("Fond", listOf("Aucun", "Transparent", "Noir"), s.background) { vm.updateSubtitleStyle(s.copy(background = it)) }
+        Choice("Fond", listOf("Aucun", "Transparent", "Noir"), s.background, firstFocus) { vm.updateSubtitleStyle(s.copy(background = it)) }
         Choice("Taille", listOf("Petit", "Normal", "Grand", "Très grand", "Énorme"), s.size) { vm.updateSubtitleStyle(s.copy(size = it)) }
         Choice("Couleur", listOf("Blanc", "Jaune", "Cyan"), s.color) { vm.updateSubtitleStyle(s.copy(color = it)) }
         Choice("Bordure", listOf("Contour", "Ombre", "Aucune"), s.edge) { vm.updateSubtitleStyle(s.copy(edge = it)) }

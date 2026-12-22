@@ -9,6 +9,7 @@ import androidx.compose.foundation.interaction.FocusInteraction
 import androidx.compose.foundation.interaction.InteractionSource
 import androidx.compose.foundation.interaction.PressInteraction
 import androidx.compose.foundation.LocalIndication
+import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -24,6 +25,7 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.composed
 import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusEvent
 import androidx.compose.ui.focus.onFocusChanged
@@ -311,6 +313,14 @@ suspend fun androidx.compose.ui.focus.FocusRequester.requestWhenReady(tries: Int
     }
     return false
 }
+
+/**
+ * Panneau posé par-dessus l'écran (épisodes, liste des chaînes) : les flèches y restent. Sans ça, ▲ en haut du
+ * panneau partait sur un bouton caché derrière. On le quitte avec Retour.
+ */
+fun Modifier.keepFocus(): Modifier = this
+    .focusProperties { onExit = { cancelFocusChange() } }
+    .focusGroup()
 
 /** Sur boîtier TV : cet élément reçoit la sélection dès qu'il apparaît (bouton principal d'une fenêtre, première affiche…). */
 fun Modifier.initialFocus(enabled: Boolean = true): Modifier = composed {

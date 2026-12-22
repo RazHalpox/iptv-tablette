@@ -55,6 +55,7 @@ import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.ui.graphics.graphicsLayer
 import com.razhalpox.iptvtablette.ui.initialFocus
+import com.razhalpox.iptvtablette.ui.keepFocus
 import com.razhalpox.iptvtablette.ui.requestWhenReady
 import androidx.compose.ui.window.DialogProperties
 import com.razhalpox.iptvtablette.ui.SubtitleStyleControls
@@ -1329,6 +1330,8 @@ fun PlayerScreen(vm: AppViewModel, request: PlayRequest) {
         if (nextVisible && n != null) {
             NextEpisodeCard(
                 n, { nextLeftMs }, onPlay = { playNext() }, onCancel = { nextCancelled = true },
+                // OK et Retour agissent sur la carte, sauf si on se déplace dans les commandes
+                keys = isTv && !navMode,
                 Modifier.align(Alignment.BottomEnd).padding(end = 28.dp, bottom = 110.dp),
             )
         }
@@ -1383,6 +1386,8 @@ fun PlayerScreen(vm: AppViewModel, request: PlayRequest) {
         TracksDialog(engine, tracksVersion, onStyle = { showTracks = false; showSubStyle = true }) { showTracks = false; poke() }
     }
     if (showPicture) {
+        val first = remember { FocusRequester() }
+        LaunchedEffect(Unit) { if (isTv) first.requestWhenReady() }
         NxDialog(
             onDismissRequest = { showPicture = false; poke() },
             properties = DialogProperties(usePlatformDefaultWidth = false),
@@ -1395,7 +1400,7 @@ fun PlayerScreen(vm: AppViewModel, request: PlayRequest) {
                 Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
                     Text("Désentrelacement", color = Color.White, fontSize = 15.sp)
                     com.razhalpox.iptvtablette.ui.ChoiceBar(
-                        listOf("Désactivé", "Standard", "Fluide (50 i/s)"), vm.deinterlaceMode, { vm.setDeinterlacePref(it) }, fontSize = 14.sp,
+                        listOf("Désactivé", "Standard", "Fluide (50 i/s)"), vm.deinterlaceMode, { vm.setDeinterlacePref(it) }, fontSize = 14.sp, focus = first,
                     )
                     Text(
                         "« Fluide » est conseillé pour le sport et les chaînes FHD. La chaîne redémarre à chaque changement.\n" +
@@ -1408,6 +1413,8 @@ fun PlayerScreen(vm: AppViewModel, request: PlayRequest) {
         )
     }
     if (showSubStyle) {
+        val first = remember { FocusRequester() }
+        LaunchedEffect(Unit) { if (isTv) first.requestWhenReady() }
         NxDialog(
             onDismissRequest = { showSubStyle = false; poke() },
             properties = DialogProperties(usePlatformDefaultWidth = false),
@@ -1416,7 +1423,7 @@ fun PlayerScreen(vm: AppViewModel, request: PlayRequest) {
                 .padding(24.dp),
             containerColor = Surface2.copy(alpha = 0.94f),
             title = { Text("Style des sous-titres") },
-            text = { Column(Modifier.verticalScroll(androidx.compose.foundation.rememberScrollState())) { SubtitleStyleControls(vm, showPreview = false) } },
+            text = { Column(Modifier.verticalScroll(androidx.compose.foundation.rememberScrollState())) { SubtitleStyleControls(vm, showPreview = false, firstFocus = first) } },
             confirmButton = { TextButton(modifier = Modifier.focusRing(100.dp), onClick = { showSubStyle = false; poke() }) { Text("Fermer") } },
         )
     }
@@ -1495,6 +1502,7 @@ private fun ChannelPanel(
                 .width(400.dp)
                 .fillMaxHeight()
                 .align(Alignment.CenterEnd)
+                .keepFocus()
                 .background(Surface1.copy(alpha = (vm.guideOpacity / 100f).coerceIn(0.3f, 0.96f)))
         ) {
             Text("Chaînes", fontSize = 20.sp, fontWeight = FontWeight.Bold, color = Color.White, modifier = Modifier.padding(16.dp))
@@ -1535,7 +1543,7 @@ private fun ChannelPanel(
 
 /** « Épisode suivant dans 8 s ». Seule cette carte se redessine quand le compte à rebours avance. */
 @Composable
-private fun NextEpisodeCard(n: AppViewModel.NextEpisode, leftMs: () -> Long, onPlay: () -> Unit, onCancel: () -> Unit, modifier: Modifier) {
+private fun NextEpisodeCard(n: AppViewModel.NextEpisode, leftMs: () -> Long, onPlay: () -> Unit, onCancel: () -> Unit, keys: Boolean, modifier: Modifier) {
     Row(
         modifier
             .width(460.dp)
@@ -1559,8 +1567,8 @@ private fun NextEpisodeCard(n: AppViewModel.NextEpisode, leftMs: () -> Long, onP
             Text("Épisode suivant dans ${(leftMs().coerceAtLeast(0) + 999) / 1000} s", color = AccentBright, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
             Text(n.label, color = Color.White, fontSize = 15.sp, lineHeight = 20.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
             Row(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                com.razhalpox.iptvtablette.ui.PrimaryButton(if (LocalIsTv.current) "Lire (OK)" else "Lire", onPlay, icon = Icons.Filled.PlayArrow, height = 42.dp)
-                com.razhalpox.iptvtablette.ui.GhostButton(if (LocalIsTv.current) "Retour" else "Annuler", onCancel, height = 42.dp)
+                com.razhalpox.iptvtablette.ui.PrimaryButton(if (keys) "Lire (OK)" else "Lire", onPlay, icon = Icons.Filled.PlayArrow, height = 42.dp)
+                com.razhalpox.iptvtablette.ui.GhostButton(if (keys) "Retour" else "Annuler", onCancel, height = 42.dp)
             }
         }
     }
@@ -1589,6 +1597,7 @@ private fun EpisodePanel(
                 .width(430.dp)
                 .fillMaxHeight()
                 .align(Alignment.CenterEnd)
+                .keepFocus()
                 .background(Surface1.copy(alpha = (vm.guideOpacity / 100f).coerceIn(0.3f, 0.96f)))
         ) {
             Text("Épisodes", fontSize = 20.sp, fontWeight = FontWeight.Bold, color = Color.White, modifier = Modifier.padding(start = 16.dp, top = 16.dp, end = 16.dp))
