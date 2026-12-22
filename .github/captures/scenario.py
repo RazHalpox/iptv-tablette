@@ -61,6 +61,13 @@ def nodes():
             for n in ET.fromstring(x).iter("node"):
                 b = tuple(int(v) for v in re.findall(r"-?\d+", n.get("bounds", "")))
                 out.append((n.get("text", ""), n.get("content-desc", ""), b, n.get("focused") == "true"))
+            # Fenêtre système « … ne répond pas » (appareil simulé trop lent) : on la ferme et on relit l'écran
+            close = [n for n in out if n[0] in ("Close app", "Wait")]
+            if len(close) == 2:
+                x1, y1, x2, y2 = close[0][2]
+                sh(f"input tap {(x1 + x2) // 2} {(y1 + y2) // 2}")
+                time.sleep(2)
+                continue
             return out
         time.sleep(1)
     return []
