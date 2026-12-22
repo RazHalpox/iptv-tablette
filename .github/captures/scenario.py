@@ -536,19 +536,38 @@ def go(label, exact=False, index=0, steps=26, ok=False, wait=0.8, quiet=False):
     return False
 
 
+def keyboard():
+    """Le clavier est-il affiché ?"""
+    return "mInputShown=true" in sh("dumpsys input_method")
+
+
 def field(t):
     """Saisit un texte dans le champ sélectionné, puis referme le clavier s'il s'est ouvert."""
     type_text(t)
-    if "mInputShown=true" in sh("dumpsys input_method"):
+    if keyboard():
         key("back", wait=1)
+
+
+def foreground():
+    """Relance l'appli si on en est sorti (un « Retour » de trop sur l'accueil)."""
+    if PKG not in sh("dumpsys window | grep mCurrentFocus"):
+        print("appli relancée", flush=True)
+        sh(f"am start -n {PKG}/.MainActivity")
+        time.sleep(4)
 
 
 def rail(label, wait=3):
     """Ouvre une rubrique du menu de gauche (Retour le fait revenir quand il est effacé)."""
     for _ in range(4):
+        foreground()
         if find("Réglages", True) and find("Recherche", True):
             break
         key("back", wait=1.2)
+    for _ in range(12):  # ◀ jusqu'au menu, puis ▲▼
+        f = selected()
+        if f and f[1][2] <= 260:
+            break
+        key("left")
     go(label, exact=True, ok=True, wait=wait)
 
 
@@ -567,8 +586,10 @@ def tele():
     field("10.0.2.2:8080")
     shot("ajout_playlist_champ")
     key("down")
+    print("clavier en arrivant sur le champ :", keyboard(), flush=True)
     key("ok")
     shot("ajout_playlist_clavier", 2.5)
+    where("champ après OK")
     field("essai")
     key("down")
     where("mot de passe")
@@ -589,6 +610,7 @@ def tele():
     where("bilan")
     key("ok")
     shot("tri_tv", 2)
+    print("clavier en arrivant sur le tri :", keyboard(), flush=True)
     where("tri")
     field("FR")
     shot("tri_tv_filtre")
@@ -661,10 +683,11 @@ def tele():
     where("liste dans le lecteur")
     key("down", "down", "ok")
     time.sleep(5)
-    key("back", wait=1)
-    if not find("Catégories"):
-        key("back", wait=1)
-    time.sleep(2)
+    for _ in range(3):
+        if find("Catégories") or find("Réglages", True):
+            break
+        key("back", wait=1.5)
+    time.sleep(1)
     shot("tv_retour", 0.3)
     where("retour du lecteur (dernière chaîne regardée)")
     # Chaîne en panne : message et boutons
@@ -673,8 +696,9 @@ def tele():
         time.sleep(56)
         shot("lecteur_erreur", 0.3)
         where("panneau d'erreur")
-        key("back", wait=1.5)
-        if not find("Catégories"):
+        for _ in range(3):
+            if find("Catégories") or find("Réglages", True):
+                break
             key("back", wait=1.5)
     # Sport
     rail("Sport")
