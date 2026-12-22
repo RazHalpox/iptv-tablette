@@ -92,7 +92,6 @@ private enum class Section(val title: String, val icon: ImageVector) {
 
 private val HOURS = listOf(6, 12, 24, 48)
 private val PAST_DAYS = listOf(1, 2, 3, 5, 7)
-private val SEEK_STEPS = listOf(10, 15, 30, 60)
 private val fullDate = SimpleDateFormat("dd/MM/yyyy 'à' HH:mm", Locale.FRANCE)
 
 @Composable
@@ -614,7 +613,7 @@ private fun RemoteSettings(vm: AppViewModel) {
             onDismiss = { learning = 0 },
         )
     }
-    SeekStepChoice(vm, "Saut avant / arrière (◀ ▶)", "Pour les films, séries et replays : flèches gauche et droite pendant la lecture.")
+    SeekStepChoice(vm, "Saut avant / arrière (◀ ▶)", "Pour les films, séries et replays : flèches gauche et droite pendant la lecture. Se change aussi dans les commandes du lecteur.")
     Group("Rappel des touches pendant la lecture")
     Hint(
         "En direct :\n" +
@@ -631,7 +630,7 @@ private fun RemoteSettings(vm: AppViewModel) {
 
 @Composable
 private fun SeekStepChoice(vm: AppViewModel, title: String, subtitle: String) {
-    SetChoice(title, subtitle, SEEK_STEPS.map { "$it s" }, SEEK_STEPS.indexOf(vm.seekStepSeconds).coerceAtLeast(0)) { vm.setSeekStepPref(SEEK_STEPS[it]) }
+    SetChoice(title, subtitle, SEEK_STEPS.map { seekStepLabel(it) }, SEEK_STEPS.indexOf(vm.seekStepSeconds).coerceAtLeast(0)) { vm.setSeekStepPref(SEEK_STEPS[it]) }
 }
 
 /** Tablette et téléphone : gestes sur l'image. */
@@ -649,7 +648,7 @@ private fun TouchSettings(vm: AppViewModel) {
             vm.swipeInverted,
         ) { vm.setSwipeInvertedPref(it) }
     }
-    SeekStepChoice(vm, "Saut avant / arrière (double appui)", "Pour les films, séries et replays : double appui à droite ou à gauche de l'image.")
+    SeekStepChoice(vm, "Saut avant / arrière (double appui)", "Pour les films, séries et replays : double appui à droite ou à gauche de l'image. Se change aussi dans les commandes du lecteur.")
     Group("Rappel des gestes")
     Hint(
         "• Un appui : afficher ou masquer les commandes\n" +

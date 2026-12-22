@@ -34,6 +34,10 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.withContext
 import java.text.Normalizer
 
+/** Sauts proposés pour ◀ ▶ dans les films, séries et replays (secondes). */
+val SEEK_STEPS = listOf(10, 20, 30, 60)
+fun seekStepLabel(seconds: Int): String = if (seconds == 60) "1\u00A0min" else "$seconds\u00A0s"
+
 /** Retour dans l'appli : pas de nouvelle vérification si la dernière a moins de 10 minutes. */
 private const val UPDATE_RECHECK_MS = 10 * 60_000L
 /** Appli laissée ouverte : une vérification par heure. */
@@ -261,7 +265,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     fun isGuideKey(code: Int) = code == android.view.KeyEvent.KEYCODE_GUIDE || (guideKeyCode != 0 && code == guideKeyCode)
     fun isFavKey(code: Int) = code == android.view.KeyEvent.KEYCODE_BOOKMARK || (favKeyCode != 0 && code == favKeyCode)
 
-    var seekStepSeconds by mutableStateOf(prefs.seekStepSeconds)
+    // Un ancien choix qui n'est plus proposé (15 s) passe au saut juste au-dessus
+    var seekStepSeconds by mutableStateOf(SEEK_STEPS.firstOrNull { it >= prefs.seekStepSeconds } ?: SEEK_STEPS.last())
         private set
     var defaultResize by mutableStateOf(prefs.resizeMode)
         private set

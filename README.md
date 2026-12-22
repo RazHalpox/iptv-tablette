@@ -44,7 +44,8 @@ L'interface s'adapte toute seule à l'appareil :
 - Qualité maximale forcée avec ExoPlayer. Le son AC3 / E-AC3 / DTS est lu même si l'appareil ne le gère pas (décodeur FFmpeg).
 - **AFR** (fréquence d'image automatique) sur les boîtiers TV, avec ExoPlayer : l'écran passe en 24, 25, 50 ou 60 Hz selon la vidéo.
 - Zapping par glisser haut/bas ou à la télécommande, avec le guide accessible depuis la lecture.
-- Avance et retour de ±10 s, choix de la piste audio et des sous-titres, format d'image (adapter / étirer / zoom).
+- Avance et retour de 10 s, 20 s, 30 s ou 1 min (pastille « 10 s » de la barre) : les appuis rapprochés s'additionnent, et on peut maintenir la flèche.
+- Choix de la piste audio et des sous-titres, format d'image (adapter / étirer / zoom).
 
 ## Installer
 

@@ -993,7 +993,7 @@ def maj():
 # À demander : PARTIE=fins. Deux séries d'essai (voir serveur.py) ; la vidéo dure 1420 s.
 
 def dit(cas, attendu, vu):
-    print(f"FINS | {'ok   ' if attendu == vu else 'ECART'} | {cas} : {vu}" + ("" if attendu == vu else f" (attendu : {attendu})"), flush=True)
+    print(f"TEST | {'ok   ' if attendu == vu else 'ECART'} | {cas} : {vu}" + ("" if attendu == vu else f" (attendu : {attendu})"), flush=True)
 
 
 def ecran():
@@ -1224,14 +1224,200 @@ def fins():
     crashed()
 
 
+# ======================= Sauts ◀ ▶ =======================
+# À demander : PARTIE=sauts. Épisode sans minutage connu, en pause : la position ne change que par les sauts.
+
+def pause():
+    sh("input keyevent 127")
+    time.sleep(1)
+
+
+def ou():
+    """Position affichée par la barre de lecture (s)."""
+    for _ in range(3):
+        if MODE != "tele":
+            show_controls()
+        p = bar()
+        if p:
+            return p[0]
+        pause()
+    return -1
+
+
+def saut(cas, avant, attendu, marge=2):
+    time.sleep(1.5)
+    p = ou()
+    dit(f"{cas} ({avant} s -> {p} s)", True, abs(p - avant - attendu) <= marge)
+    return p
+
+
+def pastille():
+    """Saut affiché par la pastille de la barre."""
+    if MODE != "tele":
+        show_controls()
+    for t, d, _, _ in nodes():
+        if "Choisir le saut" in d:
+            return t
+    return "introuvable"
+
+
+def ouvrir_menu():
+    if MODE == "tele":
+        key("down", wait=0.9)
+        go("Choisir le saut", steps=10, ok=True, wait=1.2)
+    else:
+        show_controls()
+        tap("Choisir le saut", wait=0.8)
+
+
+def avancer(n):
+    """n appuis très rapprochés sur ▶ (ou sur le bouton rond)."""
+    if MODE == "tele":
+        sh("input keyevent" + " 22" * n)
+    else:
+        show_controls()
+        x1, y1, x2, y2 = find("Avancer de")[0]
+        sh("; ".join([f"input tap {(x1 + x2) // 2} {(y1 + y2) // 2}"] * n))
+
+
+def maintenir(code, secs):
+    """Garde une touche enfoncée (au niveau du noyau : Android la répète lui-même)."""
+    adb("root")
+    adb("wait-for-device")
+    time.sleep(2)
+    dev = None
+    for bloc in sh("getevent -pl").split("add device")[1:]:
+        if "KEY_RIGHT " in bloc or "KEY_RIGHT\n" in bloc:
+            dev = re.search(r"/dev/input/event\d+", bloc).group(0)
+            break
+    if dev is None:
+        print("aucun clavier simulé pour maintenir une touche", flush=True)
+        return False
+    sh(f"sendevent {dev} 1 {code} 1; sendevent {dev} 0 0 0; sleep {secs}; sendevent {dev} 1 {code} 0; sendevent {dev} 0 0 0")
+    return True
+
+
+def sauts():
+    ouvrir_serie("essai des fins", "Amis pour la vie")
+    pause()
+    dit("pastille au départ", "10 s", pastille())
+    shot("sauts_barre", 0)
+    p = ou()
+    avancer(1)
+    p = saut("un appui de 10 s", p, 10)
+    # Menu
+    ouvrir_menu()
+    shot("sauts_menu", 0)
+    dit("les quatre choix", 4, sum(1 for c in ("10 s", "20 s", "30 s", "1 min") if find(c, exact=True)))
+    if MODE == "tele":
+        where("menu ouvert")
+        key("right", "right", "right")
+        where("trois fois à droite")
+        shot("sauts_menu_1_min", 0)
+        key("ok", wait=1)
+    else:
+        tap("1 min", exact=True, wait=1)
+    shot("sauts_1_min", 0)
+    dit("pastille après le choix", "1 min", pastille())
+    p = ou()
+    avancer(3)
+    p = saut("trois appuis rapprochés de 1 min", p, 180)
+    if MODE == "tele":
+        key("left")
+    else:
+        tap("Reculer de 1 minute", wait=0.3)
+    p = saut("retour de 1 min", p, -60)
+    # Menu refermé sans choisir
+    if MODE == "tele":
+        ouvrir_menu()
+        key("back", wait=1)
+        s = where("après Retour dans le menu")
+        dit("Retour ferme le menu, pas le lecteur", True, bool(find("Infos techniques")) and not find("30 s", exact=True))
+        # Barre de lecture sélectionnée : ◀ ▶ utilisent le même saut
+        key("up", wait=0.8)
+        where("au-dessus de la pastille")
+        p = ou()
+        key("right")
+        p = saut("sur la barre de lecture, 1 min", p, 60)
+        key("back", wait=1)
+        pause()
+    else:
+        w, h = size()
+        p = ou()
+        sh(f"input tap {int(w * 0.86)} {int(h * 0.36)}; input tap {int(w * 0.86)} {int(h * 0.36)}")
+        p = saut("double appui à droite, 1 min", p, 60)
+    # 20 s, puis touche maintenue
+    ouvrir_menu()
+    if MODE == "tele":
+        key("left", "left", "ok", wait=0.8)
+    else:
+        tap("20 s", exact=True, wait=1)
+    dit("pastille", "20 s", pastille())
+    p = ou()
+    avancer(2)
+    p = saut("deux appuis de 20 s", p, 40)
+    if MODE == "tele":
+        avant = p
+        if maintenir(105, 2):  # ◀
+            time.sleep(1.5)
+            p = ou()
+            n = (avant - p) / 20
+            dit(f"◀ maintenue 2 s : {n:.1f} sauts", True, 5 <= n <= 16)
+    # Même chose avec VLC
+    if MODE == "tele":
+        key("down", wait=0.9)
+        go("EXO", exact=True, steps=12, ok=True, wait=12)
+    else:
+        show_controls()
+        tap("EXO", exact=True, wait=12)
+    pause()
+    dit("moteur VLC", True, bool(find("VLC", exact=True)))
+    p = ou()
+    if MODE == "tele":
+        key("back", wait=1)  # quitte les commandes : les flèches servent aux sauts
+        pause()
+    sh("input keyevent 126")  # en lecture : c'est là que VLC annonce encore l'ancienne position
+    time.sleep(2)
+    p = ou()
+    avancer(4)
+    time.sleep(0.6)
+    q = ou()
+    dit(f"VLC, quatre appuis rapprochés de 20 s ({p} s -> {q} s)", True, 76 <= q - p <= 100)
+    time.sleep(5)
+    r = ou()
+    dit(f"VLC, la barre ne revient pas en arrière ({q} s -> {r} s)", True, 0 <= r - q <= 30)
+    shot("sauts_vlc", 0)
+    key("home", wait=4)
+    print("enregistré :", sh(f"run-as {PKG} grep saut_s shared_prefs/reglages.xml").strip(), flush=True)
+    # Ancien choix de 15 s, qui n'existe plus : 20 s
+    reglage('<int name="saut_s" value="15" />')
+    if MODE == "tele":
+        rail("Réglages", wait=2)
+    else:
+        rubric("Réglages", MODE == "telephone", wait=2)
+    shot("sauts_reglages", 0)
+    for nom in ("Télécommande", "Commandes tactiles", "Commandes"):
+        if find(nom):
+            (go(nom, ok=True, wait=1.5) if MODE == "tele" else tap(nom, wait=1.5))
+            break
+    shot("sauts_reglages_commandes", 0)
+    ouvrir_serie("essai des fins", "Amis pour la vie")
+    pause()
+    dit("ancien réglage de 15 s", "20 s", pastille())
+    crashed()
+
+
 adb("wait-for-device")
 start()
 try:
     if PARTS == ["maj"]:
         maj()
-    elif PARTS == ["fins"]:
+    elif PARTS and set(PARTS) <= {"fins", "sauts"}:
         (tele_connexion if MODE == "tele" else connect_touch)()
-        fins()
+        if "sauts" in PARTS:
+            sauts()
+        if "fins" in PARTS:
+            fins()
     elif MODE == "tele":
         tele()
     else:
