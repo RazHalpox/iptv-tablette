@@ -517,7 +517,32 @@ def touch_reglages(phone):
         shot("tres_grand_fiche")
 
 
+def touch_coupure(phone):
+    # Réseau coupé pendant un film, puis rétabli : la lecture doit reprendre au même endroit (à demander : PARTIE=coupure)
+    rubric("Films", phone)
+    w, h = size()
+    sh(f"input tap {int(w * (0.18 if phone else 0.42))} {int(h * 0.42)}")
+    time.sleep(5)
+    tap("Lecture", exact=True, wait=7)
+    seek(0.3)
+    time.sleep(6)
+    show_controls()
+    shot("coupure_avant", 0.3)
+    sh("svc wifi disable; svc data disable")
+    for k in range(12):
+        time.sleep(11)
+        shot(f"coupure_{k + 1}", 0)
+        if k == 6:
+            sh("svc wifi enable; svc data enable")
+            print("réseau rétabli", flush=True)
+    show_controls()
+    shot("coupure_apres", 0.3)
+    print("position après la coupure :", bar(), flush=True)
+
+
 def touch_common(phone):
+    if "coupure" in PARTS:
+        touch_coupure(phone)
     for part in (touch_accueil, touch_tv, touch_sport, touch_films, touch_series, touch_reprendre, touch_recherche, touch_reglages):
         if not PARTS or part.__name__.removeprefix("touch_") in PARTS:
             part(phone)
