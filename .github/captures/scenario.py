@@ -828,6 +828,7 @@ def tele_series():
         shot("panneau_episodes_saisons")
         where("saisons du panneau")
         key("back", wait=1)
+        where("panneau refermé")
     key("down")
     if go("Audio et sous-titres", steps=12):
         key("ok")

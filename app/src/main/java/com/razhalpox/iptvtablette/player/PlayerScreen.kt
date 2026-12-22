@@ -293,6 +293,7 @@ fun PlayerScreen(vm: AppViewModel, request: PlayRequest) {
     val playFocus = remember { FocusRequester() }
     val barFocus = remember { FocusRequester() }
     val retryFocus = remember { FocusRequester() }
+    val listFocus = remember { FocusRequester() } // bouton « Liste des chaînes » ou « Épisodes »
     // Mode « navigation » : la télécommande se déplace dans les commandes au lieu de zapper (touche ☰)
     var navMode by remember { mutableStateOf(false) }
     // Fiche d'infos de la chaîne ou du film (touche Info)
@@ -731,6 +732,13 @@ fun PlayerScreen(vm: AppViewModel, request: PlayRequest) {
             delay(80)
             try { (if (live != null) barFocus else playFocus).requestFocus() } catch (_: IllegalStateException) { }
         }
+    }
+    // Panneau ouvert depuis les commandes : en le fermant, la sélection revient sur son bouton (elle disparaissait,
+    // et le Retour suivant quittait le lecteur)
+    var listWasOpen by remember { mutableStateOf(false) }
+    LaunchedEffect(showList) {
+        if (!showList && listWasOpen && navMode) listFocus.requestWhenReady(4)
+        listWasOpen = showList
     }
     LaunchedEffect(showEpgInfo) {
         if (showEpgInfo) {
@@ -1237,7 +1245,7 @@ fun PlayerScreen(vm: AppViewModel, request: PlayRequest) {
                         if (live != null) {
                             BarButton(Icons.Filled.SkipPrevious, "Chaîne précédente", modifier = Modifier.focusRequester(barFocus)) { zap(-1) }
                             BarButton(Icons.Filled.SkipNext, "Chaîne suivante") { zap(+1) }
-                            BarButton(Icons.AutoMirrored.Filled.List, "Liste des chaînes") { showList = true; poke() }
+                            BarButton(Icons.AutoMirrored.Filled.List, "Liste des chaînes", modifier = Modifier.focusRequester(listFocus)) { showList = true; poke() }
                             BarButton(Icons.Filled.DateRange, "Guide TV") { controlsVisible = false; guideMode = true }
                             if (channel != null && vm.canReplay(channel)) {
                                 BarButton(Icons.Filled.History, "Replay de la chaîne") { vm.navigate(Screen.Replay(channel)) }
@@ -1280,7 +1288,7 @@ fun PlayerScreen(vm: AppViewModel, request: PlayRequest) {
                                 .padding(horizontal = 10.dp, vertical = 8.dp),
                         )
                         Spacer(Modifier.width(6.dp))
-                        if (live == null && episodeList != null) BarButton(Icons.Filled.VideoLibrary, "Épisodes") { showList = true; poke() }
+                        if (live == null && episodeList != null) BarButton(Icons.Filled.VideoLibrary, "Épisodes", modifier = Modifier.focusRequester(listFocus)) { showList = true; poke() }
                         if (useVlc) BarButton(Icons.Filled.Tune, "Réglages de l'image") { showPicture = true; poke() }
                         BarButton(Icons.Filled.Info, "Infos techniques") { showInfo = !showInfo; techInfo = engine.techInfo() + if (skipStatus.isNotEmpty()) "\nGénériques : $skipStatus" else ""; poke() }
                         BarButton(Icons.Filled.Subtitles, "Audio et sous-titres") { showTracks = true; poke() }
