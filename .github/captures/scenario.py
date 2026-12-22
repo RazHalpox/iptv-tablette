@@ -989,11 +989,250 @@ def maj():
     shot("maj_installation", 1)
 
 
+# ======================= Génériques de fin =======================
+# À demander : PARTIE=fins. Deux séries d'essai (voir serveur.py) ; la vidéo dure 1420 s.
+
+def dit(cas, attendu, vu):
+    print(f"FINS | {'ok   ' if attendu == vu else 'ECART'} | {cas} : {vu}" + ("" if attendu == vu else f" (attendu : {attendu})"), flush=True)
+
+
+def ecran():
+    """Ce que le lecteur propose : « carte passer », « carte lire », « bouton », ou « rien »."""
+    ns = [t for t, _, _, _ in nodes()]
+    carte = any("Épisode suivant dans" in t for t in ns)
+    passer = any("Passer le générique" in t for t in ns)
+    return ("carte " + ("passer" if passer else "lire")) if carte else ("bouton" if passer else "rien")
+
+
+def attendre(cas, attendu, secs=25):
+    t, vu = time.time(), None
+    while time.time() - t < secs:
+        vu = ecran()
+        if vu == attendu:
+            break
+        time.sleep(0.7)
+    dit(cas, attendu, vu)
+    return vu == attendu
+
+
+def commandes():
+    """Affiche les commandes du lecteur et renvoie (textes affichés, position en s)."""
+    if MODE == "tele":
+        key("down", wait=0.8)
+    else:
+        show_controls()
+    ns = nodes()
+    p = bar()
+    return " | ".join(t for t, _, _, _ in ns if t), (p[0] if p else -1)
+
+
+def episode_en_cours(cas, n, secs=25):
+    t, vu = time.time(), ""
+    while time.time() - t < secs:
+        m = re.search(r"Épisode (\d+)", commandes()[0])
+        vu = m.group(1) if m else ""
+        if vu == str(n):
+            break
+        time.sleep(1)
+    dit(cas, str(n), vu)
+    if MODE == "tele":
+        key("back", wait=0.8)
+
+
+def aller(sec):
+    """Avance jusqu'à [sec] secondes, juste avant ce qu'on veut voir."""
+    if MODE == "tele":
+        seek_keys(1420 - sec)
+        key("back", wait=0.6)  # commandes masquées : OK agit sur la proposition
+    else:
+        seek(sec / 1420)
+        time.sleep(0.5)
+
+
+def infos(cas, attendu):
+    """Ligne « Génériques » des infos techniques."""
+    if MODE == "tele":
+        key("down", wait=0.6)
+        go("Infos techniques", exact=True, steps=14, ok=True, wait=1.2)
+    else:
+        show_controls()
+        tap("Infos techniques", exact=True, wait=1.2)
+    t = " ".join(t for t, _, _, _ in nodes())
+    m = re.search(r"Génériques : (.*?)(?:\n|$| {2})", t)
+    dit(cas, True, bool(m and attendu in m.group(1)))
+    print("       ", m.group(1)[:90] if m else "pas de ligne « Génériques »", flush=True)
+    shot("infos_" + slug(cas), 0)
+    if MODE == "tele":
+        key("ok", "back")
+    else:
+        show_controls()
+        tap("Infos techniques", exact=True, wait=0.5)
+
+
+def valider(texte):
+    """Accepte la proposition affichée."""
+    if MODE == "tele":
+        key("ok")
+    else:
+        tap(texte, wait=0.3)
+
+
+def ouvrir_serie(nom, episode):
+    phone = MODE == "telephone"
+    if MODE == "tele":
+        rail("Recherche", wait=1.5)
+        if not find(nom):
+            key("ok", wait=2)
+            field("zz")
+            time.sleep(1.5)
+        go(nom, ok=True, wait=6)
+        go(episode, steps=30, ok=True, wait=9)
+    else:
+        rubric("Chercher" if phone else "Recherche", phone, wait=1.5)
+        if not find(nom):
+            tap("Chaîne, film" if phone else "Chercher une")
+            type_text("zz")
+            sh("input keyevent 66")
+            time.sleep(2.5)
+        tap(nom, wait=6)
+        for _ in range(5):
+            if find(episode):
+                break
+            scroll(0.5)
+        tap(episode, wait=9)
+
+
+def reglage(xml):
+    """Change un réglage directement dans le fichier de l'appli (version d'essai), appli fermée."""
+    sh(f"am force-stop {PKG}")
+    nom = re.search(r'name="(\w+)"', xml).group(1)
+    f = "shared_prefs/reglages.xml"
+    sh(f"run-as {PKG} sed -i '/name=\"{nom}\"/d' {f}")
+    x = xml.replace("/", "\\/")
+    sh(f"run-as {PKG} sed -i 's/<\\/map>/{x}<\\/map>/' {f}")
+    print("réglage :", sh(f"run-as {PKG} grep {nom} {f}").strip()[-90:], flush=True)
+    sh(f"am start -n {PKG}/.MainActivity")
+    wait_for("Plus tard", 25)
+    if MODE == "tele":
+        go("Plus tard", ok=True, wait=2)
+    else:
+        tap("Plus tard", required=False, wait=2)
+
+
+def fins():
+    # 1. Fin connue de la première base : la carte propose de passer le générique, puis l'épisode 2 démarre seul
+    ouvrir_serie("essai des fins", "Le commencement")
+    infos("minutage S1E1", "début, fin")
+    aller(1277)
+    attendre("E1, avant le générique", "rien", 1)
+    attendre("E1, générique de fin", "carte passer")
+    shot("e1_generique", 0)
+    time.sleep(9)
+    episode_en_cours("E1, suite automatique", 2)
+    # 2. Scène après le générique : un bouton, qui mène à la scène ; l'épisode va jusqu'au bout
+    aller(1174)
+    attendre("E2, générique suivi d'une scène", "bouton")
+    shot("e2_bouton", 0)
+    valider("Passer le générique")
+    time.sleep(1.5)
+    _, p = commandes()
+    dit("E2, arrivée sur la scène", True, 1286 <= p <= 1312)
+    shot("e2_scene", 0)
+    if MODE == "tele":
+        key("back")
+    aller(1396)
+    attendre("E2, pendant la scène", "rien", 1)
+    attendre("E2, toute fin de la scène", "carte lire")
+    shot("e2_fin", 0)
+    time.sleep(10)
+    # 3. Fin connue de la seconde base seulement
+    episode_en_cours("E2, suite automatique", 3)
+    infos("minutage S1E3", "fin")
+    aller(1294)
+    attendre("E3, seconde base", "carte passer")
+    shot("e3_seconde_base", 0)
+    valider("Passer le générique")
+    episode_en_cours("E3, on passe", 4)
+    # 4. Vidéo à 25 images/s : générique attendu à 1371 s au lieu de 1430
+    aller(1360)
+    attendre("E4, avant le générique", "rien", 1)
+    attendre("E4, vidéo plus rapide", "carte passer")
+    shot("e4_25_images", 0)
+    if MODE == "tele":
+        key("back", wait=1)
+    else:
+        tap("Annuler", wait=1)
+    attendre("E4, carte refusée", "rien", 3)
+    # 5. Bouton « Épisode suivant » des commandes
+    if MODE == "tele":
+        key("down", wait=0.6)
+        go("Épisode suivant", exact=True, steps=14)
+        shot("e4_bouton_suivant", 0)
+        where("bouton « Épisode suivant »")
+        key("ok", wait=6)
+    else:
+        show_controls()
+        shot("e4_bouton_suivant", 0)
+        tap("Épisode suivant", exact=True, wait=6)
+    episode_en_cours("E4, bouton des commandes", 5)
+    # 6. Fin inconnue : la carte des 20 dernières secondes, comme avant
+    infos("minutage S1E5", "inconnu")
+    aller(1390)
+    attendre("E5, fin inconnue", "rien", 1)
+    attendre("E5, 20 dernières secondes", "carte lire")
+    valider("Lire")
+    episode_en_cours("E5, on passe", 6)
+    # 7. Dernier épisode : le bouton ramène à la fiche, et la série est vue
+    aller(1240)
+    attendre("E6, dernier épisode", "bouton")
+    shot("e6_bouton", 0)
+    valider("Passer le générique")
+    time.sleep(3)
+    t = " | ".join(t for t, _, _, _ in nodes())
+    dit("E6, retour à la fiche", True, "essai des fins" in t and not find("Infos techniques"))
+    dit("E6, plus rien à reprendre", False, "Reprendre" in t)
+    shot("e6_fiche", 0)
+    # 8. Vraies bases : Demon Slayer, épisode 5 (TheIntroDB : générique à 1290 s puis aperçu) et 6 (IntroDB)
+    ouvrir_serie("vraies fins", "Amis pour la vie")
+    infos("vraie base TheIntroDB", "fin")
+    aller(1277)
+    attendre("vrai E5, générique puis aperçu", "carte passer")
+    shot("vrai_e5", 0)
+    valider("Passer le générique")
+    episode_en_cours("vrai E5, on passe", 6)
+    infos("vraie base IntroDB", "début, fin")
+    aller(1277)
+    attendre("vrai E6, générique de 1290 à 1380 s", "bouton")
+    shot("vrai_e6", 0)
+    key("back", "back", wait=2)
+    # 9. « Épisode suivant automatique » désactivé : le bouton passe quand même à l'épisode suivant
+    reglage('<boolean name="episode_suivant" value="false" />')
+    ouvrir_serie("essai des fins", "Le commencement")
+    aller(1277)
+    attendre("E1, sans enchaînement automatique", "bouton")
+    shot("e1_sans_enchainement", 0)
+    valider("Passer le générique")
+    episode_en_cours("E1 sans enchaînement, on passe", 2)
+    # 10. Génériques « Automatique » : la scène bonus est atteinte sans rien toucher
+    reglage('<boolean name="episode_suivant" value="true" />')
+    reglage('<int name="passer_generique" value="1" />')
+    ouvrir_serie("essai des fins", "La promesse")
+    aller(1174)
+    time.sleep(9)
+    _, p = commandes()
+    dit("E2, saut automatique", True, 1286 <= p <= 1320)
+    shot("e2_automatique", 0)
+    crashed()
+
+
 adb("wait-for-device")
 start()
 try:
     if PARTS == ["maj"]:
         maj()
+    elif PARTS == ["fins"]:
+        (tele_connexion if MODE == "tele" else connect_touch)()
+        fins()
     elif MODE == "tele":
         tele()
     else:

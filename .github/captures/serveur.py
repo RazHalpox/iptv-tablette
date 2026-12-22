@@ -58,6 +58,25 @@ if not MOVIES_RAW:
 if not SERIES_RAW:
     SERIES_RAW = [{"id": 0, "name": f"Série d'essai numéro {i}", "first_air_date": "2022-01-01", "overview": "Résumé d'essai. " * 8, "vote_average": 7.9} for i in range(40)]
 
+# Génériques : deux séries à la fin de la liste, qu'on ouvre avec la recherche. La vidéo d'essai dure 1420 s.
+ESSAI, REEL = len(SERIES_RAW), len(SERIES_RAW) + 1
+SERIES_RAW += [
+    {"id": 1396, "name": "Zz essai des fins", "first_air_date": "2008-01-20", "overview": "Minutages inventés.", "vote_average": 5.0},
+    {"id": 85937, "name": "Zz vraies fins", "first_air_date": "2019-04-06", "overview": "Minutages des vraies bases.", "vote_average": 5.0},
+]
+# Première base, saison 1 de la série d'essai (les épisodes absents y sont inconnus)
+FINS_1 = {
+    1: {"intro": [{"start_ms": 60000, "end_ms": 120000}], "credits": [{"start_ms": 1290000, "end_ms": None}]},
+    2: {"credits": [{"start_ms": 1180000, "end_ms": 1290000}]},                 # scène bonus de 1290 à la fin
+    4: {"credits": [{"start_ms": 1430000, "end_ms": None}]},                    # mesuré sur une vidéo à 24 images/s
+    6: {"credits": [{"start_ms": 1250000, "end_ms": None}]},                    # dernier épisode
+}
+# Seconde base
+FINS_2 = {
+    3: {"outro": {"start_ms": 1300000, "end_ms": 1420000}, "post_credits": None},
+    4: {"outro": {"start_ms": 1430000, "end_ms": 1480700}, "post_credits": None},
+}
+
 LIVE_CATS = [
     ("1", "FR| GÉNÉRALISTES"), ("2", "FR| SPORT"), ("3", "FR| CINÉMA"),
     ("4", "FR| DOCUMENTAIRES ET DÉCOUVERTE (REPLAY) FHD/HEVC"), ("5", "FR| JEUNESSE"), ("6", "UK| ENTERTAINMENT"),
@@ -170,12 +189,12 @@ def series_info(sid):
     name = r.get("name", "?")
     img = IMG + "w300" + r["backdrop_path"] if r.get("backdrop_path") else ""
     eps = {}
-    for s in range(1, 4):
+    for s in range(1, 2 if sid - 7000 >= ESSAI else 4):
         eps[str(s)] = [{
             "id": str(sid * 1000 + s * 100 + e), "episode_num": e, "season": s, "container_extension": "mkv",
             "title": f"|FR| {name} {s:02d}x{e:02d} - {EP_TITLES[(e - 1) % 12]} (MULTI)",
             "info": {"duration": "00:23:40", "plot": "Le héros découvre un secret bien gardé et doit choisir entre ses amis et sa mission. " * 3, "movie_image": img},
-        } for e in range(1, 13)]
+        } for e in range(1, 7 if sid - 7000 >= ESSAI else 13)]
     return {"seasons": [], "info": {
         "name": name, "plot": r.get("overview", ""), "genre": "Animation, Action & Adventure, Science-Fiction & Fantastique", "cast": "",
         "releaseDate": r.get("first_air_date", ""), "rating": str(round(r.get("vote_average", 0), 1)),
@@ -264,6 +283,20 @@ class H(BaseHTTPRequestHandler):
                 if a == "get_series_info":
                     return self.send(series_info(int(q["series_id"])))
                 return self.send({"epg_listings": []})
+            if u.path in ("/theintrodb", "/introdb"):
+                n = int(q.get("episode", 0))
+                if q.get("tmdb_id") == "1396" or q.get("imdb_id") == "tt0903747":
+                    r = (FINS_1 if u.path == "/theintrodb" else FINS_2).get(n)
+                elif u.path == "/theintrodb" and q.get("tmdb_id") == "85937" and n == 6:
+                    r = None  # inconnu de la première : la vraie seconde base doit prendre le relais
+                else:
+                    real = "https://api.theintrodb.org/v4/media" if u.path == "/theintrodb" else "https://api.introdb.app/segments"
+                    self.send_response(302)
+                    self.send_header("Location", f"{real}?{u.query}")
+                    self.send_header("Content-Length", "0")
+                    return self.end_headers()
+                print("GENERIQUES", self.path, "->", r, flush=True)
+                return self.send(r or {}, code=200 if r else 404)
             if u.path == "/xmltv.php":
                 return self.send(XML, "application/xml")
             if u.path.startswith("/logo/"):

@@ -32,7 +32,7 @@ L'interface s'adapte toute seule à l'appareil :
 - Saisons et épisodes, avec la barre des saisons qui reste en haut.
 - **Recherche par acteur** : un appui sur sa photo liste ses films et séries présents dans la playlist.
 - Boutons **« Films similaires » / « Séries similaires »** (recommandations TMDB présentes dans la playlist).
-- **Passer le générique** (début et fin) grâce à TheIntroDB, et épisode suivant proposé dès le générique de fin.
+- **Passer le générique** de début, le résumé et le générique de fin (minutages de TheIntroDB et d'IntroDB). S'il y a une scène après le générique de fin, on y va directement ; sinon l'épisode suivant démarre.
 - **Reprise de lecture** là où tu t'étais arrêté.
 
 ### Partout
@@ -85,6 +85,6 @@ Ces secrets gardent leur ancien nom : les renommer obligerait à modifier la com
 ## Crédits
 
 - Données des films et séries : [TMDB](https://www.themoviedb.org). Cette appli utilise l'API TMDB sans être approuvée ni certifiée par TMDB.
-- Repères de générique : [TheIntroDB](https://theintrodb.org).
+- Repères de générique : [TheIntroDB](https://theintrodb.org) et [IntroDB](https://introdb.app).
 - Lecture : Media3 / ExoPlayer, extension FFmpeg et libVLC.
 - Skills Claude du dossier `.claude/skills/` : [chrisbanes/skills](https://github.com/chrisbanes/skills) (licence Apache 2.0).

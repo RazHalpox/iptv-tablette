@@ -19,6 +19,8 @@ android {
         versionCode = runNumber
         // Clé TMDB intégrée : fournie à la compilation par le secret GitHub TMDB_KEY (jamais dans le dépôt)
         buildConfigField("String", "TMDB_KEY", "\"${System.getenv("TMDB_KEY") ?: ""}\"")
+        // Version d'essai : minutages de génériques fournis par le faux fournisseur (vide dans la version publiée)
+        buildConfigField("String", "INTRO_TEST", if (captures) "\"http://10.0.2.2:8080\"" else "\"\"")
         // Version affichée : celle de version.txt (ex. « 1.0 »), plus le numéro de compilation
         val base = rootProject.file("version.txt").takeIf { it.exists() }?.readText()?.trim()?.ifBlank { null } ?: "1.0"
         versionName = "$base · build $runNumber"

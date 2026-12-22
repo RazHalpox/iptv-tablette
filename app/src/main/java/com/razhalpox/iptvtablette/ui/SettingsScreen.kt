@@ -543,7 +543,7 @@ private fun PlayerSection(vm: AppViewModel) {
     ) { vm.setAutoNextEpisodePref(it) }
     SetChoice(
         "Génériques",
-        "Pour les épisodes connus de TheIntroDB : passer le générique de début ou le résumé, et lancer l'épisode suivant dès le générique de fin.",
+        "Le résumé, le générique de début et celui de fin, quand leur minutage est connu. S'il y a une scène après le générique de fin, on y va directement.",
         listOf("Bouton « Passer »", "Automatique", "Désactivé"), vm.skipIntroMode.coerceIn(0, 2),
     ) { vm.setSkipIntroModePref(it) }
     Group("Moteur de lecture")
@@ -829,7 +829,7 @@ private fun AboutSection(vm: AppViewModel) {
             )
         }
     }
-    SetInfo("Repères de générique", "TheIntroDB (theintrodb.org)")
+    SetInfo("Repères de générique", "TheIntroDB (theintrodb.org) et IntroDB (introdb.app)")
 }
 
 private fun keyName(code: Int): String =

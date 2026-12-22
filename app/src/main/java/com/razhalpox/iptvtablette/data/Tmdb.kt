@@ -243,6 +243,11 @@ object Tmdb {
             .distinctBy { (if (it.isTv) "tv" else "m") + it.tmdbId }
     }
 
+    /** Identifiant IMDb d'une série (« tt0903747 »), ou null. */
+    suspend fun imdbId(key: String, tvId: Int): String? = withContext(Dispatchers.IO) {
+        get("${API}tv/$tvId/external_ids", key).optString("imdb_id").takeIf { it.startsWith("tt") }
+    }
+
     /** Fiche détaillée : résumé, image, casting, bande-annonce. */
     suspend fun details(key: String, id: Int, tv: Boolean): TmdbDetails = withContext(Dispatchers.IO) {
         val o = get(
