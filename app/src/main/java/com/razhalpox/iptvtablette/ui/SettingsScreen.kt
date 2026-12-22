@@ -102,7 +102,11 @@ fun SettingsScreen(vm: AppViewModel) {
         // Téléphone : rubriques en onglets en haut, contenu en dessous
         Column(Modifier.fillMaxSize()) {
             Text("Réglages", fontSize = 26.sp, fontWeight = FontWeight.Bold, color = Color.White, modifier = Modifier.padding(start = 16.dp, top = 14.dp, bottom = 4.dp))
+            // La rubrique choisie reste entière à l'écran
+            val tabs = androidx.compose.foundation.lazy.rememberLazyListState()
+            LaunchedEffect(section) { tabs.animateScrollToItem((section.ordinal - 1).coerceAtLeast(0)) }
             androidx.compose.foundation.lazy.LazyRow(
+                state = tabs,
                 contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 12.dp, vertical = 8.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
@@ -149,7 +153,7 @@ fun SettingsScreen(vm: AppViewModel) {
                         .then(if (sel) Modifier.focusRequester(sectionFocus) else Modifier)
                         .then(if (sel) Modifier.selection(14.dp, 12.dp) else Modifier.clip(RoundedCornerShape(14.dp)))
                         .clickable { section = s }
-                        .padding(horizontal = 16.dp, vertical = 15.dp),
+                        .padding(horizontal = 16.dp, vertical = 13.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Icon(s.icon, contentDescription = null, tint = if (sel) Color.White else Color(0xFFDCE3EC), modifier = Modifier.size(24.dp))
@@ -275,7 +279,7 @@ private fun SetAction(title: String, subtitle: String? = null, danger: Boolean =
 @Composable
 private fun SetInfo(label: String, value: String) {
     Row(Modifier.padding(vertical = 3.dp)) {
-        Text(label, color = TextDim, fontSize = 15.sp, modifier = Modifier.width(if (LocalIsPhone.current) 140.dp else 170.dp))
+        Text(label, color = TextDim, fontSize = 15.sp, modifier = Modifier.width(if (LocalIsPhone.current) 150.dp else 190.dp).padding(end = 12.dp))
         Text(value, fontSize = 15.sp, modifier = Modifier.weight(1f))
     }
 }
@@ -463,7 +467,7 @@ private fun AppearanceSection(vm: AppViewModel) {
             color = Color(0xFFC9D1DC), fontSize = 14.sp, lineHeight = 20.sp, modifier = Modifier.padding(top = 2.dp),
         )
         Spacer(Modifier.height(10.dp))
-        androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(3.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             ACCENTS.forEachIndexed { i, (name, color) ->
                 val sel = vm.accentIndex == i
                 Column(
@@ -471,8 +475,8 @@ private fun AppearanceSection(vm: AppViewModel) {
                     modifier = Modifier
                         .clip(RoundedCornerShape(14.dp))
                         .clickable { vm.setAccentPref(i) }
-                        .widthIn(min = 68.dp)
-                        .padding(horizontal = 6.dp, vertical = 8.dp),
+                        .widthIn(min = 62.dp)
+                        .padding(horizontal = 4.dp, vertical = 8.dp),
                 ) {
                     Box(
                         Modifier

@@ -161,7 +161,6 @@ private fun iconFor(t: Tab): ImageVector = when (t) {
     Tab.HOME -> Icons.Filled.Home
     Tab.LIVE -> Icons.Filled.LiveTv
     Tab.SPORT -> Icons.Filled.EmojiEvents
-    Tab.GUIDE -> Icons.Filled.DateRange
     Tab.MOVIES -> Icons.Filled.Movie
     Tab.SERIES -> Icons.Filled.Tv
     Tab.FAVORITES -> Icons.Filled.Star
@@ -275,7 +274,6 @@ private fun MainContent(vm: AppViewModel, tabHolder: androidx.compose.runtime.sa
                     when (vm.tab) {
                         Tab.HOME -> HomeScreen(vm)
                         Tab.LIVE -> LiveScreen(vm)
-                        Tab.GUIDE -> GuideScreen(vm)
                         Tab.MOVIES -> MoviesScreen(vm)
                         Tab.SERIES -> SeriesScreen(vm)
                         Tab.SPORT -> SportScreen(vm)
@@ -300,7 +298,7 @@ private fun PhoneTabBar(vm: AppViewModel) {
             .padding(horizontal = 2.dp, vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Tab.entries.filter { it != Tab.GUIDE }.forEach { t ->
+        Tab.entries.forEach { t ->
             val sel = vm.tab == t
             Column(
                 Modifier
@@ -361,7 +359,6 @@ private fun SideRail(vm: AppViewModel) {
             val tabFocus = remember { androidx.compose.ui.focus.FocusRequester() }
             // Au lancement, la sélection est sur la rubrique en cours (en revenant d'une fiche, elle retourne sur la fiche)
             LaunchedEffect(Unit) { if (isTv && vm.returnTo == null) tabFocus.requestWhenReady() }
-            // L'onglet Guide TV n'est plus dans le menu : le guide s'ouvre depuis une chaîne (OK)
             // Les rubriques défilent si l'écran est peu haut (petite tablette, texte très grand)
             Column(
                 Modifier
@@ -369,7 +366,7 @@ private fun SideRail(vm: AppViewModel) {
                     .verticalScroll(androidx.compose.foundation.rememberScrollState())
                     .padding(top = 18.dp, bottom = 12.dp)
             ) {
-            Tab.entries.filter { it != Tab.GUIDE }.forEach { t ->
+            Tab.entries.forEach { t ->
                 val sel = vm.tab == t
                 val shape = RoundedCornerShape(14.dp)
                 Row(
@@ -383,7 +380,7 @@ private fun SideRail(vm: AppViewModel) {
                             if (t in COLLAPSING_TABS) vm.railCollapsed = true
                             if (isTv) vm.focusContent++
                         }
-                        .padding(horizontal = 12.dp, vertical = 13.dp),
+                        .padding(start = 12.dp, end = 4.dp, top = 13.dp, bottom = 13.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Icon(
@@ -391,7 +388,7 @@ private fun SideRail(vm: AppViewModel) {
                         tint = if (sel) Color.White else Color(0xFFDCE3EC),
                         modifier = Modifier.size(24.dp),
                     )
-                    Spacer(Modifier.width(12.dp))
+                    Spacer(Modifier.width(10.dp))
                     Text(
                         t.label, fontSize = 14.sp, maxLines = 2, lineHeight = 17.sp,
                         color = if (sel) Color.White else TextMain,

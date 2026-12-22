@@ -140,11 +140,12 @@ fun PosterCard(
                 )
             }
             langTag(title)?.let { tag ->
-                val tabShape = RoundedCornerShape(bottomStart = 8.dp, bottomEnd = 8.dp)
+                // En bas : en haut, la note la recouvrait
+                val tabShape = RoundedCornerShape(topStart = 8.dp, topEnd = 8.dp)
                 Text(
                     tag, fontSize = 11.sp, color = TextMain, fontWeight = FontWeight.Bold, letterSpacing = 1.sp,
                     modifier = Modifier
-                        .align(Alignment.TopCenter)
+                        .align(Alignment.BottomCenter)
                         .clip(tabShape)
                         .background(Petrol.copy(alpha = 0.92f))
                         .border(1.dp, AccentBright.copy(alpha = 0.55f), tabShape)

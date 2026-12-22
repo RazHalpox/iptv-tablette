@@ -81,6 +81,10 @@ private fun ratingBadge(r: String): String? {
 private val yearRegex = Regex("(19|20)\\d{2}")
 private fun yearOf(date: String): String? = yearRegex.find(date)?.value
 
+/** « 2026  ·  Action, Aventure  ·  1 h 52  ·  ★ 7,4 » ; la durée et la note ne se coupent pas en fin de ligne. */
+private fun metaLine(year: String?, genre: String, duration: String, rating: String?): String =
+    listOfNotNull(year, genre.ifBlank { null }, duration.ifBlank { null }?.replace(' ', '\u00A0'), rating?.replace(' ', '\u00A0')).joinToString("  ·  ")
+
 // ===================== Films =====================
 
 @Composable
@@ -178,8 +182,8 @@ private fun Backdrop(url: String?) {
                 .fillMaxSize()
                 .background(
                     Brush.horizontalGradient(
-                        0f to Bg.copy(alpha = 0.96f), 0.38f to Bg.copy(alpha = 0.82f),
-                        0.7f to Bg.copy(alpha = 0.35f), 1f to Bg.copy(alpha = 0.2f),
+                        0f to Bg.copy(alpha = 0.96f), 0.4f to Bg.copy(alpha = 0.84f),
+                        0.72f to Bg.copy(alpha = 0.5f), 1f to Bg.copy(alpha = 0.28f),
                     )
                 )
         )
@@ -190,6 +194,12 @@ private fun Backdrop(url: String?) {
         )
     }
 }
+
+/** Texte posé sur l'image de fond : une ombre le garde lisible même sur un ciel clair. */
+@Composable
+private fun onImage(): androidx.compose.ui.text.TextStyle = androidx.compose.material3.LocalTextStyle.current.copy(
+    shadow = androidx.compose.ui.graphics.Shadow(Color.Black.copy(alpha = 0.85f), androidx.compose.ui.geometry.Offset(0f, 2f), 12f),
+)
 
 /** Grande affiche avec contour cyan lumineux. */
 @Composable
@@ -237,18 +247,13 @@ fun MovieDetailScreen(vm: AppViewModel, movie: Movie) {
 
     val phone = LocalIsPhone.current
     val details: @Composable androidx.compose.foundation.layout.ColumnScope.() -> Unit = {
-                Text(movie.name, fontSize = if (phone) 26.sp else 36.sp, lineHeight = if (phone) 32.sp else 42.sp, fontWeight = FontWeight.Bold, color = Color.White)
+                Text(movie.name, fontSize = if (phone) 26.sp else 36.sp, lineHeight = if (phone) 32.sp else 42.sp, fontWeight = FontWeight.Bold, color = Color.White, style = onImage())
                 val i = info
                 if (i == null) {
                     CircularProgressIndicator(color = Accent)
                 } else {
-                    val meta = listOfNotNull(
-                        yearOf(i.releaseDate),
-                        i.genre.ifBlank { null },
-                        i.duration.ifBlank { null },
-                        ratingBadge(i.rating.ifBlank { movie.rating }),
-                    ).joinToString("  ·  ")
-                    if (meta.isNotBlank()) Text(meta, color = AccentBright, fontSize = 18.sp, fontWeight = FontWeight.Medium)
+                    val meta = metaLine(yearOf(i.releaseDate), i.genre, i.duration, ratingBadge(i.rating.ifBlank { movie.rating }))
+                    if (meta.isNotBlank()) Text(meta, color = AccentBright, fontSize = if (phone) 16.sp else 18.sp, lineHeight = 25.sp, fontWeight = FontWeight.Medium, style = onImage())
                 }
                 if (versions.size > 1) {
                     Text("Version", color = TextDim, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
@@ -296,14 +301,14 @@ fun MovieDetailScreen(vm: AppViewModel, movie: Movie) {
                     }
                 }
                 info?.let { i ->
-                    if (i.plot.isNotBlank()) Text(i.plot, fontSize = 18.sp, color = Color(0xFFE6EBF2), lineHeight = 27.sp)
-                    if (i.director.isNotBlank()) Text("Réalisation : ${i.director}", color = Color(0xFFC9D1DC), fontSize = 16.sp)
-                    if (i.cast.isNotBlank() && extra?.cast.isNullOrEmpty()) Text("Avec : ${i.cast}", color = Color(0xFFC9D1DC), fontSize = 16.sp)
+                    if (i.plot.isNotBlank()) Text(i.plot, fontSize = if (phone) 16.sp else 18.sp, color = Color(0xFFE6EBF2), lineHeight = if (phone) 24.sp else 27.sp, style = onImage())
+                    if (i.director.isNotBlank()) Text("Réalisation : ${i.director}", color = Color(0xFFC9D1DC), fontSize = 16.sp, style = onImage())
+                    if (i.cast.isNotBlank() && extra?.cast.isNullOrEmpty()) Text("Avec : ${i.cast}", color = Color(0xFFC9D1DC), fontSize = 16.sp, lineHeight = 23.sp, style = onImage())
                 }
                 // Résumé TMDB si le fournisseur n'en donne pas
                 val ov = extra?.overview.orEmpty()
                 if (info != null && info?.plot.isNullOrBlank() && ov.isNotBlank()) {
-                    Text(ov, fontSize = 18.sp, color = Color(0xFFE6EBF2), lineHeight = 27.sp)
+                    Text(ov, fontSize = if (phone) 16.sp else 18.sp, color = Color(0xFFE6EBF2), lineHeight = if (phone) 24.sp else 27.sp, style = onImage())
                 }
                 extra?.cast?.takeIf { it.isNotEmpty() }?.let { CastRow(vm, it, big = true) }
     }
@@ -485,256 +490,30 @@ fun SeriesDetailScreen(vm: AppViewModel, series: Series) {
                     Spacer(Modifier.height(10.dp))
                     GlowPoster(info?.cover ?: series.cover, series.name, Modifier.width(posterWidth))
                     Spacer(Modifier.height(20.dp))
-                    resumeTarget?.let { t ->
-                        PrimaryButton(
-                            t.label, { vm.playEpisode(series, t.episode, "resume") }, icon = Icons.Filled.PlayArrow, height = 50.dp,
-                            modifier = Modifier.fillMaxWidth().focusRequester(mainFocus).returnFocus(vm, "resume"),
-                        )
-                        Spacer(Modifier.height(12.dp))
-                    }
-                    GhostButton(
-                        if (fav) "Dans mes favoris" else "Ajouter aux favoris",
-                        { vm.toggleFavorite(series.key) },
-                        icon = if (fav) Icons.Filled.Star else Icons.Filled.StarBorder,
-                        accent = true, height = 50.dp,
-                        modifier = Modifier.fillMaxWidth(),
-                    )
-                    extra?.trailerKey?.let { k ->
-                        val ctx = androidx.compose.ui.platform.LocalContext.current
-                        Spacer(Modifier.height(12.dp))
-                        GhostButton("Bande-annonce", { openTrailer(ctx, k) }, icon = Icons.Filled.Movie, height = 50.dp, modifier = Modifier.fillMaxWidth())
-                    }
-                    if (extra != null) {
-                        Spacer(Modifier.height(12.dp))
-                        GhostButton(
-                            "Séries similaires", { vm.navigate(Screen.Similar(series = series), "similar") },
-                            icon = Icons.Filled.AutoAwesome, height = 50.dp, modifier = Modifier.fillMaxWidth().returnFocus(vm, "similar"),
-                        )
-                    }
-                }
-                Spacer(Modifier.width(40.dp))
-                val i = info
-                val seasons = i?.seasons?.keys?.toList().orEmpty()
-                val idx = seasonIdx.coerceIn(0, (seasons.size - 1).coerceAtLeast(0))
-                val episodes = if (i == null || seasons.isEmpty()) emptyList() else i.seasons[seasons[idx]] ?: emptyList()
-                // Une seule liste qui défile : le titre, le résumé et le casting remontent et disparaissent
-                // pour laisser la place aux épisodes ; la ligne des saisons reste collée en haut.
-                // La barre des saisons n'a pas de fond au repos ; un léger dégradé apparaît seulement
-                // quand elle reste collée en haut et que les épisodes passent dessous.
-                val pinned by remember { androidx.compose.runtime.derivedStateOf { listState.firstVisibleItemIndex >= FIRST_EPISODE - 1 } }
-                val barAlpha by androidx.compose.animation.core.animateFloatAsState(if (pinned) 1f else 0f, label = "barre")
-                LazyColumn(Modifier.weight(1f).fillMaxSize(), state = listState) {
-                    item { Spacer(Modifier.height(48.dp)) }
-                    item {
-                        Text(series.name, fontSize = 34.sp, lineHeight = 40.sp, fontWeight = FontWeight.Bold, color = Color.White)
-                    }
-                    when {
-                        failed -> item { EpisodesFailed(Modifier.focusRequester(mainFocus)) { attempt++ } }
-                        i == null -> item { CircularProgressIndicator(color = Accent, modifier = Modifier.padding(16.dp)) }
-                        else -> {
-                            item {
-                                Column {
-                                    val meta = listOfNotNull(
-                                        yearOf(i.releaseDate), i.genre.ifBlank { null }, ratingBadge(i.rating),
-                                    ).joinToString("  ·  ")
-                                    if (meta.isNotBlank()) Text(meta, color = AccentBright, fontSize = 18.sp, fontWeight = FontWeight.Medium, modifier = Modifier.padding(top = 6.dp))
-                                    val plot = i.plot.ifBlank { extra?.overview.orEmpty() }
-                                    if (plot.isNotBlank()) PlotText(plot, 4, 17.sp, 25.sp, Modifier.padding(vertical = 10.dp))
-                                    extra?.cast?.takeIf { it.isNotEmpty() }?.let { CastRow(vm, it, big = false) }
-                                }
-                            }
-                            if (seasons.isEmpty()) {
-                                item { Text("Aucun épisode disponible.", color = TextDim, fontSize = 16.sp, modifier = Modifier.padding(top = 12.dp)) }
-                            } else {
-                                stickyHeader {
-                                    Row(
-                                        Modifier
-                                            .fillMaxWidth()
-                                            .drawBehind {
-                                                if (barAlpha > 0f) drawRect(
-                                                    androidx.compose.ui.graphics.Brush.verticalGradient(
-                                                        0f to Bg.copy(alpha = 0.92f * barAlpha),
-                                                        0.7f to Bg.copy(alpha = 0.75f * barAlpha),
-                                                        1f to Color.Transparent,
-                                                    ),
-                                                )
-                                            }
-                                            .padding(bottom = 6.dp),
-                                        verticalAlignment = Alignment.CenterVertically,
-                                    ) { SeasonRow(seasons, idx, onSeason) }
-                                }
-                                itemsIndexed(episodes, key = { _, e -> e.id }) { n, e ->
-                                    EpisodeRow(
-                                        vm, series, e,
-                                        if (n == 0 && resumeTarget == null) Modifier.focusRequester(mainFocus) else Modifier,
-                                    )
-                                }
-                                item { Spacer(Modifier.height(24.dp)) }
-                            }
-                        }
-                    }
-                }
-            }
-        }
-    }
-}
-
-/** Ligne des saisons ; elle s'ouvre sur la saison en cours, même si c'est la quinzième. */
-@Composable
-private fun SeasonRow(seasons: List<Int>, current: Int, onSeason: (Int) -> Unit) {
-    val state = androidx.compose.foundation.lazy.rememberLazyListState(initialFirstVisibleItemIndex = (current - 1).coerceAtLeast(0))
-    LazyRow(
-        state = state,
-        contentPadding = PaddingValues(vertical = 10.dp, horizontal = 4.dp),
-        horizontalArrangement = Arrangement.spacedBy(10.dp),
-        modifier = Modifier.fillMaxWidth(),
-    ) {
-        items(seasons.size) { k -> NxChip(seasonLabel(seasons[k]), { onSeason(k) }, filled = k == current) }
-    }
-}
-
-/** Un épisode de la liste : image, numéro et titre, durée, reprise, résumé. */
-@Composable
-private fun EpisodeRow(vm: AppViewModel, series: Series, e: com.razhalpox.iptvtablette.data.Episode, modifier: Modifier = Modifier) {
-    val phone = LocalIsPhone.current
-    val from = FROM_EPISODE + e.id
-    val resume = remember(e.id) { vm.prefs.getResume("ep:${e.id}") }
-    // Le nom de la série et « S01E03 », souvent répétés dans le titre par le fournisseur, prenaient toute la place
-    val title = remember(e.id, e.title) { com.razhalpox.iptvtablette.data.Tmdb.episodeTitle(e.title, series.name) }
-    Column(modifier) {
-        Row(
-            Modifier
-                .fillMaxWidth()
-                .returnFocus(vm, from)
-                .clip(RoundedCornerShape(10.dp))
-                .clickable { vm.playEpisode(series, e, from) }
-                .padding(horizontal = if (phone) 0.dp else 8.dp, vertical = 8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            val thumbShape = RoundedCornerShape(12.dp)
-            Box(
-                Modifier
-                    .width(if (phone) 140.dp else 210.dp)
-                    .aspectRatio(16f / 9f)
-                    .clip(thumbShape)
-                    .background(Surface2)
-                    .border(1.dp, Color.White.copy(alpha = 0.12f), thumbShape),
-                contentAlignment = Alignment.Center,
-            ) {
-                if (!e.image.isNullOrBlank()) {
-                    AsyncImage(model = e.image, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
-                }
-                Box(
-                    Modifier
-                        .align(Alignment.BottomEnd)
-                        .padding(8.dp)
-                        .size(if (phone) 30.dp else 36.dp)
-                        .clip(androidx.compose.foundation.shape.CircleShape)
-                        .background(Color.Black.copy(alpha = 0.65f)),
-                    contentAlignment = Alignment.Center,
-                ) { Icon(Icons.Filled.PlayArrow, contentDescription = null, tint = Color.White, modifier = Modifier.size(if (phone) 20.dp else 24.dp)) }
-            }
-            Spacer(Modifier.width(if (phone) 12.dp else 20.dp))
-            Column(Modifier.weight(1f)) {
-                Text(
-                    if (title.isEmpty()) "Épisode ${e.number}" else "${e.number}. $title",
-                    fontSize = if (phone) 15.sp else 18.sp, lineHeight = if (phone) 20.sp else 24.sp, fontWeight = FontWeight.SemiBold,
-                    maxLines = if (phone) 2 else 1, overflow = TextOverflow.Ellipsis, color = Color.White,
-                )
-                if (e.duration.isNotBlank()) Text(e.duration, color = Color(0xFFC9D1DC), fontSize = if (phone) 13.sp else 14.sp)
-                if (resume > 0) Text("Reprendre à ${formatDuration(resume)}", color = AccentBright, fontSize = if (phone) 13.sp else 14.sp)
-                if (!phone && e.plot.isNotBlank()) {
-                    Text(e.plot, color = Color(0xFFC9D1DC), fontSize = 15.sp, lineHeight = 21.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                }
-            }
-        }
-        HorizontalDivider(color = Separator)
-    }
-}
-
-/** Épisodes impossibles à charger (serveur en panne, réseau coupé) : un bouton pour réessayer sans quitter la fiche. */
-@Composable
-private fun EpisodesFailed(modifier: Modifier = Modifier, onRetry: () -> Unit) {
-    Column(Modifier.padding(top = 14.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-        Text("Impossible de charger les épisodes.", color = Color(0xFFFF8A8A), fontSize = 16.sp)
-        PrimaryButton("Réessayer", onRetry, modifier, icon = Icons.Filled.Replay, height = 50.dp)
-    }
-}
-
-/** Résumé coupé à [lines] lignes : un appui dessus l'ouvre en entier. */
-@Composable
-private fun PlotText(
-    text: String,
-    lines: Int,
-    fontSize: androidx.compose.ui.unit.TextUnit,
-    lineHeight: androidx.compose.ui.unit.TextUnit,
-    modifier: Modifier = Modifier,
-) {
-    var open by rememberSaveable(text) { mutableStateOf(false) }
-    var cut by remember(text) { mutableStateOf(false) }
-    Text(
-        text, fontSize = fontSize, lineHeight = lineHeight, color = Color(0xFFE6EBF2),
-        maxLines = if (open) Int.MAX_VALUE else lines, overflow = TextOverflow.Ellipsis,
-        onTextLayout = { if (!open) cut = it.hasVisualOverflow },
-        modifier = modifier.then(if (cut || open) Modifier.clip(RoundedCornerShape(8.dp)).clickable { open = !open } else Modifier),
-    )
-}
-
-/** Fiche d'une série sur téléphone : tout dans une seule liste qui défile (affiche, infos, saisons, épisodes). */
-@Composable
-private fun SeriesDetailPhone(
-    vm: AppViewModel,
-    series: Series,
-    info: SeriesInfo?,
-    failed: Boolean,
-    onRetry: () -> Unit,
-    extra: com.razhalpox.iptvtablette.data.TmdbDetails?,
-    fav: Boolean,
-    seasonIdx: Int,
-    onSeason: (Int) -> Unit,
-    resumeTarget: AppViewModel.ResumeTarget?,
-    listState: androidx.compose.foundation.lazy.LazyListState,
-) {
-    Box(Modifier.fillMaxSize()) {
-        Backdrop(info?.backdrop ?: extra?.backdrop ?: series.cover)
-        LazyColumn(Modifier.fillMaxSize(), state = listState, contentPadding = PaddingValues(16.dp)) {
-            item {
-                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    DetailHeader { vm.back() }
-                    Row(verticalAlignment = Alignment.Top) {
-                        GlowPoster(info?.cover ?: series.cover, series.name, Modifier.width(130.dp))
-                        Spacer(Modifier.width(16.dp))
-                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                            Text(series.name, fontSize = 22.sp, lineHeight = 27.sp, fontWeight = FontWeight.Bold, color = Color.White)
-                            info?.let { i ->
-                                val meta = listOfNotNull(yearOf(i.releaseDate), i.genre.ifBlank { null }, ratingBadge(i.rating)).joinToString("  ·  ")
-                                if (meta.isNotBlank()) Text(meta, color = AccentBright, fontSize = 14.sp, fontWeight = FontWeight.Medium)
-                            }
-                        }
-                    }
-                    resumeTarget?.let { t ->
-                        PrimaryButton(
+                    // Reprendre + étoile, puis les deux autres boutons côte à côte (ils prenaient quatre lignes)
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        val t = resumeTarget
+                        if (t != null) PrimaryButton(
                             t.label, { vm.playEpisode(series, t.episode, "resume") },
-                            icon = Icons.Filled.PlayArrow, height = 50.dp, modifier = Modifier.fillMaxWidth(),
-                        )
+                            icon = Icons.Filled.PlayArrow, height = 50.dp, modifier = Modifier.weight(1f),
+                        ) else Spacer(Modifier.weight(1f))
+                        IconButton(onClick = { vm.toggleFavorite(series.key) }, modifier = Modifier.padding(start = 8.dp).size(52.dp)) {
+                            Icon(
+                                if (fav) Icons.Filled.Star else Icons.Filled.StarBorder,
+                                contentDescription = if (fav) "Retirer des favoris" else "Ajouter aux favoris",
+                                tint = if (fav) Color(0xFFFFC94D) else Color.White, modifier = Modifier.size(32.dp),
+                            )
+                        }
                     }
-                    androidx.compose.foundation.layout.FlowRow(
-                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    if (extra != null) androidx.compose.foundation.layout.FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
                         verticalArrangement = Arrangement.spacedBy(10.dp),
                     ) {
-                        GhostButton(
-                            if (fav) "Dans mes favoris" else "Ajouter aux favoris",
-                            { vm.toggleFavorite(series.key) },
-                            icon = if (fav) Icons.Filled.Star else Icons.Filled.StarBorder,
-                            accent = true, height = 48.dp,
-                        )
-                        extra?.trailerKey?.let { k ->
+                        extra.trailerKey?.let { k ->
                             val ctx = androidx.compose.ui.platform.LocalContext.current
-                            GhostButton("Bande-annonce", { openTrailer(ctx, k) }, icon = Icons.Filled.Movie, height = 48.dp)
+                            GhostButton("Bande-annonce", { openTrailer(ctx, k) }, icon = Icons.Filled.Movie, height = 44.dp)
                         }
-                        if (extra != null) {
-                            GhostButton("Séries similaires", { vm.navigate(Screen.Similar(series = series)) }, icon = Icons.Filled.AutoAwesome, height = 48.dp)
-                        }
+                        GhostButton("Séries similaires", { vm.navigate(Screen.Similar(series = series)) }, icon = Icons.Filled.AutoAwesome, height = 44.dp)
                     }
                     val plot = info?.plot?.ifBlank { extra?.overview.orEmpty() } ?: extra?.overview.orEmpty()
                     if (plot.isNotBlank()) PlotText(plot, 5, 15.sp, 22.sp)

@@ -17,7 +17,10 @@ class MainActivity : ComponentActivity() {
         if (com.razhalpox.iptvtablette.ui.isPhoneDevice(this)) {
             requestedOrientation = android.content.pm.ActivityInfo.SCREEN_ORIENTATION_USER_PORTRAIT
         }
-        enableEdgeToEdge()
+        // L'appli est toujours sombre : heure, Wi-Fi et batterie en blanc, même si la tablette est en mode clair
+        // (sinon ils s'affichaient en noir sur noir)
+        val dark = androidx.activity.SystemBarStyle.dark(android.graphics.Color.TRANSPARENT)
+        enableEdgeToEdge(dark, dark)
         com.razhalpox.iptvtablette.data.Images.install(this)
         setContent {
             AppTheme {

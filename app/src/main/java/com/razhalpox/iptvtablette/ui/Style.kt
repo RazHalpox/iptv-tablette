@@ -174,16 +174,16 @@ fun GhostButton(
             .background(if (accent) Accent.copy(alpha = 0.06f) else Color.White.copy(alpha = 0.08f))
             .border(if (accent) 1.5.dp else 1.dp, if (accent) AccentBright.copy(alpha = 0.8f) else Color.White.copy(alpha = 0.22f), shape)
             .pillClickable(onClick)
-            .padding(horizontal = 24.dp),
+            .padding(horizontal = if (height < 46.dp) 15.dp else 24.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = androidx.compose.foundation.layout.Arrangement.Center,
     ) {
         if (icon != null) {
-            Icon(icon, contentDescription = null, tint = fg, modifier = Modifier.size(24.dp))
-            Spacer(Modifier.width(10.dp))
+            Icon(icon, contentDescription = null, tint = fg, modifier = Modifier.size(if (height < 46.dp) 20.dp else 24.dp))
+            Spacer(Modifier.width(if (height < 46.dp) 7.dp else 10.dp))
         }
         Text(
-            text, color = fg, fontSize = 17.sp, fontWeight = FontWeight.Medium,
+            text, color = fg, fontSize = if (height < 46.dp) 15.sp else 17.sp, fontWeight = FontWeight.Medium,
             maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
         )
     }

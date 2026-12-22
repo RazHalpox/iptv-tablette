@@ -101,7 +101,7 @@ object PlayerFactory {
 }
 
 /** Applique le style choisi (fond, taille, couleur…) aux sous-titres, en ignorant celui imposé par le fichier. */
-fun applySubtitleStyle(view: PlayerView, s: SubtitleStyle) {
+fun applySubtitleStyle(view: PlayerView, s: SubtitleStyle, lift: Float = 0f) {
     val sv = view.subtitleView ?: return
     val fg = when (s.color) {
         1 -> 0xFFFFE14D.toInt()
@@ -127,7 +127,7 @@ fun applySubtitleStyle(view: PlayerView, s: SubtitleStyle) {
         )
     )
     sv.setFractionalTextSize(SubtitleView.DEFAULT_TEXT_SIZE_FRACTION * factor)
-    sv.setBottomPaddingFraction(if (s.raised) 0.16f else SubtitleView.DEFAULT_BOTTOM_PADDING_FRACTION)
+    sv.setBottomPaddingFraction(maxOf(lift, if (s.raised) 0.16f else SubtitleView.DEFAULT_BOTTOM_PADDING_FRACTION))
 }
 
 class TrackOption(val label: String, val group: Tracks.Group, val index: Int, val selected: Boolean)
@@ -140,7 +140,10 @@ object TrackHelper {
             if (g.type != type) continue
             for (i in 0 until g.length) {
                 if (!g.isTrackSupported(i)) continue
-                out.add(TrackOption(labelOf(g.getTrackFormat(i), out.size + 1), g, i, g.isTrackSelected(i)))
+                val name = labelOf(g.getTrackFormat(i), out.size + 1, type)
+                // Deux pistes identiques : on les numérote pour les distinguer
+                val same = out.count { it.label == name || it.label.startsWith("$name (") }
+                out.add(TrackOption(if (same > 0) "$name (${same + 1})" else name, g, i, g.isTrackSelected(i)))
             }
         }
         return out
@@ -162,7 +165,24 @@ object TrackHelper {
     fun isDisabled(player: Player, type: Int): Boolean =
         player.trackSelectionParameters.disabledTrackTypes.contains(type)
 
-    private fun labelOf(f: Format, n: Int): String {
+    /** Nom courant d'un format audio (« MP4A-LATM » ou « EAC3-JOC » ne parlent à personne). */
+    private fun audioName(mime: String?): String = when (mime?.lowercase()?.substringBefore(';')) {
+        null -> ""
+        "audio/mp4a-latm", "audio/aac" -> "AAC"
+        "audio/ac3" -> "Dolby Digital"
+        "audio/eac3" -> "Dolby Digital+"
+        "audio/eac3-joc" -> "Dolby Atmos"
+        "audio/ac4" -> "Dolby AC-4"
+        "audio/true-hd" -> "Dolby TrueHD"
+        "audio/vnd.dts" -> "DTS"
+        "audio/vnd.dts.hd" -> "DTS-HD"
+        "audio/mpeg" -> "MP3"
+        "audio/mpeg-l1", "audio/mpeg-l2" -> "MP2"
+        "audio/raw" -> "PCM"
+        else -> mime.substringAfter('/').uppercase()
+    }
+
+    private fun labelOf(f: Format, n: Int, type: Int): String {
         val parts = ArrayList<String>()
         val lang = f.language
         if (!lang.isNullOrBlank() && lang != "und") {
@@ -170,8 +190,10 @@ object TrackHelper {
             parts.add(name.replaceFirstChar { it.uppercase() }.ifBlank { lang })
         }
         if (!f.label.isNullOrBlank()) parts.add(f.label!!)
-        val codec = f.sampleMimeType?.substringAfter('/')?.uppercase()
-        if (!codec.isNullOrBlank()) parts.add(codec)
+        if (type == C.TRACK_TYPE_TEXT) {
+            if (f.selectionFlags and C.SELECTION_FLAG_FORCED != 0) parts.add("forcés")
+            if (f.roleFlags and (C.ROLE_FLAG_CAPTION or C.ROLE_FLAG_DESCRIBES_MUSIC_AND_SOUND) != 0) parts.add("malentendants")
+        } else audioName(f.sampleMimeType).takeIf { it.isNotEmpty() }?.let { parts.add(it) }
         if (f.channelCount != Format.NO_VALUE && f.channelCount > 0) {
             parts.add(
                 when (f.channelCount) {

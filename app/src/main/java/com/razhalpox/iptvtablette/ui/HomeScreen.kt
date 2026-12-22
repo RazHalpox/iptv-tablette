@@ -375,7 +375,7 @@ private fun HeroBanner(vm: AppViewModel, hero: List<HeroItem>) {
                         val m = h.movie
                         val se = h.series
                         val label = when {
-                            se != null -> "Voir les épisodes"
+                            se != null -> if (phone) "Épisodes" else "Voir les épisodes"
                             m != null && vm.prefs.getResume(m.key) > 0 -> "Reprendre"
                             else -> "Lecture"
                         }

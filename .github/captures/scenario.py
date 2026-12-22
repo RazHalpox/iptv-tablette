@@ -200,14 +200,33 @@ def connect_touch():
     time.sleep(4)
 
 
+def rubric(label, phone, wait=3):
+    """Revient à l'écran principal si besoin, puis ouvre une rubrique du menu."""
+    for _ in range(4):
+        if find("Réglages", True) or find("Menu principal", True):
+            break
+        key("back", wait=1.5)
+    if not phone and not find("Réglages", True):
+        tap("Menu principal", exact=True)
+    tap(label, exact=True, wait=wait)
+
+
+def show_controls():
+    """Lecteur : fait apparaître les commandes si elles sont masquées."""
+    w, h = size()
+    if not find("Infos techniques"):
+        sh(f"input tap {w // 2} {int(h * 0.3)}")
+        time.sleep(0.7)
+
+
 def touch_common(phone):
     shot("accueil", 2)
     for i in range(3):
         scroll(0.75)
         shot(f"accueil_{i + 2}", 1.5)
     # TV en direct
-    tap("TV" if phone else "TV en direct", exact=True)
-    shot("tv_liste", 3)
+    rubric("TV" if phone else "TV en direct", phone)
+    shot("tv_liste")
     tap("Affichage en vignettes")
     shot("tv_vignettes", 1.5)
     tap("Affichage en liste")
@@ -216,51 +235,48 @@ def touch_common(phone):
     tap("Nouveau groupe avec")
     shot("nouveau_groupe", 1.5)
     type_text("Mes chaines")
-    key("back")
-    tap("Créer", exact=True)
+    sh("input keyevent 66")
+    shot("groupe_cree", 1.5)
     if phone:
         tap("Choisir la catégorie")
         shot("categories")
         key("back")
     # Lecteur en direct
-    tap("Une FHD", wait=4)
-    shot("lecteur_direct", 1)
+    tap("Une FHD", wait=5)
+    show_controls()
+    shot("lecteur_direct", 0.3)
     tap("Liste des chaînes", required=False)
     shot("lecteur_liste_chaines", 1.5)
-    key("back")
-    w, h = size()
-    if not find("Guide TV"):
-        sh(f"input tap {w // 2} {h // 2}")
-        time.sleep(0.8)
+    key("back", wait=1)
+    show_controls()
     tap("Guide TV", required=False)
     shot("lecteur_guide", 2)
-    key("back", "back")
-    time.sleep(1.5)
-    if not find("Sport"):
-        key("back")
-    # Chaîne en panne
-    scroll(0.4)
-    if tap("Neuf HD", required=False) or tap("Huit HD", required=False):
-        time.sleep(26)
-        shot("lecteur_erreur", 0.5)
-        key("back")
-        time.sleep(1.5)
-        if not find("Sport"):
-            key("back")
+    w, h = size()
+    sh(f"input swipe {int(w * 0.8)} {int(h * 0.8)} {int(w * 0.45)} {int(h * 0.8)} 500")
+    shot("lecteur_guide_plus_tard", 1)
+    key("back", wait=1.5)
+    # Chaîne en panne : message et boutons
+    rubric("TV" if phone else "TV en direct", phone, wait=2)
+    for _ in range(4):
+        if find("Neuf HD"):
+            break
+        scroll(0.35)
+    if tap("Neuf HD", required=False):
+        time.sleep(58)
+        shot("lecteur_erreur", 0.3)
+        tap("Réessayer", required=False, wait=2)
+        shot("lecteur_reessayer", 0.3)
     # Sport
-    tap("Sport", exact=True, wait=3)
-    shot("sport", 2)
+    rubric("Sport", phone)
+    shot("sport")
     tap("En direct (")
     shot("sport_direct")
-    tap("Lens", required=False)
-    shot("sport_choix_chaine")
-    key("back")
-    time.sleep(1)
-    if not find("Sport"):
-        key("back")
+    if tap("(+", required=False):
+        shot("sport_choix_chaine", 1.5)
+        key("back", wait=1)
     # Films
-    tap("Films", exact=True, wait=3)
-    shot("films", 2)
+    rubric("Films", phone)
+    shot("films", 1)
     w, h = size()
     sh(f"input tap {int(w * (0.18 if phone else 0.42))} {int(h * 0.42)}")
     time.sleep(5)
@@ -270,38 +286,55 @@ def touch_common(phone):
     scroll(-0.6)
     if tap("Films similaires", required=False, wait=6):
         shot("films_similaires")
-        key("back")
-    time.sleep(1.5)
-    tap("Lecture", required=False, wait=6)
-    w, h = size()
-    if not find("Audio et sous-titres"):
-        sh(f"input tap {w // 2} {int(h * 0.3)}")
-        time.sleep(0.8)
+        key("back", wait=2)
+    tap("Lecture", exact=True, wait=7)
+    show_controls()
     shot("lecteur_film", 0.3)
     tap("Audio et sous-titres", required=False)
     shot("pistes", 1.5)
     tap("Style des sous-titres", required=False)
     shot("style_sous_titres")
-    key("back")
-    time.sleep(0.8)
-    key("back")
-    time.sleep(1.5)
-    if find("Audio et sous-titres"):
-        key("back")
-    shot("retour_fiche_film", 1.5)
-    key("back")
+    key("back", wait=1)
+    # Avance de 5 minutes puis retour : la fiche propose de reprendre
+    show_controls()
+    w, h = size()
+    f = find("0:", False)
+    for _ in range(4):
+        tap("Avancer de", required=False, wait=0.4)
+    sh(f"input swipe {int(w * 0.08)} {int(h * (0.88 if not phone else 0.80))} {int(w * 0.35)} {int(h * (0.88 if not phone else 0.80))} 500")
+    time.sleep(4)
+    show_controls()
+    shot("lecteur_film_plus_loin", 0.3)
+    for _ in range(3):
+        if find("Casting") or find("Bande-annonce"):
+            break
+        key("back", wait=2)
+    shot("retour_fiche_film", 1)
     # Séries
-    time.sleep(1)
-    tap("Séries", exact=True, wait=3)
-    shot("series", 2)
+    rubric("Séries", phone)
+    shot("series", 1)
     w, h = size()
     sh(f"input tap {int(w * (0.18 if phone else 0.42))} {int(h * 0.42)}")
     time.sleep(6)
     shot("fiche_serie", 1)
+    tap("Saison 2", exact=True, required=False)
     scroll(0.6)
-    shot("fiche_serie_bas")
+    shot("fiche_serie_saison_2")
+    if tap("Épisode 4", required=False, wait=8) or tap("4. ", required=False, wait=8):
+        show_controls()
+        shot("lecteur_episode", 0.3)
+        tap("Épisodes", exact=True, required=False)
+        shot("panneau_episodes", 1.5)
+        tap("Épisode 6", required=False, wait=8)
+        show_controls()
+        shot("lecteur_episode_6", 0.3)
+        for _ in range(4):
+            if find("Saison 2", True) and not find("Infos techniques"):
+                break
+            key("back", wait=2)
+        shot("retour_fiche_serie", 1)
     scroll(-0.8)
-    # Un acteur du casting
+    scroll(-0.8)
     f = find("Casting")
     if f:
         x1, y1, x2, y2 = f[0]
@@ -309,63 +342,50 @@ def touch_common(phone):
         sh(f"input tap {x1 + d // 2} {y2 + d}")
         time.sleep(6)
         shot("acteur")
-        key("back")
-        time.sleep(2)
-    tap("S1", required=False, wait=7)
-    w, h = size()
-    if not find("Épisodes"):
-        sh(f"input tap {w // 2} {int(h * 0.3)}")
-        time.sleep(0.8)
-    shot("lecteur_episode", 0.3)
-    tap("Épisodes", exact=True, required=False)
-    shot("panneau_episodes", 1.5)
-    key("back")
-    time.sleep(1)
-    key("back")
-    time.sleep(1.5)
-    if find("Épisodes") and not find("Casting"):
-        key("back")
-    shot("retour_fiche_serie", 1.5)
-    key("back")
-    time.sleep(1)
+        key("back", wait=2)
+    # Accueil : rangée « Reprendre la lecture »
+    rubric("Accueil", phone)
+    for _ in range(6):
+        if find("Reprendre la lecture"):
+            break
+        scroll(0.5)
+    shot("accueil_reprendre")
+    if tap("Retirer", exact=True, required=False):
+        shot("accueil_retirer", 1.5)
+        key("back", wait=1)
     # Favoris, recherche
-    tap("Favoris", exact=True)
-    shot("favoris_vide")
-    tap("Chercher" if phone else "Recherche", exact=True)
+    rubric("Favoris", phone, wait=1.5)
+    shot("favoris")
+    rubric("Chercher" if phone else "Recherche", phone, wait=1.5)
     shot("recherche_vide")
-    tap("Chercher une")
+    tap("Chaîne, film" if phone else "Chercher une")
     type_text("le")
     sh("input keyevent 66")
     shot("recherche_resultats", 2.5)
-    key("back")
-    time.sleep(0.6)
-    if not find("Réglages"):
-        sh(f"am start -n {PKG}/.MainActivity")
     # Réglages
-    tap("Réglages", exact=True, index=-1)
-    shot("reglages_general", 1.5)
+    rubric("Réglages", phone, wait=1.5)
+    shot("reglages_general")
     for s in ["Listes de lecture", "Guide TV (EPG)", "Apparence", "Lecteur", "Commandes", "Contrôle parental", "Paramètres avancés", "À propos"]:
         if phone:
-            f = find("Général") or find("Lecteur") or find("Apparence")
-            for _ in range(4):
+            f = find("Général", True) or find("Lecteur", True) or find("Commandes", True) or find("Contrôle parental", True)
+            for _ in range(5):
                 if find(s, True):
                     break
                 w, h = size()
-                y = f[0][1] + 20 if f else int(h * 0.13)
-                sh(f"input swipe {int(w * 0.85)} {y} {int(w * 0.25)} {y} 400")
+                y = (f[0][1] + f[0][3]) // 2 if f else int(h * 0.13)
+                sh(f"input swipe {int(w * 0.85)} {y} {int(w * 0.3)} {y} 400")
                 time.sleep(0.7)
         tap(s, exact=True)
         shot("reglages_" + slug(s), 1)
         if s in ("Apparence", "Lecteur", "À propos"):
-            for k in range(3 if s == "Lecteur" else 1):
+            for k in range(4 if s == "Lecteur" else 1):
                 scroll(0.75)
                 shot(f"reglages_{slug(s)}_bas{k + 1}")
         if s == "Contrôle parental":
             tap("Créer un code")
             shot("code_parental", 1.5)
             type_text("1234")
-            key("back")
-            tap("Valider")
+            sh("input keyevent 66")
             shot("parental_categories", 1.5)
     if not phone:
         # Les thèmes à deux couleurs sur l'accueil
@@ -375,6 +395,16 @@ def touch_common(phone):
             tap("Accueil", exact=True)
             shot("theme_" + th.lower(), 2.5)
             tap("Réglages", exact=True, index=-1)
+        # Texte très grand : rien ne doit être coupé
+        tap("Apparence", exact=True)
+        tap("Très grande", exact=True)
+        shot("tres_grand_reglages", 1)
+        rubric("Films", phone)
+        shot("tres_grand_films")
+        w, h = size()
+        sh(f"input tap {int(w * 0.42)} {int(h * 0.42)}")
+        time.sleep(5)
+        shot("tres_grand_fiche")
 
 
 # ======================= Boîtier TV (télécommande) =======================

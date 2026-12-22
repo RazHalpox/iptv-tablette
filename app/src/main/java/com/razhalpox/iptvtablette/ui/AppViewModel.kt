@@ -58,7 +58,7 @@ sealed class Screen {
 }
 
 enum class Tab(val label: String) {
-    HOME("Accueil"), LIVE("TV en direct"), SPORT("Sport"), GUIDE("Guide TV"), MOVIES("Films"), SERIES("Séries"),
+    HOME("Accueil"), LIVE("TV en direct"), SPORT("Sport"), MOVIES("Films"), SERIES("Séries"),
     FAVORITES("Favoris"), SEARCH("Recherche"), SETTINGS("Réglages")
 }
 

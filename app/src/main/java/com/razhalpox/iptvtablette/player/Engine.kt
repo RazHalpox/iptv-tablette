@@ -38,7 +38,8 @@ interface Engine {
     val callbacks: EngineCallbacks
     fun createView(context: Context): View
     fun releaseView(view: View)
-    fun configureView(view: View, resizeIdx: Int, style: SubtitleStyle)
+    /** [lift] : hauteur occupée par les commandes en bas de l'écran (part de la hauteur) ; les sous-titres passent au-dessus. */
+    fun configureView(view: View, resizeIdx: Int, style: SubtitleStyle, lift: Float = 0f)
     fun load(url: String, startMs: Long)
     fun play()
     fun pause()
@@ -116,14 +117,14 @@ class ExoEngine(context: Context, userAgent: String, bufferSize: Int) : Engine {
         (view as? PlayerView)?.player = null
     }
 
-    override fun configureView(view: View, resizeIdx: Int, style: SubtitleStyle) {
+    override fun configureView(view: View, resizeIdx: Int, style: SubtitleStyle, lift: Float) {
         val pv = view as? PlayerView ?: return
         pv.resizeMode = when (resizeIdx) {
             1 -> AspectRatioFrameLayout.RESIZE_MODE_FILL
             2 -> AspectRatioFrameLayout.RESIZE_MODE_ZOOM
             else -> AspectRatioFrameLayout.RESIZE_MODE_FIT
         }
-        applySubtitleStyle(pv, style)
+        applySubtitleStyle(pv, style, lift)
     }
 
     override fun load(url: String, startMs: Long) {
@@ -343,7 +344,7 @@ class VlcEngine(
         }
     }
 
-    override fun configureView(view: View, resizeIdx: Int, style: SubtitleStyle) {
+    override fun configureView(view: View, resizeIdx: Int, style: SubtitleStyle, lift: Float) {
         if (released) return
         mp.setVideoScale(
             when (resizeIdx) {

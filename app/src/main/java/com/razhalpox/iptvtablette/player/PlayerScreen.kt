@@ -886,7 +886,7 @@ fun PlayerScreen(vm: AppViewModel, request: PlayRequest) {
             tick++
             position = engine.positionMs
             duration = engine.durationMs
-            if (vod != null && position > 0 && errorText == null) {
+            if (vod != null && readySeen && position > 0 && errorText == null) {
                 lastPos = position
                 // Une minute sans coupure : les reprises automatiques redeviennent disponibles
                 if (cuts > 0 && position > lastCutAt + 60_000) cuts = 0
@@ -944,10 +944,14 @@ fun PlayerScreen(vm: AppViewModel, request: PlayRequest) {
             .focusRequester(rootFocus)
             .focusable()
     ) {
+        // Commandes affichées : les sous-titres remontent au-dessus, au lieu de passer derrière
+        val screenH = androidx.compose.ui.platform.LocalWindowInfo.current.containerSize.height
+        val barH = with(androidx.compose.ui.platform.LocalDensity.current) { (if (vod != null) 122.dp else 82.dp).toPx() }
+        val lift = if (controlsVisible && !guideMode && screenH > 0) barH / screenH else 0f
         key(engine) {
             AndroidView(
                 factory = { ctx -> engine.createView(ctx) },
-                update = { engine.configureView(it, resizeIdx, vm.subtitleStyle) },
+                update = { engine.configureView(it, resizeIdx, vm.subtitleStyle, lift) },
                 onRelease = { engine.releaseView(it) },
                 modifier = if (guideMode && vm.guideOpacity >= 100) {
                     Modifier

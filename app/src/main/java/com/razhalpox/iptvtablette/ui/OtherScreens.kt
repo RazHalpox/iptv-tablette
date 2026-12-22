@@ -109,7 +109,12 @@ fun SearchScreen(vm: AppViewModel) {
     Column(Modifier.fillMaxSize()) {
         OutlinedTextField(
             value = query, onValueChange = { query = it },
-            placeholder = { Text("Chercher une chaîne, un film, une série…") },
+            placeholder = {
+                Text(
+                    if (LocalIsPhone.current) "Chaîne, film, série…" else "Chercher une chaîne, un film, une série…",
+                    maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                )
+            },
             leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
             trailingIcon = {
                 if (query.isNotEmpty()) IconButton(modifier = Modifier.focusRing(100.dp), onClick = { query = "" }) { Icon(Icons.Filled.Clear, contentDescription = "Effacer") }

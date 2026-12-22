@@ -51,6 +51,7 @@ import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.key.onKeyEvent
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -350,13 +351,14 @@ fun GuideOverlay(
                                             modifier = Modifier
                                                 .offset { IntOffset(hScroll.value, 0) }
                                                 .width(with(density) { hScroll.viewportSize.coerceAtLeast(1).toDp() }),
-                                            cellAlpha = op,
+                                            cellAlpha = op, hidden = { 0 },
                                             onTap = { onZap(index) },
                                         )
                                     } else {
                                         for (p in shown) {
                                             val s = maxOf(p.start, gridStart)
                                             val e = minOf(p.stop, gridEnd)
+                                            val startPx = with(density) { xOf(s).toPx() }
                                             GuideCell(
                                                 title = p.title.ifBlank { "Sans titre" },
                                                 now = p.start <= now && p.stop > now, past = p.stop <= now,
@@ -364,7 +366,7 @@ fun GuideOverlay(
                                                 modifier = Modifier
                                                     .offset(x = xOf(s))
                                                     .width(G_DP_PER_MIN * ((e - s).toFloat() / MIN)),
-                                                cellAlpha = op,
+                                                cellAlpha = op, hidden = { (hScroll.value - startPx).roundToInt() },
                                                 onTap = {
                                                     val already = sel.row == index && progAt(progs, sel.time) === p
                                                     if (touch && !already) {
@@ -467,6 +469,7 @@ private fun GuideCell(
     selected: Boolean,
     modifier: Modifier,
     cellAlpha: Float = 1f,
+    hidden: () -> Int,
     onTap: () -> Unit,
 ) {
     val fill = when {
@@ -498,6 +501,13 @@ private fun GuideCell(
                 else -> Color.White
             },
             fontWeight = if (now || selected) FontWeight.SemiBold else FontWeight.Normal,
+            // Programme commencé avant la partie visible : le titre reste collé au bord gauche de la grille
+            // (sa case paraissait vide). Lu au placement seulement : rien n'est recalculé pendant le défilement.
+            modifier = Modifier.layout { m, c ->
+                val shift = hidden().coerceIn(0, (c.maxWidth - 60.dp.roundToPx()).coerceAtLeast(0))
+                val t = m.measure(c.copy(minWidth = 0, maxWidth = c.maxWidth - shift))
+                layout(shift + t.width, t.height) { t.place(shift, 0) }
+            },
         )
     }
 }
