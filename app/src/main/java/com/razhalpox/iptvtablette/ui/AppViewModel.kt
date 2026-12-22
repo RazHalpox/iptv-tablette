@@ -22,6 +22,7 @@ import com.razhalpox.iptvtablette.data.Prefs
 import com.razhalpox.iptvtablette.data.Programme
 import com.razhalpox.iptvtablette.data.Repository
 import com.razhalpox.iptvtablette.data.Series
+import com.razhalpox.iptvtablette.data.isFinished
 import com.razhalpox.iptvtablette.data.SubtitleStyle
 import com.razhalpox.iptvtablette.data.Tmdb
 import com.razhalpox.iptvtablette.data.TrendItem

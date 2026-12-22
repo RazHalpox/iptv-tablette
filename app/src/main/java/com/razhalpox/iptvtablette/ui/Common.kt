@@ -35,6 +35,7 @@ import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material3.Icon
+import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
@@ -348,7 +349,7 @@ fun ChoiceBar(
         } else {
             androidx.compose.material3.SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
                 options.forEachIndexed { i, o ->
-                    androidx.compose.material3.SegmentedButton(
+                    SegmentedButton(
                         selected = i == selected, onClick = { onSelect(i) },
                         shape = androidx.compose.material3.SegmentedButtonDefaults.itemShape(i, options.size),
                         colors = androidx.compose.material3.SegmentedButtonDefaults.colors(
