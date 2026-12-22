@@ -263,6 +263,7 @@ fun PlayerScreen(vm: AppViewModel, request: PlayRequest) {
     // Épisode suivant : carte avec compte à rebours dans les 20 dernières secondes
     var nextEp by remember(vod) { mutableStateOf<AppViewModel.NextEpisode?>(null) }
     var nextZone by remember(vod) { mutableStateOf(false) } // on est dans le générique de fin ou les 20 dernières secondes
+    var nextInCredits by remember(vod) { mutableStateOf(false) } // dans le générique de fin : la carte propose de le passer
     var nextLeftMs by remember(vod) { mutableLongStateOf(NEXT_COUNTDOWN_MS) }
     var nextCancelled by remember(vod) { mutableStateOf(false) }
     var nextLaunched by remember(vod) { mutableStateOf(false) }
@@ -272,9 +273,9 @@ fun PlayerScreen(vm: AppViewModel, request: PlayRequest) {
     var cuts by remember(vod) { mutableIntStateOf(0) }
     var lastCutAt by remember(vod) { mutableLongStateOf(0L) }
     var pausedAtCut by remember(vod) { mutableStateOf(false) } // coupé pendant une pause : on ne relance pas l'image tout seul
-    // Génériques (TheIntroDB) : minutages de l'épisode, et bouton « Passer » quand on est dedans
+    // Génériques : minutages de l'épisode, et bouton « Passer » quand on est dedans
     var segs by remember(vod) { mutableStateOf<com.razhalpox.iptvtablette.data.IntroDb.Segments?>(null) }
-    var skipTarget by remember(vod) { mutableStateOf<Pair<String, Long>?>(null) } // libellé, position où sauter
+    var skipTarget by remember(vod) { mutableStateOf<Skip?>(null) }
     val autoSkipped = remember(vod) { HashSet<String>() }
     var skipStatus by remember(vod) { mutableStateOf("") } // pour les infos techniques
     // Épisodes de la série (panneau « Épisodes » à droite)
@@ -341,6 +342,24 @@ fun PlayerScreen(vm: AppViewModel, request: PlayRequest) {
         poke()
     }
 
+    fun skipNow(s: Skip) {
+        skipTarget = null
+        when {
+            s.toMs != null -> jumpTo(s.toMs)
+            nextEp != null -> playNext()
+            else -> vm.back() // dernier épisode : retour à la fiche
+        }
+    }
+
+    /**
+     * Position à enregistrer. Dans le générique de fin, l'épisode est vu : avec un générique de plus de 2 minutes,
+     * il restait dans « Reprendre la lecture » alors qu'on était passé au suivant.
+     */
+    fun watchedMs(pos: Long, dur: Long): Long {
+        val credits = if (vm.skipIntroMode == 2) null else segs?.creditsAt(pos, dur)
+        return if (credits != null && credits.sceneMs == null) dur else pos
+    }
+
     fun togglePlay() {
         if (engine.isPlaying) engine.pause() else engine.play()
         poke()
@@ -364,7 +383,7 @@ fun PlayerScreen(vm: AppViewModel, request: PlayRequest) {
         if (skip != null && !nextVisible && !controlsVisible && !guideMode && !showList) {
             val ok = code == android.view.KeyEvent.KEYCODE_DPAD_CENTER || code == android.view.KeyEvent.KEYCODE_ENTER || code == android.view.KeyEvent.KEYCODE_NUMPAD_ENTER
             if (ok) {
-                if (!down) { jumpTo(skip.second); skipTarget = null }
+                if (!down) skipNow(skip)
                 return true
             }
         }
@@ -623,7 +642,7 @@ fun PlayerScreen(vm: AppViewModel, request: PlayRequest) {
                 val pos = if (errorText != null) lastPos else engine.positionMs
                 resumeAt = pos
                 val d = engine.durationMs.takeIf { it > 0 } ?: duration
-                if (d > 0 && pos > 0) vm.recordProgress(vod, pos, d)
+                if (d > 0 && pos > 0) vm.recordProgress(vod, watchedMs(pos, d), d)
             }
             engine.release()
         }
@@ -852,7 +871,7 @@ fun PlayerScreen(vm: AppViewModel, request: PlayRequest) {
         else notice("AFR : passage en ${hz(mode.refreshRate)} Hz (vidéo à ${hz(fps)} i/s)")
     }
 
-    // Minutages des génériques : demandés une fois la durée connue (elle aide TheIntroDB à choisir la bonne version)
+    // Minutages des génériques : demandés une fois la durée connue (elle dit si c'est la même version de l'épisode)
     LaunchedEffect(vod) {
         val v = vod ?: return@LaunchedEffect
         if (!v.resumeKey.startsWith("ep:") || vm.skipIntroMode == 2) return@LaunchedEffect
@@ -865,26 +884,21 @@ fun PlayerScreen(vm: AppViewModel, request: PlayRequest) {
         segs = r.segments
         skipStatus = r.status
     }
-    // Dans le générique de début ou le résumé : bouton « Passer », ou saut automatique (une fois par segment)
+    // Dans un générique ou le résumé : bouton « Passer », ou saut automatique (une seule fois : si on y revient, on a le bouton)
     // (clé « engine » aussi : si on bascule EXO/VLC pendant l'épisode, le saut vise le nouveau lecteur)
-    LaunchedEffect(segs, engine) {
-        val sg = segs ?: return@LaunchedEffect
-        androidx.compose.runtime.snapshotFlow { position }.collect { pos ->
-            val cur = listOfNotNull(sg.recap?.let { "recap" to it }, sg.intro?.let { "intro" to it })
-                .firstOrNull { (_, g) -> val end = g.endMs ?: return@firstOrNull false; pos >= g.startMs && pos < end - 1500 }
-            if (cur == null || vm.skipIntroMode == 2) {
+    LaunchedEffect(vod, engine) {
+        if (vod == null) return@LaunchedEffect
+        androidx.compose.runtime.snapshotFlow {
+            val sg = segs
+            if (sg == null || vm.skipIntroMode == 2) null
+            else skipAt(sg, position, duration, card = nextEp != null && vm.autoNextEpisode)
+        }.collect { s ->
+            if (s?.toMs != null && vm.skipIntroMode == 1 && autoSkipped.add(s.id)) {
+                jumpTo(s.toMs)
                 skipTarget = null
-                return@collect
-            }
-            val (kind, g) = cur
-            val end = g.endMs ?: return@collect
-            if (vm.skipIntroMode == 1 && kind !in autoSkipped) {
-                autoSkipped += kind
-                jumpTo(end)
-                skipTarget = null
-                infoToast = if (kind == "intro") "Générique passé" else "Résumé passé"
+                infoToast = s.done
             } else {
-                skipTarget = (if (kind == "intro") "Passer le générique" else "Passer le résumé") to end
+                skipTarget = s
             }
         }
     }
@@ -897,14 +911,17 @@ fun PlayerScreen(vm: AppViewModel, request: PlayRequest) {
     }
     // Dans les 20 dernières secondes : la carte apparaît, compte à rebours de 10 s puis lancement
     // (la position est suivie dans l'effet, pas en clé : sinon tout le lecteur se recomposait deux fois par seconde)
-    // Si TheIntroDB connaît le générique de fin, la carte apparaît dès qu'il commence.
+    // Quand le minutage du générique de fin est connu, elle apparaît dès qu'il commence, sauf s'il est suivi d'une scène :
+    // on laisse alors l'épisode aller jusqu'au bout.
     LaunchedEffect(nextEp) {
         if (nextEp == null) return@LaunchedEffect
         androidx.compose.runtime.snapshotFlow { Triple(position, duration, segs) }.collect { (pos, dur, sg) ->
             if (nextCancelled || nextLaunched || dur < 120_000) return@collect
-            val creditsAt = sg?.credits?.startMs?.takeIf { vm.skipIntroMode != 2 && it > dur / 2 && it < dur }
-            val inCredits = creditsAt != null && pos >= creditsAt && pos < dur
-            val zone = inCredits || dur - pos <= 20_000
+            val known = sg?.takeIf { vm.skipIntroMode != 2 }
+            val credits = known?.creditsAt(pos, dur)
+            nextInCredits = credits != null && credits.sceneMs == null
+            val tail = if (known?.endings(dur)?.any { it.sceneMs != null } == true) NEXT_COUNTDOWN_MS + 1_000 else 20_000
+            val zone = nextInCredits || dur - pos <= tail
             if (zone != nextZone) {
                 nextZone = zone
                 nextLeftMs = NEXT_COUNTDOWN_MS // revenu en arrière dans l'épisode : la carte disparaît et repart de 10 s
@@ -945,7 +962,7 @@ fun PlayerScreen(vm: AppViewModel, request: PlayRequest) {
                 }
             }
             if (vod != null && vod.resumeKey.isNotEmpty() && tick % 20 == 0 && duration > 0) {
-                vm.recordProgress(vod, position, duration)
+                vm.recordProgress(vod, watchedMs(position, duration), duration)
             }
             delay(500)
         }
@@ -1313,6 +1330,8 @@ fun PlayerScreen(vm: AppViewModel, request: PlayRequest) {
                                 .padding(horizontal = 10.dp, vertical = 8.dp),
                         )
                         Spacer(Modifier.width(6.dp))
+                        // Toujours là, même quand le minutage du générique de fin est inconnu
+                        if (nextEp != null) BarButton(Icons.Filled.SkipNext, "Épisode suivant") { playNext() }
                         if (live == null && episodeList != null) BarButton(Icons.Filled.VideoLibrary, "Épisodes", modifier = Modifier.focusRequester(listFocus)) { showList = true; poke() }
                         if (useVlc) BarButton(Icons.Filled.Tune, "Réglages de l'image") { showPicture = true; poke() }
                         BarButton(Icons.Filled.Info, "Infos techniques") { showInfo = !showInfo; techInfo = engine.techInfo() + if (skipStatus.isNotEmpty()) "\nGénériques : $skipStatus" else ""; poke() }
@@ -1343,7 +1362,7 @@ fun PlayerScreen(vm: AppViewModel, request: PlayRequest) {
         if (showEpgInfo && !guideMode) {
             InfoPanel(vm, channel, vod, Modifier.align(Alignment.BottomStart))
         }
-        // ---- Passer le générique / le résumé ----
+        // ---- Passer un générique / le résumé ----
         val sk = skipTarget
         if (sk != null && !nextVisible && !guideMode) {
             Box(
@@ -1352,8 +1371,8 @@ fun PlayerScreen(vm: AppViewModel, request: PlayRequest) {
                     .padding(end = 28.dp, bottom = 110.dp)
             ) {
                 com.razhalpox.iptvtablette.ui.PrimaryButton(
-                    if (isTv && !controlsVisible) "${sk.first} (OK)" else sk.first,
-                    { jumpTo(sk.second); skipTarget = null },
+                    if (isTv && !controlsVisible) "${sk.label} (OK)" else sk.label,
+                    { skipNow(sk) },
                     icon = Icons.Filled.SkipNext, height = 50.dp,
                 )
             }
@@ -1364,7 +1383,7 @@ fun PlayerScreen(vm: AppViewModel, request: PlayRequest) {
             NextEpisodeCard(
                 n, { nextLeftMs }, onPlay = { playNext() }, onCancel = { nextCancelled = true },
                 // OK et Retour agissent sur la carte, sauf si on se déplace dans les commandes
-                keys = isTv && !navMode,
+                keys = isTv && !navMode, credits = nextInCredits,
                 Modifier.align(Alignment.BottomEnd).padding(end = 28.dp, bottom = 110.dp),
             )
         }
@@ -1576,10 +1595,12 @@ private fun ChannelPanel(
 
 /** « Épisode suivant dans 8 s ». Seule cette carte se redessine quand le compte à rebours avance. */
 @Composable
-private fun NextEpisodeCard(n: AppViewModel.NextEpisode, leftMs: () -> Long, onPlay: () -> Unit, onCancel: () -> Unit, keys: Boolean, modifier: Modifier) {
+private fun NextEpisodeCard(
+    n: AppViewModel.NextEpisode, leftMs: () -> Long, onPlay: () -> Unit, onCancel: () -> Unit, keys: Boolean, credits: Boolean, modifier: Modifier,
+) {
     Row(
         modifier
-            .width(460.dp)
+            .width(if (credits) 560.dp else 460.dp) // « Passer le générique » prend plus de place que « Lire »
             .clip(RoundedCornerShape(18.dp))
             .background(com.razhalpox.iptvtablette.ui.Bg.copy(alpha = 0.92f))
             .border(1.5.dp, AccentBright.copy(alpha = 0.8f), RoundedCornerShape(18.dp))
@@ -1599,8 +1620,14 @@ private fun NextEpisodeCard(n: AppViewModel.NextEpisode, leftMs: () -> Long, onP
         Column(Modifier.weight(1f)) {
             Text("Épisode suivant dans ${(leftMs().coerceAtLeast(0) + 999) / 1000} s", color = AccentBright, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
             Text(n.label, color = Color.White, fontSize = 15.sp, lineHeight = 20.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
-            Row(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                com.razhalpox.iptvtablette.ui.PrimaryButton(if (keys) "Lire (OK)" else "Lire", onPlay, icon = Icons.Filled.PlayArrow, height = 42.dp)
+            androidx.compose.foundation.layout.FlowRow(
+                Modifier.padding(top = 8.dp),
+                horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                com.razhalpox.iptvtablette.ui.PrimaryButton(
+                    (if (credits) "Passer le générique" else "Lire") + if (keys) " (OK)" else "", onPlay,
+                    icon = if (credits) Icons.Filled.SkipNext else Icons.Filled.PlayArrow, height = 42.dp,
+                )
                 com.razhalpox.iptvtablette.ui.GhostButton(if (keys) "Retour" else "Annuler", onCancel, height = 42.dp)
             }
         }
@@ -1876,6 +1903,17 @@ private fun InfoPanel(vm: AppViewModel, channel: Channel?, vod: PlayRequest.Vod?
 }
 
 private val AccentBrightColor: Color get() = com.razhalpox.iptvtablette.ui.AccentBright
+
+/** Bouton « Passer ». [toMs] null = fin de l'épisode : on lance le suivant, ou on revient à la fiche s'il n'y en a pas. */
+private data class Skip(val id: String, val label: String, val done: String, val toMs: Long?)
+
+/** Ce qu'on peut passer à cet instant. [card] : la carte « Épisode suivant » s'occupe de la fin de l'épisode. */
+private fun skipAt(sg: com.razhalpox.iptvtablette.data.IntroDb.Segments, pos: Long, dur: Long, card: Boolean): Skip? {
+    sg.recap?.let { g -> if (g.endMs != null && pos >= g.startMs && pos < g.endMs - 1500) return Skip("recap", "Passer le résumé", "Résumé passé", g.endMs) }
+    sg.intro?.let { g -> if (g.endMs != null && pos >= g.startMs && pos < g.endMs - 1500) return Skip("intro", "Passer le générique", "Générique passé", g.endMs) }
+    val c = sg.creditsAt(pos, dur) ?: return null
+    return if (c.sceneMs == null && card) null else Skip("fin${c.startMs}", "Passer le générique", "Générique passé", c.sceneMs)
+}
 
 /** Compte à rebours avant l'épisode suivant. */
 private const val NEXT_COUNTDOWN_MS = 10_000L
