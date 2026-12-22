@@ -48,6 +48,7 @@ import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
 // ======================= Mode TV (boîtier + télécommande) =======================
@@ -71,7 +72,7 @@ private const val TV_WIDTH_DP = 1280f
  * cyan bien visible autour de l'élément sélectionné à la télécommande. Sur la tablette : ne change rien.
  */
 @Composable
-@OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
+@OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class, androidx.compose.ui.ExperimentalComposeUiApi::class)
 fun TvAdaptation(content: @Composable () -> Unit) {
     val context = LocalContext.current
     val isTv = remember { isTvDevice(context) }
@@ -95,8 +96,9 @@ fun TvAdaptation(content: @Composable () -> Unit) {
                 draggedAlpha = 0.16f, focusedAlpha = 0.06f, hoveredAlpha = 0.12f, pressedAlpha = 0.26f,
             ),
         ),
-        content = content,
-    )
+    ) {
+        androidx.compose.ui.platform.InterceptPlatformTextInput(KeyboardOnOk, content)
+    }
 }
 
 /** Effet visuel des éléments cliquables en mode TV : voile clair + contour cyan quand ils ont le focus. */
@@ -194,16 +196,24 @@ private val ARROWS = mapOf(
     android.view.KeyEvent.KEYCODE_DPAD_RIGHT to androidx.compose.ui.focus.FocusDirection.Right,
 )
 
-/** Sur boîtier TV : le clavier ne s'ouvre pas au simple survol d'une zone de texte. */
+/** Vrai quand on a appuyé sur OK dans un champ de texte : on est en train d'y écrire. */
+private val typing = mutableStateOf(false)
+
+/**
+ * Boîtier TV : Android ouvre le clavier dès qu'un champ de texte est sélectionné. Il s'ouvrait donc rien qu'en passant
+ * dessus, et le OK suivant tapait une lettre. Ici, le champ attend qu'on appuie sur OK.
+ */
+@OptIn(androidx.compose.ui.ExperimentalComposeUiApi::class)
+private val KeyboardOnOk = androidx.compose.ui.platform.PlatformTextInputInterceptor { request, next ->
+    kotlinx.coroutines.delay(50) // le temps que le champ qu'on quitte rende la main
+    androidx.compose.runtime.snapshotFlow { typing.value }.first { it }
+    next.startInputMethod(request)
+}
+
+/** Sur boîtier TV : la touche « Suivant » du clavier passe au champ suivant (adresse → identifiant → mot de passe…). */
 @Composable
 fun androidx.compose.foundation.text.KeyboardOptions.tvKeyboard(): androidx.compose.foundation.text.KeyboardOptions =
-    if (LocalIsTv.current) {
-        // Touche « Suivant » du clavier : passe au champ suivant (adresse → identifiant → mot de passe…)
-        copy(
-            showKeyboardOnFocus = false,
-            imeAction = if (imeAction == androidx.compose.ui.text.input.ImeAction.Default) androidx.compose.ui.text.input.ImeAction.Next else imeAction,
-        )
-    } else this
+    if (LocalIsTv.current && imeAction == androidx.compose.ui.text.input.ImeAction.Default) copy(imeAction = androidx.compose.ui.text.input.ImeAction.Next) else this
 
 /**
  * Zone de texte : quand le clavier s'ouvre, l'écran défile pour garder le champ bien visible au-dessus du clavier.
@@ -215,31 +225,18 @@ fun Modifier.okShowsKeyboard(): Modifier = composed {
     val isTv = LocalIsTv.current
     val kb = androidx.compose.ui.platform.LocalSoftwareKeyboardController.current
     val focusManager = androidx.compose.ui.platform.LocalFocusManager.current
-    val scope = androidx.compose.runtime.rememberCoroutineScope()
     val density = LocalDensity.current
     val requester = remember { androidx.compose.foundation.relocation.BringIntoViewRequester() }
     var size by remember { mutableStateOf(androidx.compose.ui.unit.IntSize.Zero) }
     var focused by remember { mutableStateOf(false) }
-    var armed by remember { mutableStateOf(false) }
+    var armed by remember { mutableStateOf(false) } // OK a été appuyé dans ce champ
     var okDown by remember { mutableStateOf(false) }
-    // Boîtier TV : Android ouvre tout seul le clavier quand une fenêtre s'affiche avec la sélection dans un champ
-    // (il cachait la moitié de « Organiser les catégories »)
-    val view = androidx.compose.ui.platform.LocalView.current
-    if (isTv) androidx.compose.runtime.DisposableEffect(view) {
-        val window = (view.parent as? androidx.compose.ui.window.DialogWindowProvider)?.window ?: view.context.findActivityOrNull()?.window
-        @Suppress("DEPRECATION") // toujours nécessaire aux boîtiers sous Android 10 et moins
-        val resize = android.view.WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE
-        window?.setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_HIDDEN or resize)
-        onDispose { }
-    }
+    // Fenêtre fermée pendant la saisie : le prochain champ attendra lui aussi un OK
+    androidx.compose.runtime.DisposableEffect(Unit) { onDispose { if (armed) typing.value = false } }
     val imeVisible = WindowInsets.isImeVisible
     // Lu dans la gestion des touches : le clavier est-il ouvert en ce moment ?
     val keyboardOpen by androidx.compose.runtime.rememberUpdatedState(imeVisible)
     androidx.compose.runtime.LaunchedEffect(focused, imeVisible, armed) {
-        if (isTv && focused && imeVisible && !armed) {
-            kb?.hide() // ouvert sans qu'on ait appuyé sur OK
-            return@LaunchedEffect
-        }
         if (focused && (imeVisible || armed)) {
             kotlinx.coroutines.delay(250) // le temps que le clavier finisse de s'ouvrir
             // On demande à voir le champ ET la place en dessous : il remonte ainsi au-dessus du clavier
@@ -257,11 +254,8 @@ fun Modifier.okShowsKeyboard(): Modifier = composed {
         .onSizeChanged { size = it }
         .onFocusChanged { s ->
             focused = s.hasFocus || s.isFocused
-            if (focused) {
-                // simple survol au boîtier : on referme le clavier si le système l'a ouvert quand même
-                if (isTv && !armed) scope.launch { kotlinx.coroutines.delay(40); kb?.hide() }
-            } else {
-                armed = false
+            if (!focused) {
+                if (armed) { armed = false; typing.value = false }
                 okDown = false
             }
         }
@@ -275,15 +269,15 @@ fun Modifier.okShowsKeyboard(): Modifier = composed {
         .onPreviewKeyEvent { e ->
         val code = e.nativeKeyEvent.keyCode
         when {
-            // Au relâchement de OK : ouvert dès l'appui, le clavier recevait la fin de ce même appui et tapait
-            // une lettre (« q ») dans le champ
+            // Au relâchement de OK (dès l'appui, le clavier recevrait la fin de ce même appui)
             code in OK_KEYS -> {
                 if (e.nativeKeyEvent.action == android.view.KeyEvent.ACTION_DOWN) {
                     okDown = true
                 } else if (okDown) {
                     okDown = false
+                    if (armed) kb?.show() // refermé avec Retour : on le rouvre
                     armed = true
-                    kb?.show()
+                    typing.value = true
                 }
                 true
             }
