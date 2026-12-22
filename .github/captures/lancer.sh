@@ -1,0 +1,16 @@
+#!/usr/bin/env bash
+# Prépare l'appareil simulé, installe la version d'essai et lance le parcours.
+set -u
+adb wait-for-device
+if [ "$1" = "tablette" ]; then
+  # Même définition et même finesse d'écran que la Honor MagicPad 4
+  adb shell wm size 3000x1920
+  adb shell wm density 400
+fi
+adb shell settings put global hidden_api_policy 1 || true
+adb shell settings put system screen_off_timeout 1800000
+adb shell svc power stayon true
+adb install -r -g app-debug.apk
+timeout 1900 python3 .github/captures/scenario.py "$1"
+adb logcat -d -b crash -t 300 | tail -120
+exit 0

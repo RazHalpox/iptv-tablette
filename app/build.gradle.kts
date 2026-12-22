@@ -5,6 +5,8 @@ plugins {
 }
 
 val runNumber = System.getenv("GITHUB_RUN_NUMBER")?.toIntOrNull() ?: 1
+// Version d'essai pour les captures d'écran automatiques (workflow captures.yml) : jamais publiée
+val captures = project.hasProperty("captures")
 
 android {
     namespace = "com.razhalpox.iptvtablette"
@@ -22,7 +24,7 @@ android {
         versionName = "$base · build $runNumber"
         ndk {
             // ARM 64 bits (MagicPad 4) et 32 bits (boîtiers TV comme le Formuler Z12)
-            abiFilters += listOf("arm64-v8a", "armeabi-v7a")   // 32 bits pour les boîtiers TV
+            abiFilters += if (captures) listOf("x86_64", "x86") else listOf("arm64-v8a", "armeabi-v7a")   // 32 bits pour les boîtiers TV
         }
     }
 
@@ -44,7 +46,7 @@ android {
             signingConfig = signingConfigs.getByName("perso")
         }
         debug {
-            signingConfig = signingConfigs.getByName("perso")
+            if (!captures) signingConfig = signingConfigs.getByName("perso")
         }
     }
 

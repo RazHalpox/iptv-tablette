@@ -1,0 +1,100 @@
+name: Captures d'écran
+
+# À lancer à la main : fait tourner l'appli sur trois appareils simulés (tablette, télé, téléphone)
+# avec un faux fournisseur, et photographie les écrans pour vérifier l'affichage.
+on:
+  workflow_dispatch:
+    inputs:
+      appareils:
+        description: "Appareils à photographier (tablette, tele, telephone, séparés par des virgules)"
+        default: "tablette,tele,telephone"
+
+permissions:
+  contents: read
+
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: 8.14.3
+      - name: Compiler la version d'essai (processeurs des appareils simulés)
+        env:
+          TMDB_KEY: ${{ secrets.TMDB_KEY }}
+        run: gradle :app:assembleDebug -Pcaptures --no-daemon
+      - uses: actions/upload-artifact@v4
+        with:
+          name: apk-essai
+          path: app/build/outputs/apk/debug/app-debug.apk
+          retention-days: 1
+
+  captures:
+    needs: apk
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { appareil: tablette, api: 34, cible: google_apis, arch: x86_64, profil: pixel_tablet }
+          - { appareil: tele, api: 34, cible: android-tv, arch: x86, profil: tv_1080p }
+          - { appareil: telephone, api: 34, cible: google_apis, arch: x86_64, profil: pixel_6 }
+    steps:
+      - if: contains(inputs.appareils, matrix.appareil)
+        uses: actions/checkout@v4
+      - if: contains(inputs.appareils, matrix.appareil)
+        uses: actions/download-artifact@v4
+        with:
+          name: apk-essai
+      - name: Outils, vidéos d'essai et faux fournisseur
+        if: contains(inputs.appareils, matrix.appareil)
+        env:
+          TMDB_KEY: ${{ secrets.TMDB_KEY }}
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
+          sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg > /dev/null
+          pip install --quiet --break-system-packages pillow
+          mkdir -p /tmp/media && cd /tmp/media
+          ffmpeg -v error -f lavfi -i testsrc2=size=1280x720:rate=25 -f lavfi -i sine=440 -t 240 -c:v libx264 -preset ultrafast -b:v 900k -g 50 -c:a aac direct.ts
+          # Film d'essai : 4 pistes audio et 24 pistes de sous-titres (fenêtre « Audio et sous-titres »)
+          printf '1\n00:00:01,000 --> 00:20:00,000\nSous-titre d essai\n' > s.srt
+          IN="-f lavfi -i testsrc2=size=640x360:rate=12 -f lavfi -i sine=440"; MAP="-map 0:v"; META=""
+          i=0; for l in fre eng ger spa; do MAP="$MAP -map 1:a"; META="$META -metadata:s:a:$i language=$l"; i=$((i+1)); done
+          j=0; for l in fre eng ger spa ita por dut pol rus ara tur gre swe nor dan fin cze hun rum bul hrv slv jpn kor; do
+            IN="$IN -i s.srt"; MAP="$MAP -map $((j+2)):s"; META="$META -metadata:s:s:$j language=$l"; j=$((j+1)); done
+          ffmpeg -v error $IN $MAP $META -t 1420 -c:v libx264 -preset ultrafast -b:v 200k -g 24 -c:a aac -c:s srt film.mkv
+          ls -la /tmp/media
+          cd "$GITHUB_WORKSPACE"
+          nohup python3 .github/captures/serveur.py > /tmp/serveur.log 2>&1 &
+          for k in $(seq 1 60); do curl -s -o /dev/null "http://localhost:8080/player_api.php" && break; sleep 2; done
+          cat /tmp/serveur.log
+      - name: Photographier les écrans
+        if: contains(inputs.appareils, matrix.appareil)
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: ${{ matrix.api }}
+          target: ${{ matrix.cible }}
+          arch: ${{ matrix.arch }}
+          profile: ${{ matrix.profil }}
+          cores: 4
+          ram-size: 4096M
+          disk-size: 6000M
+          emulator-options: -no-snapshot -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
+          disable-animations: false
+          script: |
+            bash .github/captures/lancer.sh ${{ matrix.appareil }}
+      - name: Images (texte codé, à récupérer dans le journal)
+        if: always() && contains(inputs.appareils, matrix.appareil)
+        run: |
+          for f in /tmp/captures/*.jpg; do
+            echo "@@@ $(basename "$f")"
+            base64 -w 6000 "$f"
+          done
+          echo "@@@ fin"

@@ -1,0 +1,286 @@
+#!/usr/bin/env python3
+"""Faux fournisseur IPTV (Xtream) pour les captures d'écran automatiques.
+
+Rien de réel ici : des chaînes inventées, un guide TV inventé et une mire vidéo. Les titres de films et de
+séries viennent des listes publiques de TMDB, pour que l'accueil, le casting et les affiches s'affichent
+comme dans la vraie vie.
+"""
+import json
+import os
+import random
+import re
+import sys
+import time
+import urllib.parse
+import urllib.request
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from xml.sax.saxutils import escape
+
+KEY = os.environ.get("TMDB_KEY", "").strip()
+MEDIA = os.environ.get("MEDIA", "/tmp/media")
+PORT = 8080
+random.seed(7)
+
+
+def tmdb(path, page=1):
+    if not KEY:
+        return []
+    url = f"https://api.themoviedb.org/3/{path}?language=fr-FR&page={page}"
+    head = {"Accept": "application/json"}
+    if len(KEY) > 40:
+        head["Authorization"] = "Bearer " + KEY
+    else:
+        url += "&api_key=" + KEY
+    try:
+        with urllib.request.urlopen(urllib.request.Request(url, headers=head), timeout=20) as r:
+            return json.load(r).get("results", [])
+    except Exception as e:  # noqa: BLE001
+        print("TMDB indisponible :", type(e).__name__, file=sys.stderr)
+        return []
+
+
+def gather(paths):
+    seen, out = set(), []
+    for p, n in paths:
+        for page in range(1, n + 1):
+            for r in tmdb(p, page):
+                if r.get("id") and r["id"] not in seen and r.get("poster_path"):
+                    seen.add(r["id"])
+                    out.append(r)
+    return out
+
+
+IMG = "https://image.tmdb.org/t/p/"
+MOVIES_RAW = gather([("trending/movie/week", 3), ("movie/popular", 4), ("movie/top_rated", 3)])
+SERIES_RAW = gather([("trending/tv/week", 3), ("tv/popular", 4), ("tv/top_rated", 2)])
+if not MOVIES_RAW:
+    MOVIES_RAW = [{"id": 0, "title": f"Film d'essai numéro {i}", "release_date": "2024-01-01", "overview": "Résumé d'essai. " * 8, "vote_average": 7.1} for i in range(60)]
+if not SERIES_RAW:
+    SERIES_RAW = [{"id": 0, "name": f"Série d'essai numéro {i}", "first_air_date": "2022-01-01", "overview": "Résumé d'essai. " * 8, "vote_average": 7.9} for i in range(40)]
+
+LIVE_CATS = [
+    ("1", "FR| GÉNÉRALISTES"), ("2", "FR| SPORT"), ("3", "FR| CINÉMA"),
+    ("4", "FR| DOCUMENTAIRES ET DÉCOUVERTE (REPLAY) FHD/HEVC"), ("5", "FR| JEUNESSE"), ("6", "UK| ENTERTAINMENT"),
+    ("7", "DE| DEUTSCHLAND"), ("8", "ES| ESPAÑA"), ("9", "IT| ITALIA"), ("10", "PT| PORTUGAL"),
+]
+NAMES = {
+    "1": ["Une FHD", "Deux FHD", "Trois Régions Provence-Alpes-Côte d'Azur FHD", "Cinq HD", "Six FHD", "Arte FHD", "Huit HD", "Neuf HD", "Dix HD", "Onze HD", "Treize Rue HD", "Quatorze 4K"],
+    "2": ["Sport 1 FHD", "Sport 1 HD", "Sport 1 UHD 4K", "Sport 2 FHD", "Sport 3 FHD", "Foot+ FHD", "Moteurs FHD", "Raquette HD"],
+    "3": ["Ciné Première FHD", "Ciné Frisson HD", "Ciné Émotion HD", "Ciné Classique"],
+    "4": ["Planète Aventure FHD", "Histoire HD", "Nature HD"],
+    "5": ["Junior HD", "Mini HD"],
+}
+CHANNELS = []
+for cid, cname in LIVE_CATS:
+    for n in NAMES.get(cid, [f"{cname.split('|')[0]} Channel {i}" for i in range(1, 13)]):
+        i = len(CHANNELS) + 1
+        CHANNELS.append({
+            "num": i, "name": n if cid not in NAMES else f"FR - {n}", "stream_id": 1000 + i, "stream_type": "live",
+            "stream_icon": f"http://10.0.2.2:{PORT}/logo/{i}.png" if i % 7 else "", "epg_channel_id": f"ch{i}.fr" if i % 9 else "",
+            "category_id": cid, "tv_archive": 1 if cid in ("1", "4") else 0, "tv_archive_duration": "7" if cid == "1" else "1",
+        })
+
+VOD_CATS = [("20", "FR| FILMS RÉCENTS"), ("21", "FR| ACTION / AVENTURE"), ("22", "FR| 4K UHD"), ("23", "EN| MOVIES"), ("24", "FR| ANIMATION")]
+SER_CATS = [("30", "FR| SÉRIES RÉCENTES"), ("31", "FR| ANIMÉS JAPONAIS (VOSTFR ET MULTI)"), ("32", "EN| SERIES")]
+
+
+def vod_name(r, i):
+    t, y = r.get("title", "?"), (r.get("release_date") or "")[:4]
+    return [f"|FR| {t} (MULTI)", f"{t} ({y})", f"FR - {t} ({y}) 4K", f"|FR| {t}"][i % 4]
+
+
+MOVIES = []
+for i, r in enumerate(MOVIES_RAW):
+    MOVIES.append({
+        "num": i + 1, "name": vod_name(r, i), "stream_id": 5000 + i, "stream_icon": IMG + "w342" + r["poster_path"] if r.get("poster_path") else "",
+        "rating": str(round(r.get("vote_average", 0), 1)), "added": str(int(time.time()) - i * 40000), "category_id": VOD_CATS[i % 5][0],
+        "container_extension": "mkv", "tmdb": str(r["id"] or ""),
+    })
+# Une seconde version de quelques films (choix « Version » dans la fiche)
+for i, r in enumerate(MOVIES_RAW[:8]):
+    MOVIES.append(dict(MOVIES[i], stream_id=9000 + i, name=f"|FR| {r.get('title', '?')} 4K (MULTI)", category_id="22"))
+
+SERIES = []
+for i, r in enumerate(SERIES_RAW):
+    SERIES.append({
+        "num": i + 1, "name": f"|FR| {r.get('name', '?')} (MULTI)", "series_id": 7000 + i,
+        "cover": IMG + "w342" + r["poster_path"] if r.get("poster_path") else "", "plot": r.get("overview", ""),
+        "rating": str(round(r.get("vote_average", 0), 1)), "category_id": SER_CATS[i % 3][0],
+        "last_modified": str(int(time.time()) - i * 50000), "releaseDate": r.get("first_air_date", ""), "tmdb": str(r["id"] or ""),
+    })
+
+EP_TITLES = ["Le commencement", "La promesse", "Une rencontre inattendue au bout du monde", "Le doute", "Amis pour la vie", "La chute", "Epsiode 07", "Retour", "Vérité", "Face à face", "L'orage", "Adieu"]
+SHOWS = {
+    "1": ["Journal", "Météo", "Les feux du soir", "Un si grand matin", "Enquêtes et révélations : la grande soirée spéciale", "Les maçons du cœur", "Film : Le grand saut", "Magazine de la rédaction"],
+    "2": ["Football : Ligue 1 - Lens / Marseille", "Formule 1 : Grand Prix d'Abou Dabi", "Tennis : ATP Masters 1000", "Rugby : Top 14 - Toulouse / La Rochelle", "MotoGP : Grand Prix de France",
+          "Basket : Betclic Elite - Monaco / Paris", "24 Heures du Mans : la course", "Drift Masters : finale", "Le journal des sports"],
+}
+
+
+def xmltv():
+    now = int(time.time())
+    start0 = (now - 2 * 86400) // 1800 * 1800
+    out = ['<?xml version="1.0" encoding="UTF-8"?><tv>']
+    for c in CHANNELS:
+        if c["epg_channel_id"]:
+            out.append(f'<channel id="{c["epg_channel_id"]}"><display-name>{escape(c["name"])}</display-name></channel>')
+    fmt = lambda t: time.strftime("%Y%m%d%H%M%S +0000", time.gmtime(t))
+    for c in CHANNELS:
+        if not c["epg_channel_id"]:
+            continue
+        # Le sport passe à la même heure sur les chaînes « Sport 1 » (FHD, HD, UHD) : événements regroupés
+        rnd = random.Random("s1" if "Sport 1" in c["name"] else c["stream_id"])
+        t = start0
+        titles = SHOWS.get(c["category_id"], ["Émission du jour", "Documentaire : au cœur de la forêt", "Série : saison 3", "Divertissement"])
+        while t < now + 3 * 86400:
+            d = rnd.choice([1800, 1800, 3600, 5400, 7200])
+            ti = rnd.choice(titles)
+            de = f"{ti}. Un programme d'essai avec un résumé assez long pour vérifier l'affichage sur plusieurs lignes. " * rnd.choice([1, 2, 6])
+            out.append(f'<programme start="{fmt(t)}" stop="{fmt(t + d)}" channel="{c["epg_channel_id"]}"><title>{escape(ti)}</title><desc>{escape(de)}</desc></programme>')
+            t += d
+    out.append("</tv>")
+    return "\n".join(out).encode()
+
+
+def logo(i):
+    from io import BytesIO
+
+    from PIL import Image, ImageDraw
+    rnd = random.Random(i)
+    im = Image.new("RGBA", (200, 120), tuple(rnd.randint(40, 200) for _ in range(3)) + (255,))
+    ImageDraw.Draw(im).text((80, 50), f"TV{i}", fill="white")
+    b = BytesIO()
+    im.save(b, "PNG")
+    return b.getvalue()
+
+
+def vod_info(sid):
+    k = sid - 5000 if sid < 9000 else sid - 9000
+    r = MOVIES_RAW[k % len(MOVIES_RAW)]
+    return {"info": {
+        "plot": r.get("overview", ""), "genre": "Action, Aventure, Science-Fiction", "director": "Réalisateur d'Essai", "cast": "Actrice Une, Acteur Deux",
+        "releasedate": r.get("release_date", ""), "duration": "01:52:00", "rating": str(round(r.get("vote_average", 0), 1)),
+        "movie_image": IMG + "w500" + r["poster_path"] if r.get("poster_path") else "",
+        "backdrop_path": [IMG + "w1280" + r["backdrop_path"]] if r.get("backdrop_path") else [],
+    }, "movie_data": {"stream_id": sid}}
+
+
+def series_info(sid):
+    r = SERIES_RAW[(sid - 7000) % len(SERIES_RAW)]
+    name = r.get("name", "?")
+    img = IMG + "w300" + r["backdrop_path"] if r.get("backdrop_path") else ""
+    eps = {}
+    for s in range(1, 4):
+        eps[str(s)] = [{
+            "id": str(sid * 1000 + s * 100 + e), "episode_num": e, "season": s, "container_extension": "mkv",
+            "title": f"|FR| {name} {s:02d}x{e:02d} - {EP_TITLES[(e - 1) % 12]} (MULTI)",
+            "info": {"duration": "00:23:40", "plot": "Le héros découvre un secret bien gardé et doit choisir entre ses amis et sa mission. " * 3, "movie_image": img},
+        } for e in range(1, 13)]
+    return {"seasons": [], "info": {
+        "name": name, "plot": r.get("overview", ""), "genre": "Animation, Action & Adventure, Science-Fiction & Fantastique", "cast": "",
+        "releaseDate": r.get("first_air_date", ""), "rating": str(round(r.get("vote_average", 0), 1)),
+        "cover": IMG + "w500" + r["poster_path"] if r.get("poster_path") else "",
+        "backdrop_path": [IMG + "w1280" + r["backdrop_path"]] if r.get("backdrop_path") else [],
+    }, "episodes": eps}
+
+
+class H(BaseHTTPRequestHandler):
+    protocol_version = "HTTP/1.1"
+
+    def log_message(self, *a):
+        pass
+
+    def send(self, body, ctype="application/json", code=200):
+        if not isinstance(body, bytes):
+            body = json.dumps(body, ensure_ascii=False).encode()
+        self.send_response(code)
+        self.send_header("Content-Type", ctype)
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+
+    def file(self, path, ctype):
+        size = os.path.getsize(path)
+        m = re.match(r"bytes=(\d+)-(\d*)", self.headers.get("Range", ""))
+        a = int(m.group(1)) if m else 0
+        b = int(m.group(2)) if m and m.group(2) else size - 1
+        self.send_response(206 if m else 200)
+        self.send_header("Content-Type", ctype)
+        self.send_header("Accept-Ranges", "bytes")
+        if m:
+            self.send_header("Content-Range", f"bytes {a}-{b}/{size}")
+        self.send_header("Content-Length", str(b - a + 1))
+        self.end_headers()
+        with open(path, "rb") as f:
+            f.seek(a)
+            left = b - a + 1
+            while left > 0:
+                d = f.read(min(65536, left))
+                if not d:
+                    break
+                self.wfile.write(d)
+                left -= len(d)
+
+    def live(self):
+        self.send_response(200)
+        self.send_header("Content-Type", "video/mp2t")
+        self.send_header("Connection", "close")
+        self.end_headers()
+        self.close_connection = True
+        with open(os.path.join(MEDIA, "direct.ts"), "rb") as f:
+            while True:
+                d = f.read(188 * 200)
+                if not d:
+                    break
+                self.wfile.write(d)
+                time.sleep(0.05)
+
+    def do_GET(self):
+        try:
+            u = urllib.parse.urlparse(self.path)
+            q = dict(urllib.parse.parse_qsl(u.query))
+            if u.path == "/player_api.php":
+                a = q.get("action", "")
+                if q.get("password") != "secret":
+                    return self.send({"user_info": {"auth": 0}})
+                cats = lambda l: [{"category_id": i, "category_name": n, "parent_id": 0} for i, n in l]
+                if a == "":
+                    return self.send({"user_info": {"auth": 1, "status": "Active", "exp_date": str(int(time.time()) + 200 * 86400), "max_connections": "2", "active_cons": "1"},
+                                      "server_info": {"timezone": "Europe/Paris"}})
+                if a == "get_live_categories":
+                    return self.send(cats(LIVE_CATS))
+                if a == "get_live_streams":
+                    return self.send(CHANNELS)
+                if a == "get_vod_categories":
+                    return self.send(cats(VOD_CATS))
+                if a == "get_vod_streams":
+                    return self.send(MOVIES)
+                if a == "get_series_categories":
+                    return self.send(cats(SER_CATS))
+                if a == "get_series":
+                    return self.send(SERIES)
+                if a == "get_vod_info":
+                    return self.send(vod_info(int(q["vod_id"])))
+                if a == "get_series_info":
+                    return self.send(series_info(int(q["series_id"])))
+                return self.send({"epg_listings": []})
+            if u.path == "/xmltv.php":
+                return self.send(XML, "application/xml")
+            if u.path.startswith("/logo/"):
+                return self.send(logo(int(re.search(r"(\d+)", u.path).group(1))), "image/png")
+            if u.path.startswith("/live/"):
+                # La chaîne 1008 est volontairement en panne (écran d'erreur du lecteur)
+                if "/1008." in u.path:
+                    return self.send(b"", "text/plain", 404)
+                return self.live()
+            if u.path.startswith(("/movie/", "/series/", "/timeshift/")):
+                return self.file(os.path.join(MEDIA, "film.mkv"), "video/x-matroska")
+            return self.send(b"", "text/plain", 404)
+        except (BrokenPipeError, ConnectionResetError):
+            pass
+
+
+XML = xmltv()
+if __name__ == "__main__":
+    print(f"{len(CHANNELS)} chaînes, {len(MOVIES)} films, {len(SERIES)} séries, guide {len(XML) // 1024} Ko", flush=True)
+    ThreadingHTTPServer(("0.0.0.0", PORT), H).serve_forever()
