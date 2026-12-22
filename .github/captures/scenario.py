@@ -232,6 +232,21 @@ def seek(frac):
     sh(f"input tap {int(x1 + (x2 - x1) * frac)} {yc}")
 
 
+def player_button(label, opened):
+    """Lecteur : appuie sur un bouton des commandes, en recommençant si elles se sont masquées entre-temps."""
+    for _ in range(4):
+        show_controls()
+        f = find(label, True)
+        if f:
+            x1, y1, x2, y2 = f[0]
+            sh(f"input tap {(x1 + x2) // 2} {(y1 + y2) // 2}")
+            time.sleep(1.5)
+            if find(opened):
+                return True
+    print("bouton du lecteur sans effet :", label, flush=True)
+    return False
+
+
 def touch_common(phone):
     shot("accueil", 2)
     for i in range(3):
@@ -258,12 +273,11 @@ def touch_common(phone):
     tap("Une FHD", wait=5)
     show_controls()
     shot("lecteur_direct", 0.3)
-    tap("Liste des chaînes", required=False)
-    shot("lecteur_liste_chaines", 1.5)
+    player_button("Liste des chaînes", "Chaînes")
+    shot("lecteur_liste_chaines", 0.5)
     key("back", wait=1)
-    show_controls()
-    tap("Guide TV", required=False)
-    shot("lecteur_guide", 2)
+    player_button("Guide TV", "Retour à la chaîne")
+    shot("lecteur_guide", 1)
     w, h = size()
     sh(f"input swipe {int(w * 0.8)} {int(h * 0.8)} {int(w * 0.45)} {int(h * 0.8)} 500")
     shot("lecteur_guide_plus_tard", 1)
@@ -303,8 +317,8 @@ def touch_common(phone):
     tap("Lecture", exact=True, wait=7)
     show_controls()
     shot("lecteur_film", 0.3)
-    tap("Audio et sous-titres", required=False)
-    shot("pistes", 1.5)
+    player_button("Audio et sous-titres", "Désactivés")
+    shot("pistes", 0.5)
     tap("Style des sous-titres", required=False)
     shot("style_sous_titres")
     key("back", wait=1)
@@ -340,8 +354,8 @@ def touch_common(phone):
     if tap("Épisode 4", required=False, wait=8) or tap("4. ", required=False, wait=8):
         show_controls()
         shot("lecteur_episode", 0.3)
-        tap("Épisodes", exact=True, required=False)
-        shot("panneau_episodes", 1.5)
+        player_button("Épisodes", "Épisode 5")
+        shot("panneau_episodes", 0.5)
         tap("Épisode 6", required=False, wait=8)
         show_controls()
         shot("lecteur_episode_6", 0.3)
@@ -369,10 +383,12 @@ def touch_common(phone):
         key("back", wait=2)
     # Accueil : rangée « Reprendre la lecture »
     rubric("Accueil", phone)
-    for _ in range(6):
+    for _ in range(9):  # l'accueil est resté là où on l'avait laissé : retour en haut
+        scroll(-0.8, wait=0.3)
+    for _ in range(7):
         if find("Reprendre la lecture"):
             break
-        scroll(0.5)
+        scroll(0.45)
     shot("accueil_reprendre")
     if tap("Retirer", exact=True, required=False):
         shot("accueil_retirer", 1.5)
@@ -534,12 +550,12 @@ def tele():
     where("tri")
     field("FR")
     shot("tri_tv_filtre")
-    go("Garder uniquement")
+    go("Garder uniquement ces résultats", exact=True)
     shot("tri_tv_boutons")
     key("ok")
     go("Suivant", ok=True, wait=2)
     where("tri des films")
-    go("Filtrer", quiet=True)
+    shot("tri_films")
     key("down", "right", "right")
     shot("tri_ligne")
     where("ligne du tri")

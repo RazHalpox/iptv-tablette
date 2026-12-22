@@ -1141,9 +1141,10 @@ fun PlayerScreen(vm: AppViewModel, request: PlayRequest) {
                     Modifier
                         .fillMaxWidth()
                         .align(Alignment.TopCenter)
-                        .background(Brush.verticalGradient(listOf(Color.Black.copy(alpha = 0.85f), Color.Transparent)))
+                        // Le dégradé descend plus bas que le texte : la 2e et la 3e ligne se lisent aussi sur une image claire
+                        .background(Brush.verticalGradient(0f to Color.Black.copy(alpha = 0.85f), 0.6f to Color.Black.copy(alpha = 0.6f), 1f to Color.Transparent))
                         .avoidCutout()
-                        .padding(horizontal = 16.dp, vertical = 14.dp),
+                        .padding(start = 16.dp, end = 16.dp, top = 14.dp, bottom = 38.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     IconButton(onClick = { vm.back() }, modifier = Modifier.focusRing(24.dp)) {
@@ -1169,13 +1170,13 @@ fun PlayerScreen(vm: AppViewModel, request: PlayRequest) {
                                 )
                             }
                             vm.nextProgramme(channel)?.let { n ->
-                                Text("Ensuite : ${formatTime(n.start)}  ${n.title}", color = TextDim, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                Text("Ensuite : ${formatTime(n.start)}  ${n.title}", color = Color(0xFFC9D1DC), fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                             }
                         }
                     } else if (vod != null) {
                         Column(Modifier.weight(1f)) {
                             Text(vod.title, color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                            if (vod.subtitle.isNotBlank()) Text(vod.subtitle, color = TextDim, fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            if (vod.subtitle.isNotBlank()) Text(vod.subtitle, color = Color(0xFFDDE3EA), fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         }
                     }
                     if (videoInfo.isNotEmpty()) {
@@ -1212,9 +1213,9 @@ fun PlayerScreen(vm: AppViewModel, request: PlayRequest) {
                     Modifier
                         .fillMaxWidth()
                         .align(Alignment.BottomCenter)
-                        .background(Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = 0.85f))))
+                        .background(Brush.verticalGradient(0f to Color.Transparent, 0.4f to Color.Black.copy(alpha = 0.55f), 1f to Color.Black.copy(alpha = 0.88f)))
                         .avoidCutout()
-                        .padding(horizontal = 24.dp, vertical = 12.dp),
+                        .padding(start = 24.dp, end = 24.dp, top = 26.dp, bottom = 12.dp),
                 ) {
                     if (vod != null) {
                         // Barre de lecture isolée : seule elle se redessine quand la position avance
@@ -1249,7 +1250,7 @@ fun PlayerScreen(vm: AppViewModel, request: PlayRequest) {
                                 live != null -> "Glisse vers le haut ou le bas pour changer de chaîne"
                                 else -> ""
                             },
-                            color = TextDim, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                            color = Color(0xFFC9D1DC), fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
                             // Prend seulement la place libre : elle ne pousse plus les boutons de droite hors de l'écran
                             textAlign = androidx.compose.ui.text.style.TextAlign.End, modifier = Modifier.weight(1f),
                         )

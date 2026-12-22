@@ -224,6 +224,7 @@ fun CategoryColumn(
                 Text(menu.title, color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.Bold, maxLines = 1)
             }
         }
+        CapTextScale {
         Row(
             Modifier
                 .fillMaxWidth()
@@ -244,6 +245,7 @@ fun CategoryColumn(
                     Text("Organiser", color = AccentBright, fontSize = 15.sp, fontWeight = FontWeight.Medium)
                 }
             }
+        }
         }
         LazyColumn(state = state, contentPadding = androidx.compose.foundation.layout.PaddingValues(vertical = 8.dp)) {
             items(categories) { c ->
@@ -392,6 +394,19 @@ fun NxDialog(
         onDismissRequest = onDismissRequest, confirmButton = scaled(confirmButton), modifier = modifier,
         dismissButton = dismissButton?.let { scaled(it) }, icon = icon, title = title?.let { scaled(it) }, text = text?.let { scaled(it) },
         containerColor = containerColor, properties = properties,
+    )
+}
+
+/**
+ * Zones étroites (menu, en-têtes) : le texte n'y grossit que jusqu'à [max]. Avec « Très grande », les mots s'y
+ * coupaient en deux (« Recherch-e », « Catégori-es »).
+ */
+@Composable
+fun CapTextScale(max: Float = 1.1f, content: @Composable () -> Unit) {
+    val d = androidx.compose.ui.platform.LocalDensity.current
+    if (d.fontScale <= max) content()
+    else androidx.compose.runtime.CompositionLocalProvider(
+        androidx.compose.ui.platform.LocalDensity provides androidx.compose.ui.unit.Density(d.density, max), content = content,
     )
 }
 

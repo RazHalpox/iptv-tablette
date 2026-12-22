@@ -175,7 +175,7 @@ fun MainScreen(vm: AppViewModel) {
         // Téléphone : le contenu au-dessus, le menu en bas
         Column(Modifier.fillMaxSize()) {
             MainContent(vm, tabHolder, Modifier.weight(1f))
-            PhoneTabBar(vm)
+            CapTextScale { PhoneTabBar(vm) }
         }
     } else {
         // Façon TiviMate : dans TV en direct, Films et Séries, le menu s'efface et les catégories prennent sa place.
@@ -234,7 +234,7 @@ fun MainScreen(vm: AppViewModel) {
                             translationX = -progress * railPx
                             alpha = 1f - progress * 0.5f
                         }
-                ) { SideRail(vm) }
+                ) { CapTextScale { SideRail(vm) } }
             }
         }
     }

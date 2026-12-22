@@ -60,7 +60,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -551,21 +553,10 @@ fun SeriesDetailScreen(vm: AppViewModel, series: Series) {
                                 item { Text("Aucun épisode disponible.", color = TextDim, fontSize = 16.sp, modifier = Modifier.padding(top = 12.dp)) }
                             } else {
                                 stickyHeader {
-                                    Row(
-                                        Modifier
-                                            .fillMaxWidth()
-                                            .drawBehind {
-                                                if (barAlpha > 0f) drawRect(
-                                                    androidx.compose.ui.graphics.Brush.verticalGradient(
-                                                        0f to Bg.copy(alpha = 0.92f * barAlpha),
-                                                        0.7f to Bg.copy(alpha = 0.75f * barAlpha),
-                                                        1f to Color.Transparent,
-                                                    ),
-                                                )
-                                            }
-                                            .padding(bottom = 6.dp),
-                                        verticalAlignment = Alignment.CenterVertically,
-                                    ) { SeasonRow(seasons, idx, onSeason) }
+                                    Box(Modifier.fillMaxWidth().padding(bottom = 6.dp)) {
+                                        if (barAlpha > 0f) SeasonShade(Modifier.matchParentSize()) { barAlpha }
+                                        SeasonRow(seasons, idx, onSeason)
+                                    }
                                 }
                                 itemsIndexed(episodes, key = { _, e -> e.id }) { n, e ->
                                     EpisodeRow(
@@ -581,6 +572,36 @@ fun SeriesDetailScreen(vm: AppViewModel, series: Series) {
             }
         }
     }
+}
+
+/**
+ * Voile sombre derrière la ligne des saisons quand les épisodes passent dessous. Il déborde un peu et s'estompe sur
+ * les quatre côtés : on ne voit pas de bande aux bords nets posée sur l'image.
+ */
+@Composable
+private fun SeasonShade(modifier: Modifier, alpha: () -> Float) {
+    Box(
+        modifier
+            .layout { m, c ->
+                val e = 28.dp.roundToPx()
+                val p = m.measure(androidx.compose.ui.unit.Constraints.fixed(c.maxWidth + 2 * e, c.maxHeight + 6.dp.roundToPx()))
+                layout(c.maxWidth, c.maxHeight) { p.place(-e, 0) }
+            }
+            .graphicsLayer { compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.Offscreen }
+            .drawBehind {
+                val a = alpha()
+                drawRect(
+                    Brush.verticalGradient(
+                        0f to Bg.copy(alpha = 0.55f * a), 0.14f to Bg.copy(alpha = 0.94f * a), 0.72f to Bg.copy(alpha = 0.8f * a), 1f to Color.Transparent,
+                    )
+                )
+                val side = 28.dp.toPx() / size.width
+                drawRect(
+                    Brush.horizontalGradient(0f to Color.Transparent, side to Color.Black, 1f - side to Color.Black, 1f to Color.Transparent),
+                    blendMode = androidx.compose.ui.graphics.BlendMode.DstIn,
+                )
+            },
+    )
 }
 
 /** Ligne des saisons ; elle s'ouvre sur la saison en cours, même si c'est la quinzième. */

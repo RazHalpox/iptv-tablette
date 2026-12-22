@@ -221,6 +221,17 @@ fun Modifier.okShowsKeyboard(): Modifier = composed {
     var size by remember { mutableStateOf(androidx.compose.ui.unit.IntSize.Zero) }
     var focused by remember { mutableStateOf(false) }
     var armed by remember { mutableStateOf(false) }
+    var okDown by remember { mutableStateOf(false) }
+    // Boîtier TV : Android ouvre tout seul le clavier quand une fenêtre s'affiche avec la sélection dans un champ
+    // (il cachait la moitié de « Organiser les catégories »)
+    val view = androidx.compose.ui.platform.LocalView.current
+    if (isTv) androidx.compose.runtime.DisposableEffect(view) {
+        val window = (view.parent as? androidx.compose.ui.window.DialogWindowProvider)?.window ?: view.context.findActivityOrNull()?.window
+        window?.setSoftInputMode(
+            android.view.WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_HIDDEN or android.view.WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE
+        )
+        onDispose { }
+    }
     val imeVisible = WindowInsets.isImeVisible
     // Lu dans la gestion des touches : le clavier est-il ouvert en ce moment ?
     val keyboardOpen by androidx.compose.runtime.rememberUpdatedState(imeVisible)
@@ -247,6 +258,7 @@ fun Modifier.okShowsKeyboard(): Modifier = composed {
                 if (isTv && !armed) scope.launch { kotlinx.coroutines.delay(40); kb?.hide() }
             } else {
                 armed = false
+                okDown = false
             }
         }
     if (!isTv) return@composed base
@@ -259,8 +271,13 @@ fun Modifier.okShowsKeyboard(): Modifier = composed {
         .onPreviewKeyEvent { e ->
         val code = e.nativeKeyEvent.keyCode
         when {
+            // Au relâchement de OK : ouvert dès l'appui, le clavier recevait la fin de ce même appui et tapait
+            // une lettre (« q ») dans le champ
             code in OK_KEYS -> {
                 if (e.nativeKeyEvent.action == android.view.KeyEvent.ACTION_DOWN) {
+                    okDown = true
+                } else if (okDown) {
+                    okDown = false
                     armed = true
                     kb?.show()
                 }
