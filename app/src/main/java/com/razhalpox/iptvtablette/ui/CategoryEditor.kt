@@ -144,7 +144,7 @@ fun CategoryEditor(vm: AppViewModel, type: String, title: String, count: (String
                             placeholder = { Text("Filtrer (ex. FR, Sport, 4K…)") },
                             leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
                             trailingIcon = {
-                                if (filter.isNotEmpty()) IconButton(onClick = { filter = "" }) { Icon(Icons.Filled.Clear, contentDescription = "Effacer") }
+                                if (filter.isNotEmpty()) IconButton(modifier = Modifier.focusRing(100.dp), onClick = { filter = "" }) { Icon(Icons.Filled.Clear, contentDescription = "Effacer") }
                             },
                             singleLine = true,
                             modifier = Modifier.focusRequester(filterFocus).focusRing(8.dp).okShowsKeyboard()

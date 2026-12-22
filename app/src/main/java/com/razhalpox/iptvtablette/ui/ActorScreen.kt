@@ -49,7 +49,7 @@ fun ActorScreen(vm: AppViewModel, person: CastMember) {
     val phone = LocalIsPhone.current
     Column(Modifier.fillMaxSize()) {
         Row(Modifier.padding(start = 12.dp, end = 20.dp, top = 12.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-            IconButton(onClick = { vm.back() }) {
+            IconButton(modifier = Modifier.focusRing(100.dp), onClick = { vm.back() }) {
                 Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Retour", tint = Color.White)
             }
             Spacer(Modifier.width(8.dp))
@@ -135,7 +135,7 @@ fun SimilarScreen(vm: AppViewModel, movie: Movie?, series: Series?) {
     val what = if (series != null) "Séries" else "Films"
     Column(Modifier.fillMaxSize()) {
         Row(Modifier.padding(start = 12.dp, end = 20.dp, top = 12.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-            IconButton(onClick = { vm.back() }) {
+            IconButton(modifier = Modifier.focusRing(100.dp), onClick = { vm.back() }) {
                 Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Retour", tint = Color.White)
             }
             Spacer(Modifier.width(8.dp))

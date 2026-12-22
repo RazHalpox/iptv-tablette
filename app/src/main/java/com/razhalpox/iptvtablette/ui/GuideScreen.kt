@@ -418,11 +418,11 @@ private fun ProgrammeDialog(
         },
         confirmButton = {
             Row {
-                if (vm.canReplay(ch)) TextButton(onClick = { onDismiss(); vm.navigate(Screen.Replay(ch)) }) { Text("Tout le replay") }
-                if (canReplay) TextButton(onClick = onCatchup) { Text("Revoir ce programme") }
-                TextButton(onClick = onWatchLive) { Text("Regarder en direct") }
+                if (vm.canReplay(ch)) TextButton(modifier = Modifier.focusRing(100.dp), onClick = { onDismiss(); vm.navigate(Screen.Replay(ch)) }) { Text("Tout le replay") }
+                if (canReplay) TextButton(modifier = Modifier.focusRing(100.dp), onClick = onCatchup) { Text("Revoir ce programme") }
+                TextButton(modifier = Modifier.focusRing(100.dp), onClick = onWatchLive) { Text("Regarder en direct") }
             }
         },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Fermer") } },
+        dismissButton = { TextButton(modifier = Modifier.focusRing(100.dp), onClick = onDismiss) { Text("Fermer") } },
     )
 }

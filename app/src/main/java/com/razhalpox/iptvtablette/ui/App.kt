@@ -261,7 +261,7 @@ private fun MainContent(vm: AppViewModel, tabHolder: androidx.compose.runtime.sa
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Text(err, color = Color.White, fontSize = 14.sp, modifier = Modifier.weight(1f))
-                    IconButton(onClick = { vm.error = null }) { Icon(Icons.Filled.Close, contentDescription = "Fermer") }
+                    IconButton(modifier = Modifier.focusRing(100.dp), onClick = { vm.error = null }) { Icon(Icons.Filled.Close, contentDescription = "Fermer") }
                 }
             }
             Box(Modifier.weight(1f)) {
@@ -392,7 +392,7 @@ private fun SideRail(vm: AppViewModel) {
             if (vm.parentalPin.isNotEmpty()) {
                 Spacer(Modifier.weight(1f))
                 var askPin by remember { mutableStateOf(false) }
-                IconButton(onClick = { if (vm.parentalUnlocked) vm.relockParental() else askPin = true }) {
+                IconButton(modifier = Modifier.focusRing(100.dp), onClick = { if (vm.parentalUnlocked) vm.relockParental() else askPin = true }) {
                     Icon(
                         if (vm.parentalUnlocked) Icons.Filled.LockOpen else Icons.Filled.Lock,
                         contentDescription = if (vm.parentalUnlocked) "Reverrouiller" else "Déverrouiller le contrôle parental",

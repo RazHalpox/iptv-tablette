@@ -80,11 +80,12 @@ fun TvAdaptation(content: @Composable () -> Unit) {
         LocalIsTv provides true,
         LocalDensity provides tvDensity,
         LocalIndication provides TvFocusIndication,
-        // Boutons Material (Se connecter, Annuler, Xtream/M3U, icônes…) : voile blanc bien visible quand ils sont sélectionnés
+        // Boutons Material : le contour lumineux (focusRing) montre la sélection ; le voile reste léger
+        // pour que le texte du bouton reste lisible (un voile fort rendait « Installer » illisible)
         androidx.compose.material3.LocalRippleConfiguration provides androidx.compose.material3.RippleConfiguration(
             color = Color.White,
             rippleAlpha = androidx.compose.material.ripple.RippleAlpha(
-                draggedAlpha = 0.16f, focusedAlpha = 0.34f, hoveredAlpha = 0.18f, pressedAlpha = 0.26f,
+                draggedAlpha = 0.16f, focusedAlpha = 0.12f, hoveredAlpha = 0.18f, pressedAlpha = 0.26f,
             ),
         ),
         content = content,

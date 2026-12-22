@@ -978,13 +978,13 @@ fun PlayerScreen(vm: AppViewModel, request: PlayRequest) {
                 Text(it, color = Color.White, fontSize = 17.sp)
                 if (retries >= 3 || live == null || !buffering) {
                     Row {
-                        TextButton(onClick = {
+                        TextButton(modifier = Modifier.focusRing(100.dp), onClick = {
                             retries = 0
                             errorText = null
                             buffering = true
                             if (live != null) { switched = false; reloadKey++ } else engine.restart()
                         }) { Text("Réessayer") }
-                        TextButton(onClick = {
+                        TextButton(modifier = Modifier.focusRing(100.dp), onClick = {
                             triedVlc = true
                             switched = false
                             useVlc = !useVlc
@@ -1313,7 +1313,7 @@ fun PlayerScreen(vm: AppViewModel, request: PlayRequest) {
                     )
                 }
             },
-            confirmButton = { TextButton(onClick = { showPicture = false; poke() }) { Text("Fermer") } },
+            confirmButton = { TextButton(modifier = Modifier.focusRing(100.dp), onClick = { showPicture = false; poke() }) { Text("Fermer") } },
         )
     }
     if (showSubStyle) {
@@ -1326,7 +1326,7 @@ fun PlayerScreen(vm: AppViewModel, request: PlayRequest) {
             containerColor = Surface2.copy(alpha = 0.94f),
             title = { Text("Style des sous-titres") },
             text = { SubtitleStyleControls(vm, showPreview = false) },
-            confirmButton = { TextButton(onClick = { showSubStyle = false; poke() }) { Text("Fermer") } },
+            confirmButton = { TextButton(modifier = Modifier.focusRing(100.dp), onClick = { showSubStyle = false; poke() }) { Text("Fermer") } },
         )
     }
 }
@@ -1565,8 +1565,8 @@ private fun TracksDialog(engine: Engine, version: Int, onStyle: () -> Unit, onDi
         },
         confirmButton = {
             Row {
-                TextButton(onClick = onStyle) { Text("Style des sous-titres") }
-                TextButton(onClick = onDismiss) { Text("Fermer") }
+                TextButton(modifier = Modifier.focusRing(100.dp), onClick = onStyle) { Text("Style des sous-titres") }
+                TextButton(modifier = Modifier.focusRing(100.dp), onClick = onDismiss) { Text("Fermer") }
             }
         },
     )

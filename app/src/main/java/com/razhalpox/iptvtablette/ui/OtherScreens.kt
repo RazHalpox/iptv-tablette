@@ -110,7 +110,7 @@ fun SearchScreen(vm: AppViewModel) {
             placeholder = { Text("Chercher une chaîne, un film, une série…") },
             leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
             trailingIcon = {
-                if (query.isNotEmpty()) IconButton(onClick = { query = "" }) { Icon(Icons.Filled.Clear, contentDescription = "Effacer") }
+                if (query.isNotEmpty()) IconButton(modifier = Modifier.focusRing(100.dp), onClick = { query = "" }) { Icon(Icons.Filled.Clear, contentDescription = "Effacer") }
             },
             singleLine = true,
             keyboardOptions = (KeyboardOptions(imeAction = ImeAction.Search)).tvKeyboard(),

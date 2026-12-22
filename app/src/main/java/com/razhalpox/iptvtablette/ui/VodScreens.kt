@@ -157,7 +157,7 @@ private fun SortBar(current: SortMode, onPick: (SortMode) -> Unit) {
 
 @Composable
 private fun DetailHeader(onBack: () -> Unit) {
-    IconButton(onClick = onBack) {
+    IconButton(modifier = Modifier.focusRing(100.dp), onClick = onBack) {
         Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Retour", tint = Color.White, modifier = Modifier.size(32.dp))
     }
 }
@@ -289,7 +289,7 @@ fun MovieDetailScreen(vm: AppViewModel, movie: Movie) {
                         GhostButton("Films similaires", { vm.navigate(Screen.Similar(movie = movie)) }, icon = Icons.Filled.AutoAwesome, height = 58.dp)
                     }
                     // Télécharger pour regarder sans réseau (pas sur le boîtier TV)
-                    IconButton(onClick = { vm.toggleFavorite(movie.key) }, modifier = Modifier.size(56.dp)) {
+                    IconButton(onClick = { vm.toggleFavorite(movie.key) }, modifier = Modifier.focusRing(100.dp).then(Modifier.size(56.dp))) {
                         Icon(
                             if (fav) Icons.Filled.Star else Icons.Filled.StarBorder, contentDescription = "Favori",
                             tint = if (fav) Color(0xFFFFC94D) else Color.White, modifier = Modifier.size(34.dp),

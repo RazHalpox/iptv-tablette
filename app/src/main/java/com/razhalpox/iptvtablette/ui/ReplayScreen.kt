@@ -74,7 +74,7 @@ fun ReplayScreen(vm: AppViewModel, ch: Channel) {
                 .padding(horizontal = 12.dp, vertical = 10.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            IconButton(onClick = { vm.back() }) {
+            IconButton(modifier = Modifier.focusRing(100.dp), onClick = { vm.back() }) {
                 Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Retour", modifier = Modifier.size(28.dp))
             }
             Spacer(Modifier.width(8.dp))

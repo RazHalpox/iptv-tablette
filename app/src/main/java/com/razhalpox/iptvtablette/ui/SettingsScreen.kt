@@ -302,8 +302,8 @@ private fun ConfirmDialog(title: String, text: String, confirm: String, onConfir
         containerColor = Surface2,
         title = { Text(title) },
         text = { Text(text) },
-        confirmButton = { TextButton(onClick = { onConfirm(); onDismiss() }) { Text(confirm, color = LiveRed) } },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Annuler") } },
+        confirmButton = { TextButton(modifier = Modifier.focusRing(100.dp), onClick = { onConfirm(); onDismiss() }) { Text(confirm, color = LiveRed) } },
+        dismissButton = { TextButton(modifier = Modifier.focusRing(100.dp), onClick = onDismiss) { Text("Annuler") } },
     )
 }
 
@@ -371,10 +371,10 @@ private fun PlaylistsSection(vm: AppViewModel) {
             }
             Spacer(Modifier.height(10.dp))
             androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                if (!active) Button(onClick = { vm.setActivePlaylist(i) }) { Text("Activer") }
-                if (active) Button(onClick = { vm.refresh(force = true) }, enabled = vm.loadingMessage == null) { Text("Mettre à jour") }
-                OutlinedButton(onClick = { vm.error = null; vm.navigate(Screen.Setup(i)) }) { Text("Modifier") }
-                TextButton(onClick = { toDelete = i }) { Text("Supprimer", color = LiveRed) }
+                if (!active) Button(modifier = Modifier.focusRing(100.dp), onClick = { vm.setActivePlaylist(i) }) { Text("Activer") }
+                if (active) Button(modifier = Modifier.focusRing(100.dp), onClick = { vm.refresh(force = true) }, enabled = vm.loadingMessage == null) { Text("Mettre à jour") }
+                OutlinedButton(modifier = Modifier.focusRing(100.dp), onClick = { vm.error = null; vm.navigate(Screen.Setup(i)) }) { Text("Modifier") }
+                TextButton(modifier = Modifier.focusRing(100.dp), onClick = { toDelete = i }) { Text("Supprimer", color = LiveRed) }
             }
         }
         Spacer(Modifier.height(4.dp))
@@ -410,7 +410,7 @@ private fun EpgSection(vm: AppViewModel) {
         label = { Text("Lien du guide TV (vide = celui du fournisseur)") },
         singleLine = true, modifier = Modifier.okShowsKeyboard().fillMaxWidth(),
     )
-    Button(onClick = { vm.updateUserAgentAndEpg(c?.userAgent ?: "", epg); vm.refreshEpg() }) { Text("Enregistrer la source") }
+    Button(modifier = Modifier.focusRing(100.dp), onClick = { vm.updateUserAgentAndEpg(c?.userAgent ?: "", epg); vm.refreshEpg() }) { Text("Enregistrer la source") }
     Group("Conservation et mise à jour")
     SetChoice(
         "Jours passés à garder",
@@ -705,7 +705,7 @@ private fun AdvancedSection(vm: AppViewModel) {
         singleLine = true, modifier = Modifier.okShowsKeyboard().fillMaxWidth(),
     )
     Hint("À remplir seulement si ton fournisseur exige un User-Agent particulier.")
-    Button(onClick = { vm.updateUserAgentAndEpg(ua, c?.epgUrl ?: "") }) { Text("Enregistrer") }
+    Button(modifier = Modifier.focusRing(100.dp), onClick = { vm.updateUserAgentAndEpg(ua, c?.epgUrl ?: "") }) { Text("Enregistrer") }
     Group("Mémoire de l'appli")
     SetAction(
         "Oublier les réglages retenus par chaîne",

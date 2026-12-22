@@ -85,9 +85,9 @@ fun NameDialog(title: String, initial: String, confirm: String, onDismiss: () ->
             )
         },
         confirmButton = {
-            TextButton(onClick = { onConfirm(value.text) }, enabled = value.text.isNotBlank()) { Text(confirm) }
+            TextButton(modifier = Modifier.focusRing(100.dp), onClick = { onConfirm(value.text) }, enabled = value.text.isNotBlank()) { Text(confirm) }
         },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Annuler") } },
+        dismissButton = { TextButton(modifier = Modifier.focusRing(100.dp), onClick = onDismiss) { Text("Annuler") } },
     )
 }
 
@@ -109,8 +109,8 @@ fun CategoryActionsDialog(vm: AppViewModel, cat: Category, onDismiss: () -> Unit
             onDismissRequest = onDismiss,
             title = { Text("Supprimer « ${cat.name} » ?") },
             text = { Text("Le groupe disparaît. Les chaînes, elles, restent dans leurs catégories habituelles.") },
-            confirmButton = { TextButton(onClick = { vm.deleteGroup(cat.id); onDismiss() }) { Text("Supprimer", color = LiveRed) } },
-            dismissButton = { TextButton(onClick = onDismiss) { Text("Annuler") } },
+            confirmButton = { TextButton(modifier = Modifier.focusRing(100.dp), onClick = { vm.deleteGroup(cat.id); onDismiss() }) { Text("Supprimer", color = LiveRed) } },
+            dismissButton = { TextButton(modifier = Modifier.focusRing(100.dp), onClick = onDismiss) { Text("Annuler") } },
         )
         return
     }
@@ -130,7 +130,7 @@ fun CategoryActionsDialog(vm: AppViewModel, cat: Category, onDismiss: () -> Unit
                 if (isGroup) ActionRow(Icons.Filled.Delete, "Supprimer le groupe", LiveRed) { confirmDelete = true }
             }
         },
-        confirmButton = { TextButton(onClick = onDismiss) { Text("Fermer") } },
+        confirmButton = { TextButton(modifier = Modifier.focusRing(100.dp), onClick = onDismiss) { Text("Fermer") } },
     )
 }
 
@@ -170,6 +170,6 @@ fun ChannelActionsDialog(vm: AppViewModel, ch: Channel, onDismiss: () -> Unit) {
                 ActionRow(Icons.Filled.Add, "Nouveau groupe avec cette chaîne…") { newGroup = true }
             }
         },
-        confirmButton = { TextButton(onClick = onDismiss) { Text("Fermer") } },
+        confirmButton = { TextButton(modifier = Modifier.focusRing(100.dp), onClick = onDismiss) { Text("Fermer") } },
     )
 }

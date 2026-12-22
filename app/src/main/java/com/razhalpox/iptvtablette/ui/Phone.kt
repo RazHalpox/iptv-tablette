@@ -128,7 +128,7 @@ fun PhoneCategoryBar(
             Icon(Icons.Filled.ArrowDropDown, contentDescription = "Choisir la catégorie", tint = AccentBright, modifier = Modifier.size(28.dp))
         }
         if (onEdit != null) {
-            IconButton(onClick = onEdit) {
+            IconButton(modifier = Modifier.focusRing(100.dp), onClick = onEdit) {
                 Icon(Icons.Filled.Edit, contentDescription = "Organiser les catégories", tint = AccentBright)
             }
         }

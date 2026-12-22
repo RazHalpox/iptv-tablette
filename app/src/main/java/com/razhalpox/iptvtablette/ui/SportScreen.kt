@@ -86,7 +86,7 @@ fun SportScreen(vm: AppViewModel) {
                     }
                 }
             },
-            confirmButton = { TextButton(onClick = { choose = null }) { Text("Fermer") } },
+            confirmButton = { TextButton(modifier = Modifier.focusRing(100.dp), onClick = { choose = null }) { Text("Fermer") } },
         )
     }
 

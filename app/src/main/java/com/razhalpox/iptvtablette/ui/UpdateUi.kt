@@ -107,10 +107,10 @@ fun UpdateBanner(vm: AppViewModel) {
         }
         when (s) {
             is UpdateState.Available -> {
-                Button(onClick = { vm.downloadUpdate() }) { Text("Installer${sizeMo(s.info.size)}") }
-                TextButton(onClick = { vm.updateBannerHidden = true }) { Text("Plus tard") }
+                Button(modifier = Modifier.focusRing(100.dp), onClick = { vm.downloadUpdate() }) { Text("Installer${sizeMo(s.info.size)}") }
+                TextButton(modifier = Modifier.focusRing(100.dp), onClick = { vm.updateBannerHidden = true }) { Text("Plus tard") }
             }
-            is UpdateState.Ready -> Button(onClick = { installApk(context, s.file) }) { Text("Installer maintenant") }
+            is UpdateState.Ready -> Button(modifier = Modifier.focusRing(100.dp), onClick = { installApk(context, s.file) }) { Text("Installer maintenant") }
             else -> Unit
         }
     }
@@ -167,14 +167,14 @@ fun UpdateDialog(vm: AppViewModel) {
         },
         confirmButton = {
             when (s) {
-                is UpdateState.Available -> Button(onClick = { vm.downloadUpdate() }) { Text("Installer") }
-                is UpdateState.Ready -> Button(onClick = { installApk(context, s.file) }) { Text("Installer") }
+                is UpdateState.Available -> Button(modifier = Modifier.focusRing(100.dp), onClick = { vm.downloadUpdate() }) { Text("Installer") }
+                is UpdateState.Ready -> Button(modifier = Modifier.focusRing(100.dp), onClick = { installApk(context, s.file) }) { Text("Installer") }
                 is UpdateState.Downloading -> Unit
-                else -> Button(onClick = close) { Text("Fermer") }
+                else -> Button(modifier = Modifier.focusRing(100.dp), onClick = close) { Text("Fermer") }
             }
         },
         dismissButton = {
-            if (s is UpdateState.Available || s is UpdateState.Ready) TextButton(onClick = close) { Text("Plus tard") }
+            if (s is UpdateState.Available || s is UpdateState.Ready) TextButton(modifier = Modifier.focusRing(100.dp), onClick = close) { Text("Plus tard") }
         },
     )
 }
@@ -184,7 +184,7 @@ fun UpdateDialog(vm: AppViewModel) {
 fun UpdateSettings(vm: AppViewModel) {
     val context = LocalContext.current
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        Button(onClick = { vm.checkForUpdate(manual = true) }) {
+        Button(modifier = Modifier.focusRing(100.dp), onClick = { vm.checkForUpdate(manual = true) }) {
             Text("Vérifier maintenant")
         }
         val s = vm.updateState
@@ -210,9 +210,9 @@ fun UpdateSettings(vm: AppViewModel) {
                             .padding(14.dp),
                     )
                 }
-                Button(onClick = { vm.downloadUpdate() }) { Text("Télécharger et installer${sizeMo(s.info.size)}") }
+                Button(modifier = Modifier.focusRing(100.dp), onClick = { vm.downloadUpdate() }) { Text("Télécharger et installer${sizeMo(s.info.size)}") }
             }
-            is UpdateState.Ready -> Button(onClick = { installApk(context, s.file) }) { Text("Installer maintenant") }
+            is UpdateState.Ready -> Button(modifier = Modifier.focusRing(100.dp), onClick = { installApk(context, s.file) }) { Text("Installer maintenant") }
             else -> Unit
         }
         Text(

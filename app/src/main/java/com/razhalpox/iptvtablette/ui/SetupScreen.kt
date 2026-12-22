@@ -146,7 +146,7 @@ fun SetupScreen(vm: AppViewModel, editIndex: Int = -1) {
                     // Tactile : l'œil dans le champ. Télécommande : bouton à part (les flèches ne sortent pas d'un champ)
                     trailingIcon = if (isTv) null else {
                         {
-                            IconButton(onClick = { showPass = !showPass }) {
+                            IconButton(modifier = Modifier.focusRing(100.dp), onClick = { showPass = !showPass }) {
                                 Icon(
                                     if (showPass) Icons.Filled.VisibilityOff else Icons.Filled.Visibility,
                                     contentDescription = "Afficher le mot de passe",

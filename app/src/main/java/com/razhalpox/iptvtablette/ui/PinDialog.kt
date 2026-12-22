@@ -1,5 +1,6 @@
 package com.razhalpox.iptvtablette.ui
 
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.Modifier
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.text.KeyboardOptions
@@ -53,8 +54,8 @@ fun PinDialog(
             }
         },
         confirmButton = {
-            TextButton(enabled = pin.length == 4, onClick = { if (!onPin(pin)) { wrong = true; pin = "" } }) { Text("Valider") }
+            TextButton(modifier = Modifier.focusRing(100.dp), enabled = pin.length == 4, onClick = { if (!onPin(pin)) { wrong = true; pin = "" } }) { Text("Valider") }
         },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Annuler") } },
+        dismissButton = { TextButton(modifier = Modifier.focusRing(100.dp), onClick = onDismiss) { Text("Annuler") } },
     )
 }
