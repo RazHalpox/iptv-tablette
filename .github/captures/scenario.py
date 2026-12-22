@@ -1218,8 +1218,8 @@ def fins():
     ouvrir_serie("essai des fins", "La promesse")
     aller(1174)
     time.sleep(9)
-    _, p = commandes()
-    dit("E2, saut automatique", True, 1286 <= p <= 1320)
+    p = ou(126)
+    dit(f"E2, saut automatique ({p} s)", True, 1286 <= p <= 1320)
     shot("e2_automatique", 0)
     crashed()
 
@@ -1275,30 +1275,23 @@ def avancer(n):
     if MODE == "tele":
         sh("input keyevent" + " 22" * n)
     else:
-        show_controls()
-        x1, y1, x2, y2 = find("Avancer de")[0]
-        sh("; ".join([f"input tap {(x1 + x2) // 2} {(y1 + y2) // 2}"] * n))
+        for _ in range(4):  # les commandes se masquent pendant la lecture : on les rappelle
+            f = find("Avancer de")
+            if f:
+                x1, y1, x2, y2 = f[0]
+                sh("; ".join([f"input tap {(x1 + x2) // 2} {(y1 + y2) // 2}"] * n))
+                return
+            show_controls()
+        print("bouton rond introuvable", flush=True)
 
 
-def maintenir(code, secs):
-    """Garde une touche enfoncée (au niveau du noyau : Android la répète lui-même)."""
-    print("droits :", (adb("root") or "").strip(), flush=True)
-    time.sleep(3)
-    adb("wait-for-device")
-    print("identité :", sh("id").strip()[:60], flush=True)
-    dev = None
-    for d in sh("getevent -pl").split("add device")[1:]:
-        nom = re.search(r'name:\s+"([^"]*)"', d)
-        chemin = re.search(r"/dev/input/event\d+", d)
-        if chemin and re.search(r"\bKEY_RIGHT\b", d):
-            print("clavier simulé :", chemin.group(0), nom.group(1) if nom else "", flush=True)
-            dev = dev or chemin.group(0)
-    if dev is None:
-        print("aucun clavier simulé pour maintenir une touche", flush=True)
-        return False
-    r = sh(f"sendevent {dev} 1 {code} 1; sendevent {dev} 0 0 0; sleep {secs}; sendevent {dev} 1 {code} 0; sendevent {dev} 0 0 0; echo envoyé $?")
-    print("touche maintenue :", r.strip()[:160], flush=True)
-    return True
+def maintenir(touche, secs):
+    """Garde une touche enfoncée, depuis la console de l'appareil simulé : Android la répète lui-même."""
+    r = adb("emu", "event", "send", f"EV_KEY:{touche}:1")
+    time.sleep(secs)
+    r += adb("emu", "event", "send", f"EV_KEY:{touche}:0")
+    print("touche maintenue :", " ".join(r.split())[:120], flush=True)
+    return "KO" not in r
 
 
 def sauts():
@@ -1363,7 +1356,7 @@ def sauts():
     p = saut("deux appuis de 20 s", p, 40)
     if MODE == "tele":
         avant = p
-        if maintenir(105, 2):  # ◀
+        if maintenir("KEY_LEFT", 2):
             time.sleep(1.5)
             p = ou()
             n = (avant - p) / 20
