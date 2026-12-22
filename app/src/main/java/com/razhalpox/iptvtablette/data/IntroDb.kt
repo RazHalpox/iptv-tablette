@@ -116,7 +116,8 @@ object IntroDb {
                 }
                 if (a != null || (b != null && !b.isEmpty)) {
                     val s = combine(a ?: Segments(), b ?: Segments(), durationMs)
-                    return@withContext Lookup(s.takeIf { !it.isEmpty }, describe(label, s, durationMs))
+                    val why = if (a == null) " (TheIntroDB : $error)" else ""
+                    return@withContext Lookup(s.takeIf { !it.isEmpty }, describe(label, s, durationMs) + why)
                 }
             }
             // Pas mis en cache : nouvel essai la prochaine fois qu'on lance l'épisode

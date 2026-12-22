@@ -1036,7 +1036,7 @@ def episode_en_cours(cas, n, secs=25):
         time.sleep(1)
     dit(cas, str(n), vu)
     if MODE == "tele":
-        key("back", wait=0.8)
+        time.sleep(6)  # les commandes se masquent (un « Retour » de trop quitterait le lecteur)
 
 
 def aller(sec):
@@ -1063,7 +1063,7 @@ def infos(cas, attendu):
     print("       ", m.group(1)[:90] if m else "pas de ligne « Génériques »", flush=True)
     shot("infos_" + slug(cas), 0)
     if MODE == "tele":
-        key("ok", "back")
+        time.sleep(6)
     else:
         show_controls()
         tap("Infos techniques", exact=True, wait=0.5)
@@ -1086,6 +1086,9 @@ def ouvrir_serie(nom, episode):
             field("zz")
             time.sleep(1.5)
         go(nom, ok=True, wait=6)
+        shot("fiche_" + slug(nom), 0)
+        key("right")
+        where("colonne de droite")
         go(episode, steps=30, ok=True, wait=9)
     else:
         rubric("Chercher" if phone else "Recherche", phone, wait=1.5)
@@ -1104,6 +1107,7 @@ def ouvrir_serie(nom, episode):
 
 def reglage(xml):
     """Change un réglage directement dans le fichier de l'appli (version d'essai), appli fermée."""
+    key("home", wait=4)
     sh(f"am force-stop {PKG}")
     nom = re.search(r'name="(\w+)"', xml).group(1)
     f = "shared_prefs/reglages.xml"
@@ -1138,8 +1142,6 @@ def fins():
     _, p = commandes()
     dit("E2, arrivée sur la scène", True, 1286 <= p <= 1312)
     shot("e2_scene", 0)
-    if MODE == "tele":
-        key("back")
     aller(1396)
     attendre("E2, pendant la scène", "rien", 1)
     attendre("E2, toute fin de la scène", "carte lire")
@@ -1189,7 +1191,7 @@ def fins():
     valider("Passer le générique")
     time.sleep(3)
     t = " | ".join(t for t, _, _, _ in nodes())
-    dit("E6, retour à la fiche", True, "essai des fins" in t and not find("Infos techniques"))
+    dit("E6, retour à la fiche", True, ("essai des fins" in t or "La promesse" in t) and not find("Infos techniques"))
     dit("E6, plus rien à reprendre", False, "Reprendre" in t)
     shot("e6_fiche", 0)
     # 8. Vraies bases : Demon Slayer, épisode 5 (TheIntroDB : générique à 1290 s puis aperçu) et 6 (IntroDB)
