@@ -51,9 +51,6 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.SegmentedButton
-import androidx.compose.material3.SegmentedButtonDefaults
-import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
@@ -112,16 +109,19 @@ fun SettingsScreen(vm: AppViewModel) {
             ) {
                 items(Section.entries) { s -> NxChip(s.title, { section = s }, filled = s == section) }
             }
-            Column(
-                Modifier
-                    .weight(1f)
-                    .fillMaxWidth()
-                    .verticalScroll(rememberScrollState())
-                    .padding(horizontal = 16.dp, vertical = 8.dp),
-                verticalArrangement = Arrangement.spacedBy(6.dp),
-            ) {
-                SectionContent(vm, section)
-                Spacer(Modifier.height(40.dp))
+            // Chaque rubrique a son propre défilement : en changer ramène en haut
+            androidx.compose.runtime.key(section) {
+                Column(
+                    Modifier
+                        .weight(1f)
+                        .fillMaxWidth()
+                        .verticalScroll(rememberScrollState())
+                        .padding(horizontal = 16.dp, vertical = 8.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    SectionContent(vm, section)
+                    Spacer(Modifier.height(40.dp))
+                }
             }
         }
         return
@@ -164,18 +164,20 @@ fun SettingsScreen(vm: AppViewModel) {
             }
         }
         // Contenu de la rubrique
-        Column(
-            Modifier
-                .weight(1f)
-                .fillMaxHeight()
-                .verticalScroll(rememberScrollState())
-                .padding(horizontal = 32.dp, vertical = 24.dp)
-                .widthIn(max = 820.dp),
-            verticalArrangement = Arrangement.spacedBy(6.dp),
-        ) {
-            Text(section.title, fontSize = 34.sp, fontWeight = FontWeight.Bold, color = Color.White, modifier = Modifier.padding(bottom = 14.dp))
-            SectionContent(vm, section)
-            Spacer(Modifier.height(40.dp))
+        androidx.compose.runtime.key(section) {
+            Column(
+                Modifier
+                    .weight(1f)
+                    .fillMaxHeight()
+                    .verticalScroll(rememberScrollState())
+                    .padding(horizontal = 32.dp, vertical = 24.dp)
+                    .widthIn(max = 820.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                Text(section.title, fontSize = 34.sp, fontWeight = FontWeight.Bold, color = Color.White, modifier = Modifier.padding(bottom = 14.dp))
+                SectionContent(vm, section)
+                Spacer(Modifier.height(40.dp))
+            }
         }
     }
 }
@@ -222,11 +224,12 @@ private fun SetSwitch(title: String, subtitle: String?, checked: Boolean, onChan
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(Modifier.weight(1f)) {
-            Text(title, fontSize = 18.sp, fontWeight = FontWeight.SemiBold, color = Color.White)
-            if (subtitle != null) Text(subtitle, color = Color(0xFFC9D1DC), fontSize = 14.sp, modifier = Modifier.padding(top = 2.dp))
+            Text(title, fontSize = 18.sp, lineHeight = 24.sp, fontWeight = FontWeight.SemiBold, color = Color.White)
+            if (subtitle != null) Text(subtitle, color = Color(0xFFC9D1DC), fontSize = 14.sp, lineHeight = 20.sp, modifier = Modifier.padding(top = 2.dp))
         }
+        Spacer(Modifier.width(16.dp))
         Switch(
-            checked = checked, onCheckedChange = onChange,
+            checked = checked, onCheckedChange = null, // c'est toute la ligne qui se touche ou se valide
             colors = SwitchDefaults.colors(
                 checkedTrackColor = Accent, checkedThumbColor = Color.White, checkedBorderColor = AccentBright,
                 uncheckedTrackColor = P.switchTrack, uncheckedThumbColor = P.mutedText, uncheckedBorderColor = P.mutedBorder,
@@ -244,27 +247,10 @@ private fun SetChoice(title: String, subtitle: String?, options: List<String>, s
             .card(16.dp)
             .padding(horizontal = 22.dp, vertical = 16.dp)
     ) {
-        Text(title, fontSize = 18.sp, fontWeight = FontWeight.SemiBold, color = Color.White)
-        if (subtitle != null) Text(subtitle, color = Color(0xFFC9D1DC), fontSize = 14.sp, modifier = Modifier.padding(top = 2.dp))
+        Text(title, fontSize = 18.sp, lineHeight = 24.sp, fontWeight = FontWeight.SemiBold, color = Color.White)
+        if (subtitle != null) Text(subtitle, color = Color(0xFFC9D1DC), fontSize = 14.sp, lineHeight = 20.sp, modifier = Modifier.padding(top = 2.dp))
         Spacer(Modifier.height(12.dp))
-        // Téléphone : au-delà de 3 choix (ou avec des libellés longs), des pastilles qui passent à la ligne,
-        // sinon les choix se retrouvent tronqués dans une barre trop étroite
-        if (LocalIsPhone.current && (options.size > 3 || options.sumOf { it.length } > 26)) {
-            androidx.compose.foundation.layout.FlowRow(
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                options.forEachIndexed { i, o -> NxChip(o, { onSelect(i) }, filled = i == selected) }
-            }
-        } else SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
-            options.forEachIndexed { i, o ->
-                SegmentedButton(
-                    selected = i == selected, onClick = { onSelect(i) },
-                    shape = SegmentedButtonDefaults.itemShape(i, options.size),
-                    colors = nxSegmentColors(),
-                ) { Text(o, fontSize = 15.sp, maxLines = 1, fontWeight = if (i == selected) FontWeight.SemiBold else FontWeight.Medium) }
-            }
-        }
+        ChoiceBar(options, selected, onSelect)
     }
 }
 
@@ -280,8 +266,8 @@ private fun SetAction(title: String, subtitle: String? = null, danger: Boolean =
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(Modifier.weight(1f)) {
-            Text(title, fontSize = 18.sp, fontWeight = FontWeight.SemiBold, color = if (danger) LiveRed else Color.White)
-            if (subtitle != null) Text(subtitle, color = Color(0xFFC9D1DC), fontSize = 14.sp)
+            Text(title, fontSize = 18.sp, lineHeight = 24.sp, fontWeight = FontWeight.SemiBold, color = if (danger) Color(0xFFFF7B7B) else Color.White)
+            if (subtitle != null) Text(subtitle, color = Color(0xFFC9D1DC), fontSize = 14.sp, lineHeight = 20.sp, modifier = Modifier.padding(top = 2.dp))
         }
         Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null, tint = Color.White)
     }
@@ -290,8 +276,8 @@ private fun SetAction(title: String, subtitle: String? = null, danger: Boolean =
 @Composable
 private fun SetInfo(label: String, value: String) {
     Row(Modifier.padding(vertical = 3.dp)) {
-        Text(label, color = TextDim, fontSize = 15.sp, modifier = Modifier.width(170.dp))
-        Text(value, fontSize = 15.sp)
+        Text(label, color = TextDim, fontSize = 15.sp, modifier = Modifier.width(if (LocalIsPhone.current) 140.dp else 170.dp))
+        Text(value, fontSize = 15.sp, modifier = Modifier.weight(1f))
     }
 }
 
@@ -301,9 +287,9 @@ private fun ConfirmDialog(title: String, text: String, confirm: String, onConfir
         onDismissRequest = onDismiss,
         containerColor = Surface2,
         title = { Text(title) },
-        text = { Text(text) },
+        text = { Text(text, lineHeight = 22.sp) },
         confirmButton = { TextButton(modifier = Modifier.focusRing(100.dp), onClick = { onConfirm(); onDismiss() }) { Text(confirm, color = LiveRed) } },
-        dismissButton = { TextButton(modifier = Modifier.focusRing(100.dp), onClick = onDismiss) { Text("Annuler") } },
+        dismissButton = { TextButton(modifier = Modifier.initialFocus().focusRing(100.dp), onClick = onDismiss) { Text("Annuler") } },
     )
 }
 
@@ -331,6 +317,37 @@ private fun GeneralSection(vm: AppViewModel) {
         }
     }
 }
+
+/** État du compte, envoyé en anglais par le fournisseur. */
+private fun accountStatus(s: String): String = when (s.trim().lowercase()) {
+    "active" -> "Actif"
+    "expired" -> "Expiré"
+    "banned" -> "Bloqué"
+    "disabled" -> "Désactivé"
+    "trial" -> "Essai"
+    else -> s
+}
+
+/** Bouton « Enregistrer » qui confirme : sans retour visible, on ne savait pas si l'appui avait compté. */
+@Composable
+private fun SaveButton(label: String, onSave: () -> Unit) {
+    var saved by remember { mutableStateOf(false) }
+    LaunchedEffect(saved) { if (saved) { kotlinx.coroutines.delay(2500); saved = false } }
+    Button(modifier = Modifier.padding(top = 4.dp).focusRing(100.dp), onClick = { onSave(); saved = true }) {
+        if (saved) {
+            Icon(Icons.Filled.Check, contentDescription = null, modifier = Modifier.size(20.dp))
+            Spacer(Modifier.width(8.dp))
+        }
+        Text(if (saved) "Enregistré" else label)
+    }
+}
+
+/** Champ de lien ou de texte technique : sans correcteur automatique, « OK » du clavier enregistre. */
+@Composable
+private fun techKeyboard(uri: Boolean) = androidx.compose.foundation.text.KeyboardOptions(
+    keyboardType = if (uri) androidx.compose.ui.text.input.KeyboardType.Uri else androidx.compose.ui.text.input.KeyboardType.Text,
+    autoCorrectEnabled = false, imeAction = androidx.compose.ui.text.input.ImeAction.Done,
+).tvKeyboard()
 
 @Composable
 private fun PlaylistsSection(vm: AppViewModel) {
@@ -364,7 +381,7 @@ private fun PlaylistsSection(vm: AppViewModel) {
             if (active) {
                 vm.account?.let { a ->
                     Spacer(Modifier.height(8.dp))
-                    if (a.status.isNotBlank()) SetInfo("Statut", a.status)
+                    if (a.status.isNotBlank()) SetInfo("Statut", accountStatus(a.status))
                     SetInfo("Expiration", if (a.expiration > 0) SimpleDateFormat("d MMMM yyyy", Locale.FRANCE).format(Date(a.expiration)) else "Illimitée")
                     if (a.maxConnections.isNotBlank()) SetInfo("Connexions", "${a.activeConnections.ifBlank { "0" }} / ${a.maxConnections}")
                 }
@@ -398,19 +415,22 @@ private fun EpgSection(vm: AppViewModel) {
     Hint(
         when {
             vm.epgLoading -> "Mise à jour du guide en cours…"
-            vm.epgUpdatedAt > 0 -> "Guide à jour pour ${vm.epg.size} chaînes, téléchargé le ${fullDate.format(Date(vm.epgUpdatedAt))}."
+            vm.epgUpdatedAt > 0 -> "Guide à jour pour ${plural(vm.epg.size, "chaîne")}, téléchargé le ${fullDate.format(Date(vm.epgUpdatedAt))}."
             else -> "Aucun guide chargé pour le moment."
         }
     )
     Group("Source")
     var epg by rememberSaveable(vm.config) { mutableStateOf(c?.epgUrl ?: "") }
+    val kb = androidx.compose.ui.platform.LocalSoftwareKeyboardController.current
+    val save = { kb?.hide(); vm.updateUserAgentAndEpg(c?.userAgent ?: "", epg.trim()); vm.refreshEpg() }
     OutlinedTextField(
-        keyboardOptions = androidx.compose.foundation.text.KeyboardOptions.Default.tvKeyboard(),
+        keyboardOptions = techKeyboard(uri = true),
+        keyboardActions = androidx.compose.foundation.text.KeyboardActions(onDone = { save() }),
         value = epg, onValueChange = { epg = it },
         label = { Text("Lien du guide TV (vide = celui du fournisseur)") },
         singleLine = true, modifier = Modifier.okShowsKeyboard().fillMaxWidth(),
     )
-    Button(modifier = Modifier.focusRing(100.dp), onClick = { vm.updateUserAgentAndEpg(c?.userAgent ?: "", epg); vm.refreshEpg() }) { Text("Enregistrer la source") }
+    SaveButton("Enregistrer la source") { save() }
     Group("Conservation et mise à jour")
     SetChoice(
         "Jours passés à garder",
@@ -422,7 +442,7 @@ private fun EpgSection(vm: AppViewModel) {
         HOURS.map { "$it h" }, HOURS.indexOf(vm.epgUpdateHours).coerceAtLeast(0),
     ) { vm.setEpgUpdateHoursPref(HOURS[it]) }
     SetAction("Mettre à jour le guide maintenant") { vm.refreshEpg() }
-    SetAction("Effacer le guide", "Supprime le guide enregistré sur la tablette", danger = true) { vm.clearEpgCache() }
+    SetAction("Effacer le guide", "Supprime le guide enregistré sur cet appareil", danger = true) { vm.clearEpgCache() }
 }
 
 @Composable
@@ -434,27 +454,38 @@ private fun AppearanceSection(vm: AppViewModel) {
     Column(
         Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(10.dp))
-            .background(Surface1)
-            .padding(horizontal = 18.dp, vertical = 14.dp)
+            .padding(vertical = 3.dp)
+            .card(16.dp)
+            .padding(horizontal = 22.dp, vertical = 16.dp)
     ) {
-        Text("Couleur du thème", fontSize = 16.sp)
-        Text("Change toute l'appli : fonds, menu, panneaux et reflets. « Cosmos » reprend les couleurs du logo Lunar TV, « Azur » marie bleu et jaune, « Miel » le miel et le violet.", color = TextDim, fontSize = 13.sp)
+        Text("Couleur du thème", fontSize = 18.sp, lineHeight = 24.sp, fontWeight = FontWeight.SemiBold, color = Color.White)
+        Text(
+            "Change toute l'appli : fonds, menu, panneaux et reflets. « Cosmos » reprend les couleurs du logo Lunar TV, « Azur » marie bleu et jaune, « Miel » le miel et le violet.",
+            color = Color(0xFFC9D1DC), fontSize = 14.sp, lineHeight = 20.sp, modifier = Modifier.padding(top = 2.dp),
+        )
         Spacer(Modifier.height(10.dp))
-        androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             ACCENTS.forEachIndexed { i, (name, color) ->
-                Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.clickable { vm.setAccentPref(i) }) {
+                val sel = vm.accentIndex == i
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(14.dp))
+                        .clickable { vm.setAccentPref(i) }
+                        .widthIn(min = 68.dp)
+                        .padding(horizontal = 6.dp, vertical = 8.dp),
+                ) {
                     Box(
                         Modifier
                             .size(46.dp)
                             .clip(CircleShape)
                             .then(swatchFor(color)?.let { Modifier.background(it) } ?: Modifier.background(color))
-                            .border(3.dp, if (vm.accentIndex == i) Color.White else Color.Transparent, CircleShape),
+                            .border(3.dp, if (sel) Color.White else Color.Transparent, CircleShape),
                         contentAlignment = Alignment.Center,
                     ) {
-                        if (vm.accentIndex == i) Icon(Icons.Filled.Check, contentDescription = null, tint = if (color == CosmosViolet || color == AzurBlue) Color.White else Color.Black)
+                        if (sel) Icon(Icons.Filled.Check, contentDescription = null, tint = if (color == CosmosViolet || color == AzurBlue) Color.White else Color.Black)
                     }
-                    Text(name, fontSize = 12.sp, color = TextDim, modifier = Modifier.padding(top = 4.dp))
+                    Text(name, fontSize = 13.sp, color = if (sel) Color.White else TextDim, modifier = Modifier.padding(top = 4.dp))
                 }
             }
         }
@@ -553,27 +584,54 @@ private fun PlayerSection(vm: AppViewModel) {
 
 @Composable
 private fun TouchSection(vm: AppViewModel) {
-    Group("Touches de la télécommande")
+    if (LocalIsTv.current) RemoteSettings(vm) else TouchSettings(vm)
+}
+
+/** Boîtier TV : touches à apprendre, pas du saut, et rappel de ce que fait chaque touche. */
+@Composable
+private fun RemoteSettings(vm: AppViewModel) {
     var learning by remember { mutableStateOf(0) } // 1 = Guide, 2 = Favoris
     SetAction(
         "Touche Guide",
         if (vm.guideKeyCode != 0) "Apprise : ${keyName(vm.guideKeyCode)} · ouvre le guide TV"
-        else "Touche standard. Si le guide ne s'ouvre pas, choisis cette ligne et appuie sur ta touche Guide.",
+        else "Touche standard. Si le guide ne s'ouvre pas, choisis cette ligne puis appuie sur la touche Guide de ta télécommande.",
     ) { learning = 1 }
     SetAction(
         "Touche Favoris",
         if (vm.favKeyCode != 0) "Apprise : ${keyName(vm.favKeyCode)} · ajoute ou retire la chaîne des favoris"
-        else "Choisis cette ligne et appuie sur ta touche Favorite.",
+        else "Choisis cette ligne puis appuie sur la touche Favoris de ta télécommande.",
     ) { learning = 2 }
     if (learning != 0) {
         KeyLearnDialog(
-            title = if (learning == 1) "Appuie sur ta touche Guide" else "Appuie sur ta touche Favorite",
+            title = if (learning == 1) "Appuie sur la touche Guide" else "Appuie sur la touche Favoris",
             onKey = { code -> if (learning == 1) vm.setGuideKeyPref(code) else vm.setFavKeyPref(code); learning = 0 },
             onReset = { if (learning == 1) vm.setGuideKeyPref(0) else vm.setFavKeyPref(0); learning = 0 },
             onDismiss = { learning = 0 },
         )
     }
-    Group("Écran tactile")
+    SeekStepChoice(vm, "Saut avant / arrière (◀ ▶)", "Pour les films, séries et replays : flèches gauche et droite pendant la lecture.")
+    Group("Rappel des touches pendant la lecture")
+    Hint(
+        "En direct :\n" +
+            "• OK : guide TV, avec la chaîne en petit · ◀ : liste des chaînes\n" +
+            "• ▲ ▼ : commandes (favori, replay, sous-titres, format de l'image…)\n" +
+            "• CH+ / CH− : changer de chaîne · Chiffres : aller à un numéro\n" +
+            "• Info : programme en cours et suivant\n\n" +
+            "Films et séries :\n" +
+            "• OK : pause · ◀ ▶ : reculer ou avancer · ▲ ▼ : commandes\n\n" +
+            "Dans les listes :\n" +
+            "• Appui long sur OK : menu de la chaîne ou de la catégorie"
+    )
+}
+
+@Composable
+private fun SeekStepChoice(vm: AppViewModel, title: String, subtitle: String) {
+    SetChoice(title, subtitle, SEEK_STEPS.map { "$it s" }, SEEK_STEPS.indexOf(vm.seekStepSeconds).coerceAtLeast(0)) { vm.setSeekStepPref(SEEK_STEPS[it]) }
+}
+
+/** Tablette et téléphone : gestes sur l'image. */
+@Composable
+private fun TouchSettings(vm: AppViewModel) {
     SetChoice(
         "Glisser vers le haut ou le bas sur l'image",
         if (vm.swipeMode == 0) "Côté droit : volume · côté gauche : luminosité" else "Change de chaîne (en direct)",
@@ -586,10 +644,7 @@ private fun TouchSection(vm: AppViewModel) {
             vm.swipeInverted,
         ) { vm.setSwipeInvertedPref(it) }
     }
-    SetChoice(
-        "Saut avant / arrière (double appui)", "Pour les films, séries et replays : double appui à droite ou à gauche de l'image.",
-        SEEK_STEPS.map { "$it s" }, SEEK_STEPS.indexOf(vm.seekStepSeconds).coerceAtLeast(0),
-    ) { vm.setSeekStepPref(SEEK_STEPS[it]) }
+    SeekStepChoice(vm, "Saut avant / arrière (double appui)", "Pour les films, séries et replays : double appui à droite ou à gauche de l'image.")
     Group("Rappel des gestes")
     Hint(
         "• Un appui : afficher ou masquer les commandes\n" +
@@ -597,7 +652,7 @@ private fun TouchSection(vm: AppViewModel) {
             else "• Glisser vers le haut ou le bas : changer de chaîne\n") +
             "• Boutons ⏮ ⏭ ou liste des chaînes : changer de chaîne\n" +
             "• Double appui à gauche / à droite : reculer / avancer\n" +
-            "• Appui long sur une chaîne de la liste : ajouter aux favoris"
+            "• Appui long sur une chaîne ou une catégorie : favoris, groupes, renommer"
     )
 }
 
@@ -609,7 +664,8 @@ private fun ParentalSection(vm: AppViewModel) {
 
     Hint(
         "Les catégories verrouillées disparaissent des listes, du guide, des favoris et de la recherche. " +
-            "Pour les afficher, appuie sur le cadenas en bas du menu de gauche et entre le code."
+            if (LocalIsPhone.current) "Pour les afficher, déverrouille-les ici avec le code."
+            else "Pour les afficher, choisis le cadenas en bas du menu de gauche et entre le code."
     )
     Spacer(Modifier.height(6.dp))
     if (!hasPin) {
@@ -620,22 +676,15 @@ private fun ParentalSection(vm: AppViewModel) {
 
         Group("Catégories verrouillées")
         if (!vm.parentalUnlocked) {
-            SetAction("Déverrouiller pour modifier", "Entre le code pour choisir les catégories") { step = 5 }
+            SetAction("Déverrouiller", "Entre le code pour afficher ces catégories et en choisir d'autres") { step = 5 }
         } else {
+            SetAction("Reverrouiller maintenant", "Les catégories choisies disparaissent à nouveau") { vm.relockParental() }
             var type by rememberSaveable { mutableIntStateOf(0) }
             var filter by rememberSaveable { mutableStateOf("") }
             val types = listOf(TYPE_LIVE, TYPE_MOVIE, TYPE_SERIES)
-            SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
-                listOf("Chaînes", "Films", "Séries").forEachIndexed { i, l ->
-                    SegmentedButton(
-                        colors = nxSegmentColors(),
-                        selected = type == i, onClick = { type = i },
-                        shape = SegmentedButtonDefaults.itemShape(i, 3),
-                    ) { Text(l) }
-                }
-            }
+            ChoiceBar(listOf("Chaînes", "Films", "Séries"), type, { type = it })
             OutlinedTextField(
-                keyboardOptions = androidx.compose.foundation.text.KeyboardOptions.Default.tvKeyboard(),
+                keyboardOptions = techKeyboard(uri = false),
                 value = filter, onValueChange = { filter = it },
                 placeholder = { Text("Filtrer (ex. Adulte, XXX…)") },
                 singleLine = true, modifier = Modifier.okShowsKeyboard().fillMaxWidth(),
@@ -646,7 +695,13 @@ private fun ParentalSection(vm: AppViewModel) {
             val cats = remember(vm.catalog, vm.catOrders, t, q) {
                 vm.orderedCategories(t, includeHidden = true).filter { q.isEmpty() || plainText(it.name).contains(q) }
             }
-            Hint("${locked.size} catégorie(s) verrouillée(s).")
+            Hint(
+                when (locked.size) {
+                    0 -> "Aucune catégorie verrouillée pour le moment."
+                    1 -> "1 catégorie verrouillée."
+                    else -> "${locked.size} catégories verrouillées."
+                }
+            )
             LazyColumn(
                 Modifier
                     .fillMaxWidth()
@@ -670,7 +725,7 @@ private fun ParentalSection(vm: AppViewModel) {
                         Spacer(Modifier.width(12.dp))
                         Text(c.name, fontSize = 15.sp, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
                         Switch(
-                            checked = isLocked, onCheckedChange = { vm.setCategoryLocked(t, c.id, it) },
+                            checked = isLocked, onCheckedChange = null,
                             colors = SwitchDefaults.colors(checkedTrackColor = LiveRed),
                         )
                     }
@@ -698,14 +753,17 @@ private fun AdvancedSection(vm: AppViewModel) {
     var ua by rememberSaveable(vm.config) { mutableStateOf(c?.userAgent ?: "") }
     var confirmClear by remember { mutableStateOf(false) }
     Group("Connexion")
+    val kb = androidx.compose.ui.platform.LocalSoftwareKeyboardController.current
+    val save = { kb?.hide(); vm.updateUserAgentAndEpg(ua.trim(), c?.epgUrl ?: "") }
     OutlinedTextField(
-        keyboardOptions = androidx.compose.foundation.text.KeyboardOptions.Default.tvKeyboard(),
+        keyboardOptions = techKeyboard(uri = false),
+        keyboardActions = androidx.compose.foundation.text.KeyboardActions(onDone = { save() }),
         value = ua, onValueChange = { ua = it },
         label = { Text("User-Agent (vide = par défaut)") },
         singleLine = true, modifier = Modifier.okShowsKeyboard().fillMaxWidth(),
     )
     Hint("À remplir seulement si ton fournisseur exige un User-Agent particulier.")
-    Button(modifier = Modifier.focusRing(100.dp), onClick = { vm.updateUserAgentAndEpg(ua, c?.epgUrl ?: "") }) { Text("Enregistrer") }
+    SaveButton("Enregistrer") { save() }
     Group("Mémoire de l'appli")
     SetAction(
         "Oublier les réglages retenus par chaîne",
@@ -730,14 +788,20 @@ private fun AboutSection(vm: AppViewModel) {
             ""
         }
     }
-    Row(verticalAlignment = Alignment.CenterVertically) {
-        Image(painterResource(R.drawable.logo_lunar), contentDescription = "Lunar TV", modifier = Modifier.width(230.dp))
-        Spacer(Modifier.width(20.dp))
+    val names: @Composable () -> Unit = {
         Column {
             Text("Lunar TV", fontSize = 28.sp, fontWeight = FontWeight.Bold)
             Text("Version $version", color = Accent, fontSize = 16.sp)
-            Text("Lecteur IPTV personnel pour tablette et TV", color = TextDim, fontSize = 14.sp)
+            Text("Lecteur IPTV personnel pour tablette, téléphone et TV", color = TextDim, fontSize = 14.sp, lineHeight = 19.sp)
         }
+    }
+    if (LocalIsPhone.current) {
+        Image(painterResource(R.drawable.logo_lunar), contentDescription = "Lunar TV", modifier = Modifier.width(200.dp).padding(bottom = 10.dp))
+        names()
+    } else Row(verticalAlignment = Alignment.CenterVertically) {
+        Image(painterResource(R.drawable.logo_lunar), contentDescription = "Lunar TV", modifier = Modifier.width(230.dp))
+        Spacer(Modifier.width(20.dp))
+        names()
     }
     Group("Mises à jour")
     UpdateSettings(vm)
@@ -762,17 +826,6 @@ private fun AboutSection(vm: AppViewModel) {
     }
     SetInfo("Repères de générique", "TheIntroDB (theintrodb.org)")
 }
-
-/** Boutons segmentés à la charte : choix actif en cyan profond, contour clair. */
-@Composable
-private fun nxSegmentColors() = SegmentedButtonDefaults.colors(
-    activeContainerColor = AccentDeep,
-    activeContentColor = Color.White,
-    activeBorderColor = AccentBright,
-    inactiveContainerColor = Color.Transparent,
-    inactiveContentColor = TextMain,
-    inactiveBorderColor = P.mutedText,
-)
 
 private fun keyName(code: Int): String =
     android.view.KeyEvent.keyCodeToString(code).removePrefix("KEYCODE_") + " ($code)"

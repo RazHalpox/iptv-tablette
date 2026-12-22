@@ -4,6 +4,11 @@ package com.razhalpox.iptvtablette.ui
 
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.relocation.bringIntoViewRequester
+import androidx.compose.runtime.remember
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -27,9 +32,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.SegmentedButton
-import androidx.compose.material3.SegmentedButtonDefaults
-import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -50,6 +52,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.razhalpox.iptvtablette.data.PlaylistConfig
 
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
 fun SetupScreen(vm: AppViewModel, editIndex: Int = -1) {
     val existing = vm.playlists.getOrNull(editIndex)
@@ -70,6 +73,30 @@ fun SetupScreen(vm: AppViewModel, editIndex: Int = -1) {
 
     // Boîtier TV : place libre sous le formulaire, pour que le dernier champ puisse remonter au-dessus du clavier
     val bottomRoom = if (LocalIsTv.current) 360.dp else 32.dp
+    // Boîtier TV : on arrive sur le choix du type de playlist, puis on descend de champ en champ
+    val typeFocus = remember { androidx.compose.ui.focus.FocusRequester() }
+    if (LocalIsTv.current) androidx.compose.runtime.LaunchedEffect(Unit) { typeFocus.requestWhenReady() }
+    val keyboard = androidx.compose.ui.platform.LocalSoftwareKeyboardController.current
+    fun submit() {
+        if (!canConnect) return
+        keyboard?.hide()
+        vm.connect(
+            PlaylistConfig(
+                type = if (xtream) "xtream" else "m3u",
+                name = name.trim(),
+                server = server, user = user, pass = pass, m3uUrl = m3u,
+                epgUrl = epg.trim(), userAgent = ua.trim(),
+            ),
+            editIndex,
+        )
+    }
+    // Touche « OK » du clavier sur le dernier champ : se connecte directement
+    val connectOnDone = androidx.compose.foundation.text.KeyboardActions(onDone = { if (canConnect) submit() else keyboard?.hide() })
+    // Message d'erreur (en bas du formulaire) : l'écran défile jusqu'à lui
+    val errorSpot = remember { androidx.compose.foundation.relocation.BringIntoViewRequester() }
+    androidx.compose.runtime.LaunchedEffect(vm.error) {
+        if (vm.error != null) { kotlinx.coroutines.delay(150); errorSpot.bringIntoView() }
+    }
     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
         Column(
             Modifier
@@ -101,21 +128,10 @@ fun SetupScreen(vm: AppViewModel, editIndex: Int = -1) {
             )
             Spacer(Modifier.height(4.dp))
 
-            SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
-                SegmentedButton(
-                    selected = xtream, onClick = { xtream = true },
-                    shape = SegmentedButtonDefaults.itemShape(0, 2),
-                    modifier = Modifier.focusRing(24.dp),
-                ) { Text("Xtream Codes") }
-                SegmentedButton(
-                    selected = !xtream, onClick = { xtream = false },
-                    shape = SegmentedButtonDefaults.itemShape(1, 2),
-                    modifier = Modifier.focusRing(24.dp),
-                ) { Text("Lien M3U") }
-            }
+            ChoiceBar(listOf("Xtream Codes", "Lien M3U"), if (xtream) 0 else 1, { xtream = it == 0 }, focus = typeFocus)
 
             OutlinedTextField(
-                keyboardOptions = androidx.compose.foundation.text.KeyboardOptions.Default.tvKeyboard(),
+                keyboardOptions = KeyboardOptions(capitalization = androidx.compose.ui.text.input.KeyboardCapitalization.Sentences, imeAction = ImeAction.Next).tvKeyboard(),
                 value = name, onValueChange = { name = it },
                 label = { Text("Nom de la playlist (facultatif)") },
                 placeholder = { Text("ex. Mon abonnement") },
@@ -129,11 +145,12 @@ fun SetupScreen(vm: AppViewModel, editIndex: Int = -1) {
                     label = { Text("Adresse du serveur") },
                     placeholder = { Text("http://exemple.com:8080") },
                     singleLine = true,
-                    keyboardOptions = (KeyboardOptions(keyboardType = KeyboardType.Uri)).tvKeyboard(),
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri, autoCorrectEnabled = false, imeAction = ImeAction.Next).tvKeyboard(),
                     modifier = Modifier.okShowsKeyboard().fillMaxWidth(),
                 )
                 OutlinedTextField(
-                    keyboardOptions = androidx.compose.foundation.text.KeyboardOptions.Default.tvKeyboard(),
+                    // Sans correcteur automatique : il « corrigeait » l'identifiant en un vrai mot
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Ascii, autoCorrectEnabled = false, imeAction = ImeAction.Next).tvKeyboard(),
                     value = user, onValueChange = { user = it },
                     label = { Text("Nom d'utilisateur") }, singleLine = true,
                     modifier = Modifier.okShowsKeyboard().fillMaxWidth(),
@@ -142,7 +159,8 @@ fun SetupScreen(vm: AppViewModel, editIndex: Int = -1) {
                     value = pass, onValueChange = { pass = it },
                     label = { Text("Mot de passe") }, singleLine = true,
                     visualTransformation = if (showPass) VisualTransformation.None else PasswordVisualTransformation(),
-                    keyboardOptions = (KeyboardOptions(keyboardType = KeyboardType.Password)).tvKeyboard(),
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, autoCorrectEnabled = false, imeAction = ImeAction.Done).tvKeyboard(),
+                    keyboardActions = connectOnDone,
                     // Tactile : l'œil dans le champ. Télécommande : bouton à part (les flèches ne sortent pas d'un champ)
                     trailingIcon = if (isTv) null else {
                         {
@@ -165,10 +183,12 @@ fun SetupScreen(vm: AppViewModel, editIndex: Int = -1) {
                 }
             } else {
                 OutlinedTextField(
-                    value = m3u, onValueChange = { m3u = it },
+                    // Lien long affiché sur plusieurs lignes, mais sans retour à la ligne dedans
+                    value = m3u, onValueChange = { m3u = it.replace("\n", "").replace("\r", "") }, maxLines = 4,
                     label = { Text("Lien de la playlist M3U") },
                     placeholder = { Text("http://…/get.php?username=…&password=…&type=m3u_plus") },
-                    keyboardOptions = (KeyboardOptions(keyboardType = KeyboardType.Uri)).tvKeyboard(),
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri, autoCorrectEnabled = false, imeAction = ImeAction.Done).tvKeyboard(),
+                    keyboardActions = connectOnDone,
                     modifier = Modifier.okShowsKeyboard().fillMaxWidth(),
                 )
                 Text(
@@ -187,11 +207,11 @@ fun SetupScreen(vm: AppViewModel, editIndex: Int = -1) {
                     label = { Text("Lien du guide TV (facultatif)") },
                     placeholder = { Text("Laisse vide pour utiliser celui du fournisseur") },
                     singleLine = true,
-                    keyboardOptions = (KeyboardOptions(keyboardType = KeyboardType.Uri)).tvKeyboard(),
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri, autoCorrectEnabled = false, imeAction = ImeAction.Next).tvKeyboard(),
                     modifier = Modifier.okShowsKeyboard().fillMaxWidth(),
                 )
                 OutlinedTextField(
-                    keyboardOptions = androidx.compose.foundation.text.KeyboardOptions.Default.tvKeyboard(),
+                    keyboardOptions = KeyboardOptions(autoCorrectEnabled = false, imeAction = ImeAction.Done).tvKeyboard(),
                     value = ua, onValueChange = { ua = it },
                     label = { Text("User-Agent (facultatif)") },
                     placeholder = { Text("À remplir seulement si ton fournisseur l'exige") },
@@ -200,33 +220,35 @@ fun SetupScreen(vm: AppViewModel, editIndex: Int = -1) {
                 )
             }
 
-            vm.error?.let { Text(it, color = LiveRed, fontSize = 15.sp) }
+            vm.error?.let {
+                Text(
+                    it, color = Color.White, fontSize = 15.sp, lineHeight = 21.sp,
+                    modifier = Modifier
+                        .bringIntoViewRequester(errorSpot)
+                        .fillMaxWidth()
+                        .clip(androidx.compose.foundation.shape.RoundedCornerShape(10.dp))
+                        .background(LiveRed.copy(alpha = 0.22f))
+                        .padding(horizontal = 14.dp, vertical = 10.dp),
+                )
+            }
 
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
                 // Le bouton reste actif pendant la connexion (un bouton grisé perd la sélection, qui sautait
                 // alors dans « Nom d'utilisateur ») : un 2e appui pendant le chargement est simplement ignoré
                 Button(
-                    onClick = {
-                        if (busy) return@Button
-                        vm.connect(
-                            PlaylistConfig(
-                                type = if (xtream) "xtream" else "m3u",
-                                name = name.trim(),
-                                server = server, user = user, pass = pass, m3uUrl = m3u,
-                                epgUrl = epg, userAgent = ua,
-                            ),
-                            editIndex,
-                        )
-                    },
+                    onClick = { submit() },
                     enabled = canConnect || busy,
                     modifier = Modifier.focusRing(26.dp).height(52.dp),
                 ) { Text(if (busy) "Connexion…" else "Se connecter", fontSize = 16.sp) }
                 if (vm.stack.size > 1) {
-                    OutlinedButton(onClick = { vm.error = null; vm.back() }, modifier = Modifier.focusRing(26.dp).height(52.dp)) { Text("Annuler") }
+                    OutlinedButton(onClick = { vm.cancelConnect(); vm.error = null; vm.back() }, modifier = Modifier.focusRing(26.dp).height(52.dp)) { Text("Annuler") }
                 }
-                if (busy) {
-                    CircularProgressIndicator(Modifier.size(28.dp), color = Accent)
-                    Text(vm.loadingMessage ?: "", color = TextDim)
+            }
+            // Sur sa propre ligne : à côté des boutons, le message était écrasé sur téléphone
+            if (busy) {
+                Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                    CircularProgressIndicator(Modifier.size(26.dp), color = Accent)
+                    Text(vm.loadingMessage ?: "", color = TextDim, fontSize = 15.sp)
                 }
             }
             Spacer(Modifier.height(8.dp))

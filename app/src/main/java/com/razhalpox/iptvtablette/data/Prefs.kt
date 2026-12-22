@@ -191,6 +191,23 @@ class Prefs(context: Context) {
 
     private fun writeKey(base: String, scope: String) = if (scope.isEmpty()) base else "${base}__$scope"
 
+    /** Recopie le tri, les noms, les groupes et les verrous d'une playlist sous un nouvel identifiant (adresse ou compte modifié). */
+    fun copyPlaylistSettings(from: String, to: String) {
+        val all = sp.all
+        val e = sp.edit()
+        for (type in listOf("live", "movie", "series")) {
+            for (base in listOf("ordre_$type", "noms_$type", "groupes_$type", "masquees_$type", "verrou_$type")) {
+                val target = writeKey(base, to)
+                if (target in all) continue // cette playlist a déjà ses propres réglages
+                when (val v = all[scoped(base, from)]) {
+                    is String -> e.putString(target, v)
+                    is Set<*> -> e.putStringSet(target, v.filterIsInstance<String>().toSet())
+                }
+            }
+        }
+        e.apply()
+    }
+
     var favorites: Set<String>
         get() = sp.getStringSet("favoris", emptySet())?.toSet() ?: emptySet()
         set(value) = sp.edit().putStringSet("favoris", value).apply()
@@ -329,7 +346,7 @@ class Prefs(context: Context) {
     fun setResume(key: String, positionMs: Long, durationMs: Long) {
         val e = resume.edit()
         // Terminé (moins de 2 min restantes) ou à peine commencé : on oublie la position
-        if (durationMs > 0 && (positionMs > durationMs - 120_000 || positionMs < 30_000)) e.remove(key)
+        if (durationMs > 0 && (isFinished(positionMs, durationMs) || positionMs < 30_000)) e.remove(key)
         else e.putLong(key, positionMs)
         e.apply()
     }

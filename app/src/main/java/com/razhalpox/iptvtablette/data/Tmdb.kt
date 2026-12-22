@@ -307,4 +307,32 @@ object Tmdb {
 
     /** Titre d'affichage : « |FR| Dune (MULTI) » → « Dune ». */
     fun displayTitle(s: String): String = s.replace(prefix, "").replace(techParens, "").trim().ifBlank { s }
+
+    // « S01E03 », « S1 E3 », « 01x03 », « 1×3 »
+    private val epNumber = Regex("""(?<![\p{L}\d])(?:S\s?\d{1,3}\s?[.\-]?\s?EP?\s?\d{1,4}|\d{1,2}\s?[x×]\s?\d{2,4}|^\d{1,2}[x×]\d)(?![\p{L}\d])""", RegexOption.IGNORE_CASE)
+    // « Épisode 7 », « Episode 07 », « Ep. 7 » (et la faute « Epsiode » de certains fournisseurs)
+    private val epOnly = Regex("""^[eéEÉ]p(?:isode|siode|\.)?\s*\d*$""", RegexOption.IGNORE_CASE)
+    private val edges = charArrayOf(' ', '-', '–', '—', ':', '.', '|', '·', '_')
+
+    /**
+     * Vrai titre d'un épisode : « |FR| Ma série 02x07 - La chute (MULTI) » → « La chute ». Le nom de la série et le
+     * numéro sont déjà affichés à côté, et prenaient toute la place. Vide s'il ne reste rien d'utile.
+     */
+    fun episodeTitle(raw: String, seriesName: String): String {
+        if (raw.isBlank()) return ""
+        var t = displayTitle(raw)
+        val m = epNumber.find(t)
+        if (m != null) {
+            val after = t.substring(m.range.last + 1).trim(*edges)
+            t = after.ifEmpty { t.substring(0, m.range.first).trim(*edges) }
+        }
+        val series = displayTitle(seriesName)
+        // Nom de la série répété au début (« Ma série - La chute »), mais pas un titre qui commence pareil (« 24 » / « 24 heures »)
+        if (t.startsWith(series, ignoreCase = true) && t.length > series.length) {
+            val rest = t.substring(series.length)
+            if (rest.trimStart().firstOrNull()?.let { it in edges } == true) t = rest
+        }
+        t = t.trim(*edges)
+        return if (norm(t) == norm(series) || epOnly.matches(t)) "" else t
+    }
 }

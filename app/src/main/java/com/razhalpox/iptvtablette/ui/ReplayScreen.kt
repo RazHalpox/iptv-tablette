@@ -20,8 +20,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -37,13 +35,13 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.razhalpox.iptvtablette.data.Channel
-import com.razhalpox.iptvtablette.data.Programme
 import java.time.LocalDate
 import java.time.ZoneId
 
@@ -61,10 +59,13 @@ fun dayLabel(offset: Int): String = when (offset) {
 /** Replay d'une chaîne : on choisit le jour, puis le programme. */
 @Composable
 fun ReplayScreen(vm: AppViewModel, ch: Channel) {
-    var progs by remember { mutableStateOf<List<Programme>?>(null) }
-    LaunchedEffect(ch.key) { progs = vm.archiveFor(ch) }
+    var progs by remember { mutableStateOf(vm.cachedArchive(ch)) }
+    LaunchedEffect(ch.key) { if (progs == null) progs = vm.archiveFor(ch) }
     val days = if (ch.archiveDays > 0) ch.archiveDays else 7
     var dayOffset by rememberSaveable { mutableIntStateOf(0) }
+    // Boîtier TV : la sélection démarre sur « Aujourd'hui »
+    val todayFocus = remember { androidx.compose.ui.focus.FocusRequester() }
+    ScreenFocus(vm, todayFocus)
 
     Column(Modifier.fillMaxSize()) {
         Row(
@@ -82,20 +83,17 @@ fun ReplayScreen(vm: AppViewModel, ch: Channel) {
             Spacer(Modifier.width(14.dp))
             Column(Modifier.weight(1f)) {
                 Text("Replay · ${ch.name}", fontSize = 22.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                Text("Disponible sur les $days derniers jours", color = TextDim, fontSize = 14.sp)
+                Text(if (days > 1) "Disponible sur les $days derniers jours" else "Disponible sur les dernières 24 heures", color = TextDim, fontSize = 14.sp)
             }
         }
 
         // Jours : aujourd'hui en premier, puis on remonte
-        LazyRow(Modifier.padding(vertical = 10.dp)) {
-            item { Spacer(Modifier.width(12.dp)) }
+        LazyRow(
+            contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 16.dp, vertical = 12.dp),
+            horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(10.dp),
+        ) {
             items((0 downTo -days).toList()) { off ->
-                FilterChip(
-                    selected = off == dayOffset, onClick = { dayOffset = off },
-                    label = { Text(dayLabel(off)) },
-                    modifier = Modifier.padding(end = 8.dp),
-                    colors = FilterChipDefaults.filterChipColors(selectedContainerColor = Accent, selectedLabelColor = Color.Black),
-                )
+                NxChip(dayLabel(off), { dayOffset = off }, if (off == 0) Modifier.focusRequester(todayFocus) else Modifier, filled = off == dayOffset)
             }
         }
 
@@ -113,7 +111,11 @@ fun ReplayScreen(vm: AppViewModel, ch: Channel) {
         }
         val now = vm.now
         val state = rememberLazyListState()
+        // Placée sur le programme en cours (ou sur la soirée) à l'ouverture d'un jour, pas en revenant d'un programme
+        var placedDay by rememberSaveable { mutableIntStateOf(1) }
         LaunchedEffect(dayOffset, list) {
+            if (placedDay == dayOffset) return@LaunchedEffect
+            placedDay = dayOffset
             val idx = if (dayOffset == 0) list.indexOfFirst { it.stop > now }.coerceAtLeast(0) else list.indexOfFirst {
                 java.time.Instant.ofEpochMilli(it.start).atZone(ZoneId.systemDefault()).hour >= 20
             }.coerceAtLeast(0)
@@ -124,11 +126,13 @@ fun ReplayScreen(vm: AppViewModel, ch: Channel) {
                 val isNow = p.start <= now && p.stop > now
                 val past = p.stop <= now
                 val playable = past && vm.canCatchup(ch, p)
+                val rowId = "replayprog/${p.start}"
                 Row(
                     Modifier
                         .fillMaxWidth()
+                        .returnFocus(vm, rowId)
                         .clickable(enabled = playable || isNow) {
-                            if (isNow) vm.playChannel(listOf(ch), 0) else vm.playCatchup(ch, p)
+                            if (isNow) vm.playChannel(listOf(ch), 0, rowId) else vm.playCatchup(ch, p, rowId)
                         }
                         .padding(horizontal = 20.dp, vertical = 12.dp),
                     verticalAlignment = Alignment.CenterVertically,
@@ -161,7 +165,7 @@ fun ReplayScreen(vm: AppViewModel, ch: Channel) {
                                 .clip(RoundedCornerShape(20.dp))
                                 .background(Accent),
                             contentAlignment = Alignment.Center,
-                        ) { Icon(Icons.Filled.PlayArrow, contentDescription = "Revoir", tint = Color.Black) }
+                        ) { Icon(Icons.Filled.PlayArrow, contentDescription = "Revoir", tint = OnAccent) }
                         past -> Text("Indisponible", color = TextDim, fontSize = 12.sp)
                         else -> Text("À venir", color = TextDim, fontSize = 12.sp)
                     }

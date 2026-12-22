@@ -64,6 +64,10 @@ enum class Tab(val label: String) {
 const val CAT_ALL = "__all"
 const val CAT_FAV = "__fav"
 const val CAT_RECENT = "__recent"
+/** Préfixe des éléments « chaîne de la liste » pour le retour de la sélection (voir returnFocus). */
+const val FROM_LIVE = "live/"
+/** Même chose pour un épisode de la fiche série. */
+const val FROM_EPISODE = "ep/"
 /** Préfixe des groupes de chaînes créés par l'utilisateur. */
 const val GRP_PREFIX = "grp:"
 
@@ -112,6 +116,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         private set
     /** Augmente quand on valide une rubrique du menu à la télécommande : l'écran place alors la sélection dans son contenu. */
     var focusContent by androidx.compose.runtime.mutableIntStateOf(0)
+    /** Dernière valeur de [focusContent] déjà prise en compte (la sélection n'est placée qu'une fois par validation). */
+    var focusContentDone = 0
 
     var favorites by mutableStateOf(prefs.favorites)
         private set
@@ -386,7 +392,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             } catch (e: kotlinx.coroutines.CancellationException) {
                 throw e
             } catch (e: Exception) {
-                updateState = if (manual) UpdateState.Failed(e.message ?: "Vérification impossible.") else UpdateState.Idle
+                updateState = if (manual) UpdateState.Failed(com.razhalpox.iptvtablette.data.friendlyNetError(e, "Vérification impossible.")) else UpdateState.Idle
             }
         }
     }
@@ -398,7 +404,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             else -> return
         }
         viewModelScope.launch {
-            val file = java.io.File(getApplication<Application>().cacheDir, "maj/Nexora-${info.versionName.replace(Regex("[^0-9A-Za-z.]+"), "_")}.apk")
+            val file = java.io.File(getApplication<Application>().cacheDir, "maj/LunarTV-${info.versionName.replace(Regex("[^0-9A-Za-z.]+"), "_")}.apk")
             try {
                 updateState = UpdateState.Downloading(info, 0f)
                 com.razhalpox.iptvtablette.data.Updater.download(githubToken, info, file) { p ->
@@ -408,7 +414,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             } catch (e: kotlinx.coroutines.CancellationException) {
                 throw e
             } catch (e: Exception) {
-                updateState = UpdateState.Failed(e.message ?: "Téléchargement impossible.")
+                updateState = UpdateState.Failed(com.razhalpox.iptvtablette.data.friendlyNetError(e, "Téléchargement impossible."))
             }
         }
     }
@@ -458,15 +464,32 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     val current: Screen get() = stack.lastOrNull() ?: Screen.Main
 
-    fun navigate(s: Screen) {
+    /** Élément ouvert pour arriver à chaque écran de la pile (boîtier TV : la sélection y revient au retour). */
+    private val openedFrom = java.util.IdentityHashMap<Screen, String>()
+    /** Élément qui doit reprendre la sélection maintenant qu'on revient en arrière (null : rien de particulier). */
+    var returnTo by mutableStateOf<String?>(null)
+
+    /** Ouvre un écran. [from] : identifiant de l'élément sur lequel on a appuyé (voir returnFocus). */
+    fun navigate(s: Screen, from: String? = null) {
+        returnTo = null
+        if (from != null) openedFrom[s] = from
         stack.add(s)
     }
 
-    /** Revient à l'écran principal (ferme les fiches ouvertes). */
+    /** Revient à l'écran précédent. */
     fun back(): Boolean {
         if (stack.size > 1) {
             val removed = stack.removeAt(stack.lastIndex)
-            if (removed is Screen.Player) liveIndexMemory.remove(removed.request)
+            var from = openedFrom.remove(removed)
+            if (removed is Screen.Player) {
+                // En direct, on a pu zapper : la sélection revient sur la dernière chaîne regardée
+                val zapped = liveIndexMemory.remove(removed.request)
+                val live = removed.request as? PlayRequest.Live
+                if (from != null && from.startsWith(FROM_LIVE) && zapped != null) {
+                    live?.channels?.getOrNull(zapped)?.let { from = FROM_LIVE + it.key }
+                }
+            }
+            returnTo = from
             return true
         }
         return false
@@ -474,19 +497,34 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     // ---------- Playlist ----------
 
+    private var connectJob: kotlinx.coroutines.Job? = null
+
+    /** « Annuler » pendant la connexion : la playlist n'est pas ajoutée quand même un peu plus tard. */
+    fun cancelConnect() {
+        val job = connectJob?.takeIf { it.isActive } ?: return
+        job.cancel()
+        connectJob = null
+        loadingMessage = null
+        // La playlist en cours avait peut-être été interrompue : on la recharge (depuis le cache)
+        if (config != null && catalog == null) refresh(force = false)
+    }
+
     fun connect(input: PlaylistConfig, editIndex: Int = -1) {
         // Un ancien chargement de playlist encore en cours ne sert plus à rien
         refreshJob?.cancel()
-        viewModelScope.launch {
+        connectJob?.cancel()
+        connectJob = viewModelScope.launch {
             error = null
             loadingMessage = "Connexion…"
             val gen = ++loadGeneration
             try {
                 val c = repo.normalize(input)
-                account = if (c.isXtream) repo.checkAccount(c) else null
+                val acc = if (c.isXtream) repo.checkAccount(c) else null
                 val cat = repo.loadCatalog(c, force = true) { loadingMessage = it }
                 val list = playlists.toMutableList()
                 val idx = if (editIndex in list.indices) {
+                    // Nouvelle adresse ou nouvel identifiant : le tri, les groupes et les reprises suivent
+                    moveSettings(list[editIndex], c)
                     list[editIndex] = c
                     editIndex
                 } else {
@@ -498,6 +536,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 activeIndex = idx
                 prefs.activePlaylist = idx
                 config = c
+                account = acc // seulement une fois la playlist vraiment chargée
                 epg = emptyMap()
                 setCatalog(cat)
                 liveCategory = CAT_ALL
@@ -512,11 +551,25 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             } catch (e: kotlinx.coroutines.CancellationException) {
                 throw e
             } catch (e: Exception) {
-                error = e.message ?: "Connexion impossible"
+                error = com.razhalpox.iptvtablette.data.friendlyNetError(e, "Connexion impossible")
             } finally {
-                loadingMessage = null
+                if (gen == loadGeneration) loadingMessage = null
             }
         }
+    }
+
+    /**
+     * Playlist modifiée (le fournisseur a changé d'adresse, par exemple) : ses réglages sont rangés sous un
+     * identifiant tiré du serveur et de l'utilisateur, on les recopie donc sous le nouveau.
+     */
+    private fun moveSettings(old: PlaylistConfig, new: PlaylistConfig) {
+        val from = old.cacheId()
+        val to = new.cacheId()
+        if (from == to) return
+        prefs.copyPlaylistSettings(from, to)
+        // Sans doublon : la rangée « Reprendre » plante si la même vidéo y est deux fois
+        continueItems = continueItems.map { if (it.playlistId == from) it.copy(playlistId = to) else it }.distinctBy { it.playlistId to it.key }
+        prefs.continueList = continueItems
     }
 
     /** Passe sur une autre playlist enregistrée. */
@@ -542,6 +595,10 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         playlists = list
         prefs.playlists = list
         if (list.isEmpty()) {
+            // Un chargement encore en cours ne doit pas ramener l'ancienne playlist
+            refreshJob?.cancel()
+            loadGeneration++
+            loadingMessage = null
             config = null
             catalog = null
             epg = emptyMap()
@@ -553,13 +610,14 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             stack.add(Screen.Setup())
             return
         }
-        val newActive = when {
-            i == activeIndex -> 0
-            i < activeIndex -> activeIndex - 1
-            else -> activeIndex
+        if (i != activeIndex) {
+            // Ce n'était pas la playlist en cours : seule sa position dans la liste change
+            if (i < activeIndex) activeIndex--
+            prefs.activePlaylist = activeIndex
+            return
         }
         activeIndex = -1
-        setActivePlaylist(newActive)
+        setActivePlaylist(0)
     }
 
     fun clearEpgCache() {
@@ -608,7 +666,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             } catch (e: kotlinx.coroutines.CancellationException) {
                 throw e
             } catch (e: Exception) {
-                if (gen == loadGeneration) error = "Impossible de charger la playlist : ${e.message}"
+                if (gen == loadGeneration) error = "Impossible de charger la playlist. " + com.razhalpox.iptvtablette.data.friendlyNetError(e)
             } finally {
                 if (gen == loadGeneration) loadingMessage = null
             }
@@ -640,7 +698,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         } catch (e: kotlinx.coroutines.CancellationException) {
             throw e
         } catch (e: Exception) {
-            error = "Guide TV indisponible : ${e.message}"
+            error = "Guide TV indisponible. " + com.razhalpox.iptvtablette.data.friendlyNetError(e)
         } finally {
             epgLoading = false
             now = System.currentTimeMillis()
@@ -912,11 +970,16 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     fun nextProgramme(ch: Channel, at: Long = now): Programme? =
         epg[ch.key]?.firstOrNull { it.start > at }
 
+    /** Dernier replay ouvert : il se réaffiche aussitôt en revenant d'un programme (gardé 10 minutes). */
+    private var archiveCache: Triple<String, Long, List<Programme>>? = null
+    fun cachedArchive(ch: Channel): List<Programme>? =
+        archiveCache?.takeIf { it.first == ch.key && System.currentTimeMillis() - it.second < 600_000L }?.third
+
     /** Programmes de la chaîne pour le replay : liste d'archive du serveur, sinon le guide TV. */
     suspend fun archiveFor(ch: Channel): List<Programme> {
         val c = config ?: return programmes(ch)
         val fromServer = try { repo.channelArchive(c, ch) } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (_: Exception) { emptyList() }
-        return fromServer.ifEmpty { programmes(ch) }
+        return fromServer.ifEmpty { programmes(ch) }.also { archiveCache = Triple(ch.key, System.currentTimeMillis(), it) }
     }
 
     fun canReplay(ch: Channel): Boolean = ch.hasArchive && config?.isXtream == true
@@ -958,10 +1021,11 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     fun userAgent(): String = config?.userAgent?.ifBlank { null } ?: com.razhalpox.iptvtablette.data.DEFAULT_USER_AGENT
 
-    fun playChannel(list: List<Channel>, index: Int) {
-        if (list.isEmpty()) return
-        markRecent(list[index])
-        navigate(Screen.Player(PlayRequest.Live(list, index)))
+    /** [from] : élément qui reprend la sélection de la télécommande au retour (voir returnFocus). */
+    fun playChannel(list: List<Channel>, index: Int, from: String? = null) {
+        val ch = list.getOrNull(index) ?: return
+        markRecent(ch)
+        navigate(Screen.Player(PlayRequest.Live(list, index)), from)
     }
 
     /** Touche Guide hors du direct : lance la dernière chaîne regardée avec le guide TV ouvert. */
@@ -985,20 +1049,22 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         prefs.recents = recents
     }
 
-    fun playMovie(m: Movie) {
+    fun playMovie(m: Movie, from: String? = null) {
         val c = config ?: return
         val img = heroInfo[m.key]?.backdrop ?: trendBackdrops[m.key] ?: m.poster
-        // Film téléchargé : lu depuis l'appareil (sans réseau, sans occuper une connexion du fournisseur)
-        val url = repo.movieUrl(c, m)
-        navigate(Screen.Player(PlayRequest.Vod(m.name, "", url, m.key, img, m.key)))
+        navigate(Screen.Player(PlayRequest.Vod(m.name, "", repo.movieUrl(c, m), m.key, img, m.key)), from)
     }
 
-    private fun episodeSubtitle(e: Episode) = "Saison ${e.season} · Épisode ${e.number}" + if (e.title.isNotBlank()) " · ${e.title}" else ""
+    /** « Saison 2 · Épisode 7 · Titre » (sans répéter le nom de la série ni le numéro, souvent déjà dans le titre). */
+    private fun episodeLabel(s: Series, e: Episode): String {
+        val t = Tmdb.episodeTitle(e.title, s.name)
+        return "Saison ${e.season} · Épisode ${e.number}" + if (t.isNotEmpty()) " · $t" else ""
+    }
 
-    fun playEpisode(s: Series, e: Episode) {
+    fun playEpisode(s: Series, e: Episode, from: String? = null) {
         val c = config ?: return
         val url = repo.episodeUrl(c, e)
-        navigate(Screen.Player(PlayRequest.Vod(s.name, episodeSubtitle(e), url, "ep:${e.id}", e.image ?: s.cover, s.key)))
+        navigate(Screen.Player(PlayRequest.Vod(s.name, episodeLabel(s, e), url, "ep:${e.id}", e.image ?: s.cover, s.key)), from)
     }
 
     // ---------- Anciens téléchargements (fonction retirée) ----------
@@ -1051,9 +1117,16 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         private set
     fun setGuideOpacityPref(v: Int) { guideOpacity = v; prefs.guideOpacity = v }
 
-    /** Épisodes des séries déjà ouvertes (pour trouver l'épisode suivant sans recharger). */
+    /** Épisodes des séries déjà ouvertes (épisode suivant, et retour sur la fiche sans tout recharger). */
     private val seriesInfoCache = java.util.concurrent.ConcurrentHashMap<String, com.razhalpox.iptvtablette.data.SeriesInfo>()
+    fun cachedSeriesInfo(key: String): com.razhalpox.iptvtablette.data.SeriesInfo? = seriesInfoCache[key]
     fun rememberSeriesInfo(key: String, info: com.razhalpox.iptvtablette.data.SeriesInfo) { seriesInfoCache[key] = info }
+
+    /** Fiches de films déjà ouvertes : elles se réaffichent aussitôt en revenant du lecteur. */
+    private val movieInfoCache = java.util.concurrent.ConcurrentHashMap<String, MovieInfo>()
+    fun cachedMovieInfo(key: String): MovieInfo? = movieInfoCache[key]
+    fun rememberMovieInfo(key: String, info: MovieInfo) { movieInfoCache[key] = info }
+    fun cachedDetails(key: String): com.razhalpox.iptvtablette.data.TmdbDetails? = detailsCache[key]
 
     /** L'épisode qui suit celui en cours : son titre, son image, et comment le lancer. */
     class NextEpisode(val label: String, val image: String?, val play: () -> Unit)
@@ -1078,8 +1151,9 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
      */
     fun resumeTargetFor(series: Series, info: com.razhalpox.iptvtablette.data.SeriesInfo): ResumeTarget? {
         val all = info.seasons.toSortedMap().values.flatten()
-        val first = all.firstOrNull() ?: return null
-        fun tag(e: com.razhalpox.iptvtablette.data.Episode) = "S${e.season} · É${e.number}"
+        // La saison 0 (épisodes spéciaux) n'est pas le début de la série
+        val first = all.firstOrNull { it.season > 0 } ?: all.firstOrNull() ?: return null
+        fun tag(e: com.razhalpox.iptvtablette.data.Episode) = "S${e.season} É${e.number}"
         // Mémorisé depuis cette version, sinon d'après « Continuer à regarder »
         val last = prefs.lastEpisode(series.key)
             ?: continueForCurrent().firstOrNull { it.parentKey == series.key && it.key.startsWith("ep:") }?.let { it.key.removePrefix("ep:") to false }
@@ -1111,23 +1185,30 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             val all = info.seasons.toSortedMap().values.flatten()
             val i = all.indexOfFirst { it.id == id }
             val next = all.getOrNull(i + 1)?.takeIf { i >= 0 } ?: return null
-            return NextEpisode(
-                "Saison ${next.season} · Épisode ${next.number}" + if (next.title.isNotBlank()) " · ${next.title}" else "",
-                next.image ?: series.cover,
-            ) { replacePlayer { playEpisode(series, next) } }
+            return NextEpisode(episodeLabel(series, next), next.image ?: series.cover) { replacePlayer { playEpisode(series, next) } }
         }
     }
 
     /** Remplace le lecteur en cours par une autre lecture (épisode suivant). */
     private fun replacePlayer(start: () -> Unit) {
+        // L'élément d'où l'on vient reste le même : la sélection y reviendra en quittant le nouvel épisode
+        val from = stack.lastOrNull()?.let { openedFrom[it] }
         if (stack.lastOrNull() is Screen.Player) back()
         start()
+        val opened = stack.lastOrNull() as? Screen.Player ?: return
+        val key = (opened.request as? PlayRequest.Vod)?.resumeKey.orEmpty()
+        openedFrom[opened] = when {
+            from == null -> return
+            // Épisodes enchaînés : de retour sur la fiche, on se retrouve sur le dernier regardé
+            from.startsWith(FROM_EPISODE) && key.startsWith("ep:") -> FROM_EPISODE + key.removePrefix("ep:")
+            else -> from
+        }
     }
 
-    fun playCatchup(ch: Channel, p: Programme) {
+    fun playCatchup(ch: Channel, p: Programme, from: String? = null) {
         val c = config ?: return
         val url = repo.catchupUrl(c, ch, p, account?.serverTimezone ?: "")
-        navigate(Screen.Player(PlayRequest.Vod(ch.name, "Replay · ${p.title} · ${formatTime(p.start)}", url, "")))
+        navigate(Screen.Player(PlayRequest.Vod(ch.name, "Replay · ${p.title} · ${formatTime(p.start)}", url, "")), from)
     }
 
     // ---------- Reprendre la lecture ----------
@@ -1140,7 +1221,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         if (v.resumeKey.isEmpty()) return
         prefs.setResume(v.resumeKey, position, duration)
         if (duration <= 0) return
-        val finished = position > duration - 120_000
+        val finished = isFinished(position, duration)
         // Dernier épisode de la série (bouton « Reprendre » de la fiche)
         if (v.resumeKey.startsWith("ep:") && v.parentKey.isNotEmpty() && (position >= 30_000 || finished)) {
             prefs.setLastEpisode(v.parentKey, v.resumeKey.removePrefix("ep:"), finished)
@@ -1168,8 +1249,9 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         return continueItems.filter { it.playlistId == id }
     }
 
-    fun resume(item: ContinueItem) {
-        navigate(Screen.Player(PlayRequest.Vod(item.title, item.subtitle, item.url, item.key, item.image, item.parentKey)))
+    fun resume(item: ContinueItem, from: String? = null) {
+        val url = config?.let { repo.currentVodUrl(it, item.url) } ?: item.url
+        navigate(Screen.Player(PlayRequest.Vod(item.title, item.subtitle, url, item.key, item.image, item.parentKey)), from)
     }
 
     fun removeContinue(key: String) {
@@ -1505,6 +1587,17 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             seriesTitleIndex[n]?.firstOrNull { it.categoryId !in h && yearOk(t, it.name) }?.let { return it }
         }
         return null
+    }
+
+    /** Résultats des pages « Acteur » et « Similaires » déjà ouvertes : elles se réaffichent aussitôt en revenant d'une fiche. */
+    private val worksCache = HashMap<String, Pair<List<Movie>, List<Series>>>()
+    private var worksCacheStamp: Any? = null
+    private fun worksStamp(): Any = listOf(System.identityHashCode(catalog), parentalUnlocked, catHidden, catLocked)
+    fun cachedWorks(key: String): Pair<List<Movie>, List<Series>>? = worksCache[key]?.takeIf { worksCacheStamp == worksStamp() }
+    fun rememberWorks(key: String, w: Pair<List<Movie>, List<Series>>) {
+        val stamp = worksStamp()
+        if (stamp != worksCacheStamp) { worksCache.clear(); worksCacheStamp = stamp }
+        worksCache[key] = w
     }
 
     /** Films et séries de ta playlist dans lesquels a joué cet acteur (filmographie TMDB rapprochée du catalogue). */

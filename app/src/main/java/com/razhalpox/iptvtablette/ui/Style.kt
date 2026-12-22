@@ -8,7 +8,6 @@ import androidx.compose.ui.composed
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -139,14 +138,19 @@ fun PrimaryButton(
             .clip(shape)
             .background(PlayBrush)
             .pillClickable(onClick)
-            .padding(horizontal = 28.dp),
+            .padding(horizontal = if (height < 52.dp) 20.dp else 28.dp),
         verticalAlignment = Alignment.CenterVertically,
+        // Centré, y compris quand le bouton prend toute la largeur (fiche série)
+        horizontalArrangement = androidx.compose.foundation.layout.Arrangement.Center,
     ) {
         if (icon != null) {
             Icon(icon, contentDescription = null, tint = P.onPlay, modifier = Modifier.size(26.dp))
             Spacer(Modifier.width(8.dp))
         }
-        Text(text, color = P.onPlay, fontSize = 18.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+        Text(
+            text, color = P.onPlay, fontSize = if (height < 52.dp) 17.sp else 18.sp, fontWeight = FontWeight.SemiBold,
+            maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+        )
     }
 }
 
@@ -178,7 +182,10 @@ fun GhostButton(
             Icon(icon, contentDescription = null, tint = fg, modifier = Modifier.size(24.dp))
             Spacer(Modifier.width(10.dp))
         }
-        Text(text, color = fg, fontSize = 17.sp, fontWeight = FontWeight.Medium, maxLines = 1)
+        Text(
+            text, color = fg, fontSize = 17.sp, fontWeight = FontWeight.Medium,
+            maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+        )
     }
 }
 

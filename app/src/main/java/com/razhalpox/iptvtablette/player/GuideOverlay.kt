@@ -47,6 +47,7 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.key.onKeyEvent
 import androidx.compose.ui.input.pointer.pointerInput
@@ -59,6 +60,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.razhalpox.iptvtablette.data.Channel
 import com.razhalpox.iptvtablette.data.Programme
+import com.razhalpox.iptvtablette.ui.Accent
 import com.razhalpox.iptvtablette.ui.AccentBright
 import com.razhalpox.iptvtablette.ui.P
 import com.razhalpox.iptvtablette.ui.OnAccent
@@ -142,7 +144,7 @@ fun GuideOverlay(
     val visFrom = gridStart + (viewHour - 1) * 60 * MIN
     val visTo = gridStart + (viewHour + 4) * 60 * MIN
 
-    val categoryNames = remember(vm.catalog) { vm.liveCategories().associate { it.id to it.name } }
+    val categoryNames = remember(vm.catalog, vm.catNames, vm.customGroups) { vm.liveCategories().associate { it.id to it.name } }
     val sel = remember { GuideSel(playingIndex, System.currentTimeMillis()) }
     val listState = rememberLazyListState(initialFirstVisibleItemIndex = (playingIndex - 3).coerceAtLeast(0))
     val keyFocus = remember { FocusRequester() }
@@ -235,7 +237,8 @@ fun GuideOverlay(
                     .fillMaxHeight()
                     .pointerInput(Unit) { detectTapGestures { onClose() } }
             ) {
-                Box(
+                // Flèche seulement au doigt : à la télécommande, c'est la touche Retour
+                if (touch) Box(
                     Modifier
                         .padding(start = GUIDE_VIDEO_PAD + 10.dp, top = GUIDE_VIDEO_PAD + 10.dp)
                         .size(44.dp)
@@ -306,7 +309,7 @@ fun GuideOverlay(
                                 .height(G_ROW_H)
                                 .padding(horizontal = 16.dp, vertical = 2.dp)
                                 .clip(RoundedCornerShape(8.dp))
-                                .background((if (isSelRow) Color(0xFF16324A) else Color(0xFF0D1620)).copy(alpha = op)),
+                                .background((if (isSelRow) lerp(P.cardTop, Accent, 0.16f) else P.cardBottom).copy(alpha = op)),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             // Chaîne : numéro, logo, nom, lecture en cours, replay
@@ -469,8 +472,8 @@ private fun GuideCell(
     val fill = when {
         selected -> P.guideSelected
         now -> P.guideNow
-        past -> Color(0xFF111B25).copy(alpha = cellAlpha)
-        else -> Color(0xFF16222E).copy(alpha = cellAlpha)
+        past -> lerp(P.cardBottom, P.cardTop, 0.35f).copy(alpha = cellAlpha)
+        else -> P.cardTop.copy(alpha = cellAlpha)
     }
     val line = if (selected) AccentBright else Separator
     val tap by androidx.compose.runtime.rememberUpdatedState(onTap)

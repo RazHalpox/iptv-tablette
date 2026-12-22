@@ -7,9 +7,7 @@ import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -26,10 +24,8 @@ import androidx.compose.material.icons.filled.GridView
 import androidx.compose.material.icons.automirrored.filled.ViewList
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.filled.StarBorder
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -50,7 +46,7 @@ import com.razhalpox.iptvtablette.data.Channel
 @Composable
 fun LiveScreen(vm: AppViewModel) {
     if (vm.catalog == null) {
-        EmptyMessage(if (vm.loadingMessage != null) "Chargement des chaînes…" else "Aucune chaîne chargée. Va dans Réglages pour actualiser.")
+        NoCatalog(vm)
         return
     }
     val categories = remember(vm.catalog, vm.favorites, vm.recents, vm.catOrders, vm.catHidden, vm.catLocked, vm.parentalUnlocked, vm.parentalPin, vm.liveHeads, vm.catNames, vm.customGroups) { vm.liveCategories() }
@@ -75,7 +71,7 @@ fun LiveScreen(vm: AppViewModel) {
     FocusContentOnOk(vm, catFocus)
     SplitPane(side = {
         CategoryColumn(
-            categories, cat, { vm.channelCount(it) }, { vm.saveLiveCategory(it) }, onEdit = { editing = true }, selectedFocus = catFocus,
+            categories, cat, { vm.saveLiveCategory(it) }, onEdit = { editing = true }, selectedFocus = catFocus,
             onLongPress = { catMenu = it }, onAddGroup = { newGroup = true },
         )
     }) { paneMod ->
@@ -92,6 +88,19 @@ fun LiveScreen(vm: AppViewModel) {
             if (cat != lastCat) {
                 state.scrollToItem(0)
                 lastCat = cat
+            }
+        }
+        val gridState = androidx.compose.foundation.lazy.grid.rememberLazyGridState()
+        if (LocalIsTv.current) {
+            // Boîtier TV : si on a zappé loin dans la liste, elle s'ouvre sur la dernière chaîne regardée
+            LaunchedEffect(Unit) {
+                val key = vm.returnTo?.takeIf { it.startsWith(FROM_LIVE) }?.removePrefix(FROM_LIVE) ?: return@LaunchedEffect
+                val i = channels.indexOfFirst { it.key == key }
+                if (i < 0) return@LaunchedEffect
+                val first = if (vm.liveGrid) gridState.firstVisibleItemIndex else state.firstVisibleItemIndex
+                if (i < first || i > first + 5) {
+                    if (vm.liveGrid) gridState.scrollToItem((i - 6).coerceAtLeast(0)) else state.scrollToItem((i - 2).coerceAtLeast(0))
+                }
             }
         }
         val ready = rememberContentReady()
@@ -113,13 +122,12 @@ fun LiveScreen(vm: AppViewModel) {
                     Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, top = 6.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Text("${channels.size} chaînes", color = TextDim, fontSize = 14.sp, modifier = Modifier.weight(1f))
+                    Text(plural(channels.size, "chaîne"), color = TextDim, fontSize = 14.sp, modifier = Modifier.weight(1f))
                     ViewToggleButton(Icons.AutoMirrored.Filled.ViewList, "Affichage en liste", !vm.liveGrid) { vm.setLiveGridPref(false) }
                     Spacer(Modifier.width(6.dp))
                     ViewToggleButton(Icons.Filled.GridView, "Affichage en vignettes", vm.liveGrid) { vm.setLiveGridPref(true) }
                 }
                 if (vm.liveGrid) {
-                    val gridState = androidx.compose.foundation.lazy.grid.rememberLazyGridState()
                     // Retour en haut seulement quand la catégorie change vraiment (pas en revenant du lecteur)
                     var lastGridCat by rememberSaveable { mutableStateOf(cat) }
                     LaunchedEffect(cat) {
@@ -138,7 +146,8 @@ fun LiveScreen(vm: AppViewModel) {
                         verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(12.dp),
                     ) {
                         items(channels.size) { index ->
-                            ChannelTile(vm, channels[index], onLongClick = { chMenu = channels[index] }, onClick = { vm.playChannel(channels, index) })
+                            val from = FROM_LIVE + channels[index].key
+                            ChannelTile(vm, channels[index], Modifier.returnFocus(vm, from), onLongClick = { chMenu = channels[index] }, onClick = { vm.playChannel(channels, index, from) })
                         }
                     }
                 } else {
@@ -147,7 +156,8 @@ fun LiveScreen(vm: AppViewModel) {
                         contentPadding = androidx.compose.foundation.layout.PaddingValues(start = 6.dp, end = 12.dp, top = 4.dp, bottom = 12.dp),
                     ) {
                         itemsIndexed(channels) { index, ch ->
-                            ChannelRow(vm, ch, onLongClick = { chMenu = ch }, onClick = { vm.playChannel(channels, index) })
+                            val from = FROM_LIVE + ch.key
+                            ChannelRow(vm, ch, Modifier.returnFocus(vm, from), onLongClick = { chMenu = ch }, onClick = { vm.playChannel(channels, index, from) })
                         }
                     }
                 }
@@ -171,9 +181,9 @@ private fun ViewToggleButton(icon: androidx.compose.ui.graphics.vector.ImageVect
     }
 }
 
-/** Vignette d'une chaîne : grand logo, nom, programme en cours. Appui long = favori. */
+/** Vignette d'une chaîne : grand logo, nom, programme en cours. Appui long = menu (ou favori). */
 @Composable
-fun ChannelTile(vm: AppViewModel, ch: Channel, onLongClick: (() -> Unit)? = null, onClick: () -> Unit) {
+fun ChannelTile(vm: AppViewModel, ch: Channel, modifier: Modifier = Modifier, onLongClick: (() -> Unit)? = null, onClick: () -> Unit) {
     val now = vm.now
     val prog = vm.nowProgramme(ch, now)
     val fav = vm.isFavorite(ch.key)
@@ -188,6 +198,7 @@ fun ChannelTile(vm: AppViewModel, ch: Channel, onLongClick: (() -> Unit)? = null
                     if (e.nativeKeyEvent.action == android.view.KeyEvent.ACTION_DOWN) vm.toggleFavorite(ch.key)
                     true
                 }
+                .then(modifier)
                 .combinedClickable(onClick = onClick, onLongClick = onLongClick ?: { vm.toggleFavorite(ch.key) })
                 .padding(horizontal = 10.dp, vertical = 12.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
@@ -222,7 +233,7 @@ fun ChannelTile(vm: AppViewModel, ch: Channel, onLongClick: (() -> Unit)? = null
 }
 
 @Composable
-fun ChannelRow(vm: AppViewModel, ch: Channel, onLongClick: (() -> Unit)? = null, onClick: () -> Unit) {
+fun ChannelRow(vm: AppViewModel, ch: Channel, modifier: Modifier = Modifier, onLongClick: (() -> Unit)? = null, onClick: () -> Unit) {
     val now = vm.now
     val prog = vm.nowProgramme(ch, now)
     val next = vm.nextProgramme(ch, now)
@@ -247,6 +258,7 @@ fun ChannelRow(vm: AppViewModel, ch: Channel, onLongClick: (() -> Unit)? = null,
                 if (e.nativeKeyEvent.action == android.view.KeyEvent.ACTION_DOWN) vm.toggleFavorite(ch.key)
                 true
             }
+            .then(modifier)
             .combinedClickable(onClick = onClick, onLongClick = onLongClick ?: { vm.toggleFavorite(ch.key) })
             .padding(start = 14.dp, top = 12.dp, bottom = 12.dp, end = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -261,13 +273,10 @@ fun ChannelRow(vm: AppViewModel, ch: Channel, onLongClick: (() -> Unit)? = null,
         ChannelLogo(ch.logo, ch.name, if (phone) 52.dp else 68.dp)
         Spacer(Modifier.width(if (phone) 12.dp else 18.dp))
         Column(Modifier.weight(1f)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(
-                    ch.name, fontSize = if (phone) 16.sp else 18.sp, fontWeight = FontWeight.Bold, maxLines = 1,
-                    overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false),
-                )
-
-            }
+            Text(
+                ch.name, fontSize = if (phone) 16.sp else 18.sp, fontWeight = FontWeight.Bold, maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
             if (prog != null) {
                 Text(
                     "${formatTime(prog.start)} – ${formatTime(prog.stop)}  ${prog.title}",
@@ -293,7 +302,8 @@ fun ChannelRow(vm: AppViewModel, ch: Channel, onLongClick: (() -> Unit)? = null,
         }
     }
         if (vm.canReplay(ch)) {
-            IconButton(onClick = { vm.navigate(Screen.Replay(ch)) }, modifier = Modifier.focusRing(24.dp)) {
+            val from = "replay/" + ch.key
+            IconButton(onClick = { vm.navigate(Screen.Replay(ch), from) }, modifier = Modifier.returnFocus(vm, from).focusRing(24.dp)) {
                 Icon(Icons.Filled.History, contentDescription = "Replay de la chaîne", tint = AccentBright, modifier = Modifier.size(28.dp))
             }
         }

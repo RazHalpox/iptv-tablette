@@ -1,5 +1,3 @@
-@file:OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
-
 package com.razhalpox.iptvtablette.ui
 
 import androidx.compose.foundation.background
@@ -12,9 +10,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.SegmentedButton
-import androidx.compose.material3.SegmentedButtonDefaults
-import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -42,16 +37,15 @@ fun subBackground(i: Int): Color = when (i) {
 
 @Composable
 private fun Choice(label: String, options: List<String>, selected: Int, onSelect: (Int) -> Unit) {
-    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(vertical = 4.dp)) {
-        Text(label, color = TextDim, fontSize = 15.sp, modifier = Modifier.width(110.dp))
-        SingleChoiceSegmentedButtonRow(Modifier.weight(1f)) {
-            options.forEachIndexed { i, o ->
-                SegmentedButton(
-                    selected = i == selected, onClick = { onSelect(i) },
-                    shape = SegmentedButtonDefaults.itemShape(i, options.size),
-                ) { Text(o, fontSize = 13.sp, maxLines = 1) }
-            }
+    if (LocalIsPhone.current) {
+        // Téléphone : le nom au-dessus, les choix ont toute la largeur
+        Column(Modifier.padding(vertical = 5.dp)) {
+            Text(label, color = TextDim, fontSize = 15.sp, modifier = Modifier.padding(bottom = 6.dp))
+            ChoiceBar(options, selected, onSelect, fontSize = 14.sp)
         }
+    } else Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(vertical = 4.dp)) {
+        Text(label, color = TextDim, fontSize = 15.sp, modifier = Modifier.width(110.dp))
+        ChoiceBar(options, selected, onSelect, Modifier.weight(1f), fontSize = 14.sp)
     }
 }
 

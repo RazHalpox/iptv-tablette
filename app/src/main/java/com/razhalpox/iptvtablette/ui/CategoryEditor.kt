@@ -59,9 +59,9 @@ private fun plain(s: String) = Normalizer.normalize(s.lowercase(), Normalizer.Fo
  */
 @Composable
 fun CategoryEditor(vm: AppViewModel, type: String, title: String, count: (String) -> Int, doneLabel: String = "Terminé", hint: String? = null, onClose: () -> Unit) {
-    val order = remember { mutableStateListOf<Category>().apply { addAll(vm.orderedCategories(type, true)) } }
-    var hidden by remember { mutableStateOf(vm.catHidden[type].orEmpty()) }
-    var filter by remember { mutableStateOf("") }
+    val order = remember(type) { mutableStateListOf<Category>().apply { addAll(vm.orderedCategories(type, true)) } }
+    var hidden by remember(type) { mutableStateOf(vm.catHidden[type].orEmpty()) }
+    var filter by remember(type) { mutableStateOf("") }
 
     fun save() = vm.saveCategoryLayout(type, order.map { it.id }, hidden)
 
@@ -82,12 +82,8 @@ fun CategoryEditor(vm: AppViewModel, type: String, title: String, count: (String
     val isTv = LocalIsTv.current
     val filterFocus = remember { androidx.compose.ui.focus.FocusRequester() }
     // Sur boîtier TV : la télécommande part du filtre, sinon on ne sait pas où est la sélection en arrivant
-    androidx.compose.runtime.LaunchedEffect(type) {
-        if (isTv) {
-            kotlinx.coroutines.delay(250)
-            try { filterFocus.requestFocus() } catch (_: IllegalStateException) { }
-        }
-    }
+    androidx.compose.runtime.LaunchedEffect(type) { if (isTv) filterFocus.requestWhenReady() }
+    val focusManager = androidx.compose.ui.platform.LocalFocusManager.current
     Dialog(
         onDismissRequest = { save(); onClose() },
         properties = DialogProperties(usePlatformDefaultWidth = false),
@@ -139,7 +135,9 @@ fun CategoryEditor(vm: AppViewModel, type: String, title: String, count: (String
                     }
                     item {
                         OutlinedTextField(
-                            keyboardOptions = androidx.compose.foundation.text.KeyboardOptions.Default.tvKeyboard(),
+                            keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(
+                                autoCorrectEnabled = false, imeAction = androidx.compose.ui.text.input.ImeAction.Done,
+                            ).tvKeyboard(),
                             value = filter, onValueChange = { filter = it },
                             placeholder = { Text("Filtrer (ex. FR, Sport, 4K…)") },
                             leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
@@ -147,14 +145,16 @@ fun CategoryEditor(vm: AppViewModel, type: String, title: String, count: (String
                                 if (filter.isNotEmpty()) IconButton(modifier = Modifier.focusRing(100.dp), onClick = { filter = "" }) { Icon(Icons.Filled.Clear, contentDescription = "Effacer") }
                             },
                             singleLine = true,
-                            modifier = Modifier.focusRequester(filterFocus).focusRing(8.dp).okShowsKeyboard()
+                            modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(vertical = 10.dp),
+                                .padding(vertical = 10.dp)
+                                .focusRequester(filterFocus)
+                                .okShowsKeyboard(),
                         )
                     }
                     item {
                         Text(
-                            "${order.size - hidden.count { id -> order.any { it.id == id } }} affichées sur ${order.size}. " +
+                            "${plural(order.count { it.id !in hidden }, "affichée")} sur ${order.size}. " +
                                 "L'œil masque une catégorie, les flèches la déplacent (double flèche : tout en haut / tout en bas).",
                             color = TextDim, fontSize = 13.sp, modifier = Modifier.padding(bottom = 8.dp),
                         )
@@ -196,8 +196,8 @@ fun CategoryEditor(vm: AppViewModel, type: String, title: String, count: (String
                             IconButton(onClick = { order.remove(c); order.add(0, c); save() }, modifier = Modifier.focusRing(btn).size(btn)) {
                                 Icon(Icons.Filled.VerticalAlignTop, contentDescription = "Tout en haut")
                             }
-                            IconButton(onClick = { move(c, -1) }, modifier = Modifier.focusRing(btn).size(btn)) { Icon(Icons.Filled.KeyboardArrowUp, contentDescription = "Monter") }
-                            IconButton(onClick = { move(c, +1) }, modifier = Modifier.focusRing(btn).size(btn)) { Icon(Icons.Filled.KeyboardArrowDown, contentDescription = "Descendre") }
+                            IconButton(onClick = { move(c, -1); if (isTv) focusManager.moveFocus(androidx.compose.ui.focus.FocusDirection.Up) }, modifier = Modifier.focusRing(btn).size(btn)) { Icon(Icons.Filled.KeyboardArrowUp, contentDescription = "Monter") }
+                            IconButton(onClick = { move(c, +1); if (isTv) focusManager.moveFocus(androidx.compose.ui.focus.FocusDirection.Down) }, modifier = Modifier.focusRing(btn).size(btn)) { Icon(Icons.Filled.KeyboardArrowDown, contentDescription = "Descendre") }
                             IconButton(onClick = { order.remove(c); order.add(c); save() }, modifier = Modifier.focusRing(btn).size(btn)) {
                                 Icon(Icons.Filled.VerticalAlignBottom, contentDescription = "Tout en bas")
                             }

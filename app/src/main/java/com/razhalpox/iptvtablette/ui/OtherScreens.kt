@@ -1,34 +1,22 @@
 package com.razhalpox.iptvtablette.ui
 
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Clear
 import androidx.compose.material.icons.filled.Search
-import androidx.compose.material3.Button
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.SegmentedButton
-import androidx.compose.material3.SegmentedButtonDefaults
-import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -37,9 +25,8 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
@@ -60,16 +47,21 @@ fun FavoritesScreen(vm: AppViewModel) {
     val movies = remember(k) { vm.favoriteMovies() }
     val series = remember(k) { vm.favoriteSeries() }
     if (channels.isEmpty() && movies.isEmpty() && series.isEmpty()) {
-        EmptyMessage("Pas encore de favoris.\nAppuie sur l'étoile d'une chaîne, d'un film ou d'une série pour la retrouver ici.")
+        EmptyMessage("Pas encore de favoris.\nAppuie sur l'étoile d'une chaîne, d'un film ou d'une série pour retrouver tes préférés ici.")
         return
     }
-    LazyColumn(Modifier.fillMaxSize()) {
+    // Boîtier TV : en ouvrant la rubrique, la sélection va sur le premier favori
+    val firstFocus = remember { androidx.compose.ui.focus.FocusRequester() }
+    FocusContentOnOk(vm, firstFocus)
+    fun first(on: Boolean) = if (on) Modifier.focusRequester(firstFocus) else Modifier
+    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 20.dp)) {
         if (movies.isNotEmpty()) {
             item { SectionTitle("Films") }
             item {
-                LazyRow(Modifier.padding(horizontal = 10.dp)) {
-                    items(movies) { m ->
-                        PosterCard(m.name, m.poster, false, { vm.navigate(Screen.MovieDetail(m)) }, Modifier.width(150.dp))
+                LazyRow(contentPadding = PaddingValues(horizontal = 10.dp)) {
+                    itemsIndexed(movies) { i, m ->
+                        val from = "favm/" + m.key
+                        PosterCard(m.name, m.poster, false, { vm.navigate(Screen.MovieDetail(m), from) }, first(i == 0).returnFocus(vm, from).width(150.dp))
                     }
                 }
             }
@@ -77,9 +69,10 @@ fun FavoritesScreen(vm: AppViewModel) {
         if (series.isNotEmpty()) {
             item { SectionTitle("Séries") }
             item {
-                LazyRow(Modifier.padding(horizontal = 10.dp)) {
-                    items(series) { s ->
-                        PosterCard(s.name, s.cover, false, { vm.navigate(Screen.SeriesDetail(s)) }, Modifier.width(150.dp))
+                LazyRow(contentPadding = PaddingValues(horizontal = 10.dp)) {
+                    itemsIndexed(series) { i, s ->
+                        val from = "favs/" + s.key
+                        PosterCard(s.name, s.cover, false, { vm.navigate(Screen.SeriesDetail(s), from) }, first(i == 0 && movies.isEmpty()).returnFocus(vm, from).width(150.dp))
                     }
                 }
             }
@@ -87,14 +80,17 @@ fun FavoritesScreen(vm: AppViewModel) {
         if (channels.isNotEmpty()) {
             item { SectionTitle("Chaînes") }
             itemsIndexed(channels) { index, ch ->
-                ChannelRow(vm, ch) { vm.playChannel(channels, index) }
-                HorizontalDivider(color = Surface2)
+                val from = FROM_LIVE + ch.key
+                ChannelRow(vm, ch, first(index == 0 && movies.isEmpty() && series.isEmpty()).returnFocus(vm, from)) { vm.playChannel(channels, index, from) }
             }
         }
     }
 }
 
 // ===================== Recherche =====================
+
+/** La recherche s'arrête à 100 résultats par rubrique : « 100+ » dit qu'il y en a d'autres. */
+private fun found(n: Int) = if (n >= 100) "100+" else n.toString()
 
 @Composable
 fun SearchScreen(vm: AppViewModel) {
@@ -104,6 +100,12 @@ fun SearchScreen(vm: AppViewModel) {
         delay(300)
         results = if (query.trim().length >= 2) vm.search(query.trim()) else null
     }
+    val keyboard = androidx.compose.ui.platform.LocalSoftwareKeyboardController.current
+    val focusManager = androidx.compose.ui.platform.LocalFocusManager.current
+    val isTv = LocalIsTv.current
+    // Boîtier TV : en ouvrant la rubrique, la sélection va dans le champ de recherche
+    val fieldFocus = remember { androidx.compose.ui.focus.FocusRequester() }
+    FocusContentOnOk(vm, fieldFocus)
     Column(Modifier.fillMaxSize()) {
         OutlinedTextField(
             value = query, onValueChange = { query = it },
@@ -113,40 +115,49 @@ fun SearchScreen(vm: AppViewModel) {
                 if (query.isNotEmpty()) IconButton(modifier = Modifier.focusRing(100.dp), onClick = { query = "" }) { Icon(Icons.Filled.Clear, contentDescription = "Effacer") }
             },
             singleLine = true,
-            keyboardOptions = (KeyboardOptions(imeAction = ImeAction.Search)).tvKeyboard(),
-            modifier = Modifier.okShowsKeyboard()
+            keyboardOptions = KeyboardOptions(autoCorrectEnabled = false, imeAction = ImeAction.Search).tvKeyboard(),
+            // Touche « loupe » du clavier : le clavier se ferme et laisse voir les résultats
+            keyboardActions = androidx.compose.foundation.text.KeyboardActions(onSearch = {
+                keyboard?.hide()
+                if (isTv) focusManager.moveFocus(androidx.compose.ui.focus.FocusDirection.Down) else focusManager.clearFocus()
+            }),
+            modifier = Modifier
                 .fillMaxWidth()
-                .padding(16.dp),
+                .padding(16.dp)
+                .focusRequester(fieldFocus)
+                .okShowsKeyboard(),
         )
         val r = results
         when {
             query.trim().length < 2 -> EmptyMessage("Tape au moins 2 lettres.")
             r == null -> EmptyMessage("Recherche…")
             r.channels.isEmpty() && r.movies.isEmpty() && r.series.isEmpty() -> EmptyMessage("Aucun résultat pour « ${query.trim()} ».")
-            else -> LazyColumn(Modifier.fillMaxSize()) {
+            else -> LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 20.dp)) {
                 if (r.channels.isNotEmpty()) {
-                    item { SectionTitle("Chaînes (${r.channels.size})") }
+                    item { SectionTitle("Chaînes (${found(r.channels.size)})") }
                     itemsIndexed(r.channels) { index, ch ->
-                        ChannelRow(vm, ch) { vm.playChannel(r.channels, index) }
-                        HorizontalDivider(color = Surface2)
+                        val from = FROM_LIVE + ch.key
+                        ChannelRow(vm, ch, Modifier.returnFocus(vm, from)) { vm.playChannel(r.channels, index, from) }
                     }
                 }
                 if (r.movies.isNotEmpty()) {
-                    item { SectionTitle("Films (${r.movies.size})") }
+                    item { SectionTitle("Films (${found(r.movies.size)})") }
                     item {
-                        LazyRow(Modifier.padding(horizontal = 10.dp)) {
+                        LazyRow(contentPadding = PaddingValues(horizontal = 10.dp)) {
                             items(r.movies) { m ->
-                                PosterCard(m.name, m.poster, vm.isFavorite(m.key), { vm.navigate(Screen.MovieDetail(m)) }, Modifier.width(150.dp))
+                                val from = "rm/" + m.key
+                                PosterCard(m.name, m.poster, vm.isFavorite(m.key), { vm.navigate(Screen.MovieDetail(m), from) }, Modifier.returnFocus(vm, from).width(150.dp))
                             }
                         }
                     }
                 }
                 if (r.series.isNotEmpty()) {
-                    item { SectionTitle("Séries (${r.series.size})") }
+                    item { SectionTitle("Séries (${found(r.series.size)})") }
                     item {
-                        LazyRow(Modifier.padding(horizontal = 10.dp)) {
+                        LazyRow(contentPadding = PaddingValues(horizontal = 10.dp)) {
                             items(r.series) { s ->
-                                PosterCard(s.name, s.cover, vm.isFavorite(s.key), { vm.navigate(Screen.SeriesDetail(s)) }, Modifier.width(150.dp))
+                                val from = "rs/" + s.key
+                                PosterCard(s.name, s.cover, vm.isFavorite(s.key), { vm.navigate(Screen.SeriesDetail(s), from) }, Modifier.returnFocus(vm, from).width(150.dp))
                             }
                         }
                     }

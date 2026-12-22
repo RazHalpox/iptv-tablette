@@ -35,9 +35,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.History
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.FilterChipDefaults
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -72,13 +69,13 @@ private const val DAY = 24 * 60 * MIN
 @Composable
 fun GuideScreen(vm: AppViewModel) {
     if (vm.catalog == null) {
-        EmptyMessage("Chargement…")
+        NoCatalog(vm)
         return
     }
-    val categories = remember(vm.catalog, vm.favorites, vm.recents, vm.catOrders, vm.catHidden, vm.catLocked, vm.parentalUnlocked, vm.parentalPin, vm.liveHeads) { vm.liveCategories() }
+    val categories = remember(vm.catalog, vm.favorites, vm.recents, vm.catOrders, vm.catHidden, vm.catLocked, vm.parentalUnlocked, vm.parentalPin, vm.liveHeads, vm.catNames, vm.customGroups) { vm.liveCategories() }
     // Catégorie enregistrée, sinon la première affichée (« Toutes les chaînes » peut être masquée)
     val cat = vm.liveCategory.takeIf { id -> categories.any { it.id == id } } ?: categories.firstOrNull()?.id ?: CAT_ALL
-    val channels = remember(vm.catalog, cat, vm.favorites, vm.recents, vm.catHidden, vm.catLocked, vm.parentalUnlocked, vm.parentalPin) { vm.channelsFor(cat) }
+    val channels = remember(vm.catalog, cat, vm.favorites, vm.recents, vm.catHidden, vm.catLocked, vm.parentalUnlocked, vm.parentalPin, vm.customGroups) { vm.channelsFor(cat) }
 
     // La grille couvre tous les jours passés gardés (replay) et 3 jours à venir
     val pastDays = vm.epgPastDays.coerceAtLeast(1)
@@ -211,14 +208,14 @@ fun GuideScreen(vm: AppViewModel) {
                         .height(ROW_H)
                         .padding(horizontal = 8.dp, vertical = 3.dp)
                         .clip(RoundedCornerShape(12.dp))
-                        .background(Color(0xFF0C131B))
-                        .border(1.dp, Color(0xFF18202B), RoundedCornerShape(12.dp))
+                        .background(P.cardBottom)
+                        .border(1.dp, Separator.copy(alpha = 0.6f), RoundedCornerShape(12.dp))
                 ) {
                     Row(
                         Modifier
                             .width(CHANNEL_COL)
                             .fillMaxHeight()
-                            .background(Brush.horizontalGradient(listOf(Color(0xFF111A24), Color(0xFF0C131B))))
+                            .background(Brush.horizontalGradient(listOf(P.cardTop, P.cardBottom)))
                             .clickable { vm.playChannel(channels, index) }
                             .padding(horizontal = 10.dp),
                         verticalAlignment = Alignment.CenterVertically,
@@ -241,7 +238,7 @@ fun GuideScreen(vm: AppViewModel) {
                                         .fillMaxSize()
                                         .padding(2.dp)
                                         .clip(RoundedCornerShape(10.dp))
-                                        .background(Color(0xFF0F1620))
+                                        .background(P.cardTop.copy(alpha = 0.5f))
                                         .clickable { vm.playChannel(channels, index) },
                                     contentAlignment = Alignment.CenterStart,
                                 ) {
@@ -351,10 +348,10 @@ private fun ProgrammeCell(
             .border(1.5.dp, AccentBright.copy(alpha = 0.9f), shape)
         isPast -> Modifier
             .clip(shape)
-            .background(Color(0xFF0F1620))
+            .background(P.cardTop.copy(alpha = 0.5f))
         else -> Modifier
             .clip(shape)
-            .background(Brush.verticalGradient(listOf(Color(0xFF17222F), Color(0xFF111A25))))
+            .background(CardBrush)
             .border(1.dp, Separator, shape)
     }
     Box(
@@ -413,14 +410,16 @@ private fun ProgrammeDialog(
                     color = Accent, fontSize = 14.sp,
                 )
                 Spacer(Modifier.height(10.dp))
-                Text(p.desc.ifBlank { "Pas de résumé." }, fontSize = 15.sp, color = Color(0xFFDDE3EA))
+                // Résumé long : il défile (la fin était coupée)
+                ScrollText(p.desc.ifBlank { "Pas de résumé." }, maxHeight = 260.dp)
             }
         },
         confirmButton = {
-            Row {
+            // Les boutons passent à la ligne s'ils ne tiennent pas (téléphone)
+            androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.End) {
                 if (vm.canReplay(ch)) TextButton(modifier = Modifier.focusRing(100.dp), onClick = { onDismiss(); vm.navigate(Screen.Replay(ch)) }) { Text("Tout le replay") }
                 if (canReplay) TextButton(modifier = Modifier.focusRing(100.dp), onClick = onCatchup) { Text("Revoir ce programme") }
-                TextButton(modifier = Modifier.focusRing(100.dp), onClick = onWatchLive) { Text("Regarder en direct") }
+                TextButton(modifier = Modifier.initialFocus().focusRing(100.dp), onClick = onWatchLive) { Text("Regarder en direct") }
             }
         },
         dismissButton = { TextButton(modifier = Modifier.focusRing(100.dp), onClick = onDismiss) { Text("Fermer") } },

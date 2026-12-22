@@ -75,19 +75,27 @@ object PlayerFactory {
     }
 
     fun friendlyError(e: PlaybackException): String = when (e.errorCode) {
-        PlaybackException.ERROR_CODE_IO_BAD_HTTP_STATUS ->
-            "Le serveur refuse la lecture (abonnement expiré ou trop de connexions en même temps ?)"
+        PlaybackException.ERROR_CODE_IO_BAD_HTTP_STATUS -> {
+            val code = generateSequence<Throwable>(e) { it.cause }.take(6)
+                .filterIsInstance<androidx.media3.datasource.HttpDataSource.InvalidResponseCodeException>().firstOrNull()?.responseCode ?: 0
+            when (code) {
+                404, 410 -> "Introuvable sur le serveur ($code) : ton fournisseur l'a sans doute retiré ou déplacé."
+                401, 403 -> "Le serveur refuse la lecture ($code) : abonnement expiré, ou trop de connexions en même temps."
+                in 500..599 -> "Le serveur du fournisseur a un problème ($code). Réessaie plus tard."
+                else -> "Le serveur refuse la lecture" + if (code > 0) " ($code)." else "."
+            }
+        }
         PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_FAILED,
         PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_TIMEOUT ->
-            "Connexion au serveur impossible. Vérifie ton Wi-Fi."
+            "Connexion au serveur impossible. Vérifie ta connexion internet."
         PlaybackException.ERROR_CODE_PARSING_CONTAINER_UNSUPPORTED,
         PlaybackException.ERROR_CODE_PARSING_CONTAINER_MALFORMED,
         PlaybackException.ERROR_CODE_PARSING_MANIFEST_MALFORMED ->
-            "Format de flux non reconnu. Essaie l'autre format dans Réglages (TS / HLS)."
+            "Format non reconnu par ce lecteur. Essaie avec l'autre."
         PlaybackException.ERROR_CODE_DECODER_INIT_FAILED,
         PlaybackException.ERROR_CODE_DECODING_FORMAT_UNSUPPORTED,
         PlaybackException.ERROR_CODE_DECODING_FORMAT_EXCEEDS_CAPABILITIES ->
-            "La tablette ne sait pas décoder cette vidéo."
+            "Cet appareil ne sait pas décoder cette vidéo avec ce lecteur. Essaie avec l'autre."
         else -> "Lecture impossible (${e.errorCodeName})"
     }
 }

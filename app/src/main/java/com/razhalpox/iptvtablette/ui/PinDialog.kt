@@ -3,6 +3,8 @@ package com.razhalpox.iptvtablette.ui
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.Modifier
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.OutlinedTextField
@@ -30,15 +32,20 @@ fun PinDialog(
 ) {
     var pin by remember { mutableStateOf("") }
     var wrong by remember { mutableStateOf(false) }
+    val field = remember { androidx.compose.ui.focus.FocusRequester() }
+    androidx.compose.runtime.LaunchedEffect(Unit) { field.requestWhenReady() }
+    fun submit() {
+        if (pin.length == 4 && !onPin(pin)) { wrong = true; pin = "" }
+    }
     AlertDialog(
         onDismissRequest = onDismiss,
         containerColor = Surface2,
         title = { Text(title) },
         text = {
-            Column {
-                Text(message, color = TextDim, fontSize = 14.sp)
+            Column(verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(10.dp)) {
+                Text(message, color = TextDim, fontSize = 15.sp, lineHeight = 20.sp)
                 OutlinedTextField(
-                    modifier = Modifier.okShowsKeyboard(),
+                    modifier = Modifier.fillMaxWidth().focusRequester(field).okShowsKeyboard(),
                     value = pin,
                     onValueChange = { v ->
                         pin = v.filter { it.isDigit() }.take(4)
@@ -46,7 +53,8 @@ fun PinDialog(
                     },
                     singleLine = true,
                     visualTransformation = PasswordVisualTransformation(),
-                    keyboardOptions = (KeyboardOptions(keyboardType = KeyboardType.NumberPassword)).tvKeyboard(),
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword, imeAction = androidx.compose.ui.text.input.ImeAction.Done).tvKeyboard(),
+                    keyboardActions = androidx.compose.foundation.text.KeyboardActions(onDone = { submit() }),
                     isError = wrong,
                     label = { Text("Code") },
                 )
@@ -54,7 +62,7 @@ fun PinDialog(
             }
         },
         confirmButton = {
-            TextButton(modifier = Modifier.focusRing(100.dp), enabled = pin.length == 4, onClick = { if (!onPin(pin)) { wrong = true; pin = "" } }) { Text("Valider") }
+            TextButton(modifier = Modifier.focusRing(100.dp), enabled = pin.length == 4, onClick = { submit() }) { Text("Valider") }
         },
         dismissButton = { TextButton(modifier = Modifier.focusRing(100.dp), onClick = onDismiss) { Text("Annuler") } },
     )

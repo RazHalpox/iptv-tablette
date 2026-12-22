@@ -160,6 +160,10 @@ sealed class PlayRequest {
     ) : PlayRequest()
 }
 
+/** Vidéo considérée comme vue : moins de 2 minutes restantes (ou moins de 10 % pour une vidéo courte). */
+fun isFinished(positionMs: Long, durationMs: Long): Boolean =
+    durationMs > 0 && durationMs - positionMs < minOf(120_000L, durationMs / 10)
+
 /** Un film ou un épisode commencé, pour la rangée « Reprendre la lecture » de l'accueil. */
 data class ContinueItem(
     val key: String,
