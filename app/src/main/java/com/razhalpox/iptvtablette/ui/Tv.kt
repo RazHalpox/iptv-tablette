@@ -227,15 +227,19 @@ fun Modifier.okShowsKeyboard(): Modifier = composed {
     val view = androidx.compose.ui.platform.LocalView.current
     if (isTv) androidx.compose.runtime.DisposableEffect(view) {
         val window = (view.parent as? androidx.compose.ui.window.DialogWindowProvider)?.window ?: view.context.findActivityOrNull()?.window
-        window?.setSoftInputMode(
-            android.view.WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_HIDDEN or android.view.WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE
-        )
+        @Suppress("DEPRECATION") // toujours nécessaire aux boîtiers sous Android 10 et moins
+        val resize = android.view.WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE
+        window?.setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_HIDDEN or resize)
         onDispose { }
     }
     val imeVisible = WindowInsets.isImeVisible
     // Lu dans la gestion des touches : le clavier est-il ouvert en ce moment ?
     val keyboardOpen by androidx.compose.runtime.rememberUpdatedState(imeVisible)
     androidx.compose.runtime.LaunchedEffect(focused, imeVisible, armed) {
+        if (isTv && focused && imeVisible && !armed) {
+            kb?.hide() // ouvert sans qu'on ait appuyé sur OK
+            return@LaunchedEffect
+        }
         if (focused && (imeVisible || armed)) {
             kotlinx.coroutines.delay(250) // le temps que le clavier finisse de s'ouvrir
             // On demande à voir le champ ET la place en dessous : il remonte ainsi au-dessus du clavier

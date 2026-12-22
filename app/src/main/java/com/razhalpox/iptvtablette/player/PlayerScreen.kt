@@ -323,11 +323,18 @@ fun PlayerScreen(vm: AppViewModel, request: PlayRequest) {
         poke()
     }
 
+    /** Saut voulu : la barre suit tout de suite, et cette position devient celle d'où repartir en cas de coupure. */
+    fun jumpTo(ms: Long) {
+        engine.seekTo(ms)
+        position = ms
+        lastPos = ms
+    }
+
     fun seekBy(ms: Long) {
         val d = engine.durationMs
         var target = engine.positionMs + ms
         if (d > 0) target = target.coerceAtMost(d - 1000)
-        engine.seekTo(target.coerceAtLeast(0))
+        jumpTo(target.coerceAtLeast(0))
         poke()
     }
 
@@ -354,7 +361,7 @@ fun PlayerScreen(vm: AppViewModel, request: PlayRequest) {
         if (skip != null && !nextVisible && !controlsVisible && !guideMode && !showList) {
             val ok = code == android.view.KeyEvent.KEYCODE_DPAD_CENTER || code == android.view.KeyEvent.KEYCODE_ENTER || code == android.view.KeyEvent.KEYCODE_NUMPAD_ENTER
             if (ok) {
-                if (!down) { engine.seekTo(skip.second); position = skip.second; skipTarget = null }
+                if (!down) { jumpTo(skip.second); skipTarget = null }
                 return true
             }
         }
@@ -411,7 +418,7 @@ fun PlayerScreen(vm: AppViewModel, request: PlayRequest) {
             AndroidKey.KEYCODE_MEDIA_STOP -> { if (!down) vm.back(); return true }
             // ⏭ ⏮ : chaîne suivante / précédente, ou épisode suivant / retour au début
             AndroidKey.KEYCODE_MEDIA_NEXT -> { if (down) { if (live != null) zap(+1) else playNext() }; return true }
-            AndroidKey.KEYCODE_MEDIA_PREVIOUS -> { if (down) { if (live != null) zap(-1) else { engine.seekTo(0); poke() } }; return true }
+            AndroidKey.KEYCODE_MEDIA_PREVIOUS -> { if (down) { if (live != null) zap(-1) else { jumpTo(0); poke() } }; return true }
             AndroidKey.KEYCODE_MEDIA_FAST_FORWARD -> { if (down && live == null) seekBy(step); return true }
             AndroidKey.KEYCODE_MEDIA_REWIND -> { if (down && live == null) seekBy(-step); return true }
             AndroidKey.KEYCODE_INFO -> { if (down) showEpgInfo = !showEpgInfo; return true }
@@ -840,8 +847,7 @@ fun PlayerScreen(vm: AppViewModel, request: PlayRequest) {
             val end = g.endMs ?: return@collect
             if (vm.skipIntroMode == 1 && kind !in autoSkipped) {
                 autoSkipped += kind
-                engine.seekTo(end)
-                position = end
+                jumpTo(end)
                 skipTarget = null
                 infoToast = if (kind == "intro") "Générique passé" else "Résumé passé"
             } else {
@@ -1223,7 +1229,7 @@ fun PlayerScreen(vm: AppViewModel, request: PlayRequest) {
                             positionProvider = { position },
                             durationProvider = { duration },
                             onDrag = { poke() },
-                            onSeek = { engine.seekTo(it) },
+                            onSeek = { jumpTo(it) },
                         )
                     }
                     Row(verticalAlignment = Alignment.CenterVertically) {
@@ -1313,7 +1319,7 @@ fun PlayerScreen(vm: AppViewModel, request: PlayRequest) {
             ) {
                 com.razhalpox.iptvtablette.ui.PrimaryButton(
                     if (isTv && !controlsVisible) "${sk.first} (OK)" else sk.first,
-                    { engine.seekTo(sk.second); position = sk.second; skipTarget = null },
+                    { jumpTo(sk.second); skipTarget = null },
                     icon = Icons.Filled.SkipNext, height = 50.dp,
                 )
             }

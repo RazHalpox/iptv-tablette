@@ -225,27 +225,27 @@ fun CategoryColumn(
             }
         }
         CapTextScale {
-        Row(
-            Modifier
-                .fillMaxWidth()
-                .padding(start = 22.dp, end = 8.dp, top = 12.dp, bottom = 4.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Text("Catégories", color = TextMain, fontSize = 17.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
-            if (onEdit != null) {
-                Row(
-                    Modifier
-                        .clip(RoundedCornerShape(10.dp))
-                        .clickable(onClick = onEdit)
-                        .padding(horizontal = 10.dp, vertical = 8.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Icon(Icons.Filled.Edit, contentDescription = null, tint = AccentBright, modifier = Modifier.size(18.dp))
-                    Spacer(Modifier.width(6.dp))
-                    Text("Organiser", color = AccentBright, fontSize = 15.sp, fontWeight = FontWeight.Medium)
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .padding(start = 22.dp, end = 8.dp, top = 12.dp, bottom = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text("Catégories", color = TextMain, fontSize = 17.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+                if (onEdit != null) {
+                    Row(
+                        Modifier
+                            .clip(RoundedCornerShape(10.dp))
+                            .clickable(onClick = onEdit)
+                            .padding(horizontal = 10.dp, vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Icon(Icons.Filled.Edit, contentDescription = null, tint = AccentBright, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text("Organiser", color = AccentBright, fontSize = 15.sp, fontWeight = FontWeight.Medium)
+                    }
                 }
             }
-        }
         }
         LazyColumn(state = state, contentPadding = androidx.compose.foundation.layout.PaddingValues(vertical = 8.dp)) {
             items(categories) { c ->

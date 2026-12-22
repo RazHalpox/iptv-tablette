@@ -34,7 +34,12 @@ fun PinDialog(
     val field = remember { androidx.compose.ui.focus.FocusRequester() }
     androidx.compose.runtime.LaunchedEffect(Unit) { field.requestWhenReady() }
     fun submit() {
-        if (pin.length == 4 && !onPin(pin)) { wrong = true; pin = "" }
+        if (pin.length == 4 && !onPin(pin)) {
+            wrong = true
+            pin = ""
+            // Retour dans le champ : « Valider », grisé, ne peut plus garder la sélection de la télécommande
+            try { field.requestFocus() } catch (_: IllegalStateException) { }
+        }
     }
     NxDialog(
         onDismissRequest = onDismiss,

@@ -270,7 +270,10 @@ private fun SportRow(vm: AppViewModel, e: SportEvent, now: Long, onClick: () -> 
             } else {
                 Text(formatTime(p.start), fontSize = if (phone) 18.sp else 22.sp, fontWeight = FontWeight.Bold)
             }
-            Text(e.sport.label, color = AccentBright, fontSize = 11.sp, maxLines = 1, modifier = Modifier.padding(top = 4.dp))
+            Text(
+                e.sport.label, color = AccentBright, fontSize = 11.sp, lineHeight = 14.sp, maxLines = 2, overflow = TextOverflow.Ellipsis,
+                textAlign = androidx.compose.ui.text.style.TextAlign.Center, modifier = Modifier.padding(top = 4.dp),
+            )
         }
         Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) {

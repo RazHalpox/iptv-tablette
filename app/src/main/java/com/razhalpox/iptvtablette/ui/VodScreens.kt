@@ -242,7 +242,7 @@ fun MovieDetailScreen(vm: AppViewModel, movie: Movie) {
     val versions by produceState(initialValue = emptyList<AppViewModel.MovieVersion>(), movie.key) { value = vm.movieVersions(movie) }
     var chosenKey by rememberSaveable(movie.key) { mutableStateOf(movie.key) }
     val chosen = versions.firstOrNull { it.movie.key == chosenKey }?.movie ?: movie
-    val resume = remember(chosen.key) { vm.prefs.getResume(chosen.key) }
+    val resume = vm.resumeOf(chosen.key)
     val fav = vm.isFavorite(movie.key)
     val playFocus = remember { androidx.compose.ui.focus.FocusRequester() }
     ScreenFocus(vm, playFocus)
@@ -444,8 +444,8 @@ fun SeriesDetailScreen(vm: AppViewModel, series: Series) {
     }
     val fav = vm.isFavorite(series.key)
     val phone = LocalIsPhone.current
-    // Bouton « Reprendre » : relu à chaque retour sur la fiche (elle est recréée en revenant du lecteur)
-    val resumeTarget = remember(info) { info?.let { vm.resumeTargetFor(series, it) } }
+    // Bouton « Reprendre » : relu à chaque retour sur la fiche
+    val resumeTarget = remember(info, vm.progressStamp) { info?.let { vm.resumeTargetFor(series, it) } }
     var seasonIdx by rememberSaveable { mutableIntStateOf(-1) } // -1 : pas encore choisie
     val listState = androidx.compose.foundation.lazy.rememberLazyListState()
     val scope = androidx.compose.runtime.rememberCoroutineScope()
@@ -457,7 +457,7 @@ fun SeriesDetailScreen(vm: AppViewModel, series: Series) {
         // Première ouverture, ou retour du lecteur par le bouton « Reprendre » : saison de l'épisode à reprendre.
         // Retour d'un épisode de la liste : saison du dernier épisode regardé (on a pu en enchaîner plusieurs).
         val played = back?.takeIf { it.startsWith(FROM_EPISODE) }?.removePrefix(FROM_EPISODE)
-        val id = played ?: resumeTarget?.episode?.id?.takeIf { seasonIdx < 0 || back == "resume" }
+        val id = played ?: vm.resumeTargetFor(series, i)?.episode?.id?.takeIf { seasonIdx < 0 || back == "resume" }
         val k = i.seasons.values.indexOfFirst { list -> list.any { it.id == id } }
         seasonIdx = if (k >= 0) k else seasonIdx.coerceAtLeast(0)
         if (played == null || k < 0) return@LaunchedEffect
@@ -592,7 +592,7 @@ private fun SeasonShade(modifier: Modifier, alpha: () -> Float) {
                 val a = alpha()
                 drawRect(
                     Brush.verticalGradient(
-                        0f to Bg.copy(alpha = 0.55f * a), 0.14f to Bg.copy(alpha = 0.94f * a), 0.72f to Bg.copy(alpha = 0.8f * a), 1f to Color.Transparent,
+                        0f to Bg.copy(alpha = 0.6f * a), 0.12f to Bg.copy(alpha = 0.97f * a), 0.7f to Bg.copy(alpha = 0.93f * a), 1f to Color.Transparent,
                     )
                 )
                 val side = 28.dp.toPx() / size.width
@@ -623,7 +623,7 @@ private fun SeasonRow(seasons: List<Int>, current: Int, onSeason: (Int) -> Unit)
 private fun EpisodeRow(vm: AppViewModel, series: Series, e: com.razhalpox.iptvtablette.data.Episode, modifier: Modifier = Modifier) {
     val phone = LocalIsPhone.current
     val from = FROM_EPISODE + e.id
-    val resume = remember(e.id) { vm.prefs.getResume("ep:${e.id}") }
+    val resume = vm.resumeOf("ep:${e.id}")
     // Le nom de la série et « S01E03 », souvent répétés dans le titre par le fournisseur, prenaient toute la place
     val title = remember(e.id, e.title) { com.razhalpox.iptvtablette.data.Tmdb.episodeTitle(e.title, series.name) }
     Column(modifier) {

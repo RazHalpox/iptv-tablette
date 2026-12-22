@@ -133,36 +133,38 @@ fun SettingsScreen(vm: AppViewModel) {
         // Rubriques
         val sectionFocus = remember { androidx.compose.ui.focus.FocusRequester() }
         FocusContentOnOk(vm, sectionFocus)
-        LazyColumn(
-            Modifier
-                .padding(start = 12.dp, top = 12.dp, bottom = 12.dp)
-                .width(300.dp)
-                .fillMaxHeight()
-                .panel(18.dp),
-            contentPadding = androidx.compose.foundation.layout.PaddingValues(bottom = 12.dp),
-        ) {
-            item {
-                Text("Réglages", fontSize = 32.sp, fontWeight = FontWeight.Bold, color = Color.White, modifier = Modifier.padding(start = 22.dp, top = 20.dp, bottom = 14.dp))
-            }
-            items(Section.entries) { s ->
-                val sel = s == section
-                Row(
-                    Modifier
-                        .padding(horizontal = 12.dp, vertical = 3.dp)
-                        .fillMaxWidth()
-                        .then(if (sel) Modifier.focusRequester(sectionFocus) else Modifier)
-                        .then(if (sel) Modifier.selection(14.dp, 12.dp) else Modifier.clip(RoundedCornerShape(14.dp)))
-                        .clickable { section = s }
-                        .padding(horizontal = 16.dp, vertical = 13.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Icon(s.icon, contentDescription = null, tint = if (sel) Color.White else Color(0xFFDCE3EC), modifier = Modifier.size(24.dp))
-                    Spacer(Modifier.width(16.dp))
-                    Text(
-                        s.title, fontSize = 17.sp, modifier = Modifier.weight(1f),
-                        color = Color.White,
-                        fontWeight = if (sel) FontWeight.SemiBold else FontWeight.Normal,
-                    )
+        CapTextScale {
+            LazyColumn(
+                Modifier
+                    .padding(start = 12.dp, top = 12.dp, bottom = 12.dp)
+                    .width(300.dp)
+                    .fillMaxHeight()
+                    .panel(18.dp),
+                contentPadding = androidx.compose.foundation.layout.PaddingValues(bottom = 12.dp),
+            ) {
+                item {
+                    Text("Réglages", fontSize = 32.sp, fontWeight = FontWeight.Bold, color = Color.White, modifier = Modifier.padding(start = 22.dp, top = 20.dp, bottom = 14.dp))
+                }
+                items(Section.entries) { s ->
+                    val sel = s == section
+                    Row(
+                        Modifier
+                            .padding(horizontal = 12.dp, vertical = 3.dp)
+                            .fillMaxWidth()
+                            .then(if (sel) Modifier.focusRequester(sectionFocus) else Modifier)
+                            .then(if (sel) Modifier.selection(14.dp, 12.dp) else Modifier.clip(RoundedCornerShape(14.dp)))
+                            .clickable { section = s }
+                            .padding(horizontal = 16.dp, vertical = 13.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Icon(s.icon, contentDescription = null, tint = if (sel) Color.White else Color(0xFFDCE3EC), modifier = Modifier.size(24.dp))
+                        Spacer(Modifier.width(16.dp))
+                        Text(
+                            s.title, fontSize = 17.sp, modifier = Modifier.weight(1f),
+                            color = Color.White,
+                            fontWeight = if (sel) FontWeight.SemiBold else FontWeight.Normal,
+                        )
+                    }
                 }
             }
         }

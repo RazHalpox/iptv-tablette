@@ -1217,10 +1217,21 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     var continueItems by mutableStateOf(prefs.continueList)
         private set
 
+    /**
+     * Change à chaque position enregistrée. En quittant le lecteur, la fiche se dessine juste avant que la dernière
+     * position soit écrite : grâce à ce compteur, elle la relit (un film terminé proposait encore « Reprendre à… »).
+     */
+    var progressStamp by androidx.compose.runtime.mutableIntStateOf(0)
+        private set
+
+    /** Position de reprise d'un film ou d'un épisode, toujours à jour à l'écran. */
+    fun resumeOf(key: String): Long = progressStamp.let { prefs.getResume(key) }
+
     /** Appelé régulièrement par le lecteur : position de reprise + rangée « Reprendre la lecture ». */
     fun recordProgress(v: PlayRequest.Vod, position: Long, duration: Long) {
         if (v.resumeKey.isEmpty()) return
         prefs.setResume(v.resumeKey, position, duration)
+        progressStamp++
         if (duration <= 0) return
         val finished = isFinished(position, duration)
         // Dernier épisode de la série (bouton « Reprendre » de la fiche)
@@ -1259,6 +1270,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         continueItems = continueItems.filter { it.key != key }
         prefs.continueList = continueItems
         prefs.setResume(key, 0, 0)
+        progressStamp++
     }
 
     fun movieByKey(key: String): Movie? = movieByKeyMap[key]

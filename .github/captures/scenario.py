@@ -219,17 +219,57 @@ def show_controls():
         time.sleep(0.7)
 
 
+def bar():
+    """Barre de lecture : (position en s, durée en s, x de début, x de fin, y), ou None si elle n'est pas affichée."""
+    t = [(b, tx) for tx, _, b, _ in nodes() if re.fullmatch(r"(\d+:)?\d?\d:\d\d", tx)]
+    if not t:
+        return None
+    y = max(b[1] for b, _ in t)
+    low = sorted((b, tx) for b, tx in t if abs(b[1] - y) < 40)
+    if len(low) < 2:
+        return None
+
+    def secs(tx):
+        v = 0
+        for q in tx.split(":"):
+            v = v * 60 + int(q)
+        return v
+
+    b1, b2 = low[0][0], low[-1][0]
+    return secs(low[0][1]), secs(low[-1][1]), b1[2], b2[0], (b1[1] + b1[3]) // 2
+
+
 def seek(frac):
     """Lecteur : appuie sur la barre de lecture à cet endroit (0 = début, 1 = fin)."""
+    sh("input keyevent 127")  # en pause, les commandes restent affichées le temps de les lire
+    time.sleep(1)
     show_controls()
-    t = [b for tx, _, b, _ in nodes() if re.fullmatch(r"(\d+:)?\d?\d:\d\d", tx)]
-    if len(t) < 2:
+    p = bar()
+    if p is None:
         print("barre de lecture introuvable", flush=True)
-        return
-    y = max(b[1] for b in t)
-    low = sorted(b for b in t if abs(b[1] - y) < 40)
-    x1, x2, yc = low[0][2], low[-1][0], (low[0][1] + low[0][3]) // 2
-    sh(f"input tap {int(x1 + (x2 - x1) * frac)} {yc}")
+    else:
+        _, _, x1, x2, y = p
+        sh(f"input tap {int(x1 + (x2 - x1) * frac)} {y}")
+        time.sleep(0.8)
+    sh("input keyevent 126")  # lecture
+
+
+def seek_keys(margin):
+    """Lecteur, à la télécommande : avance rapide (pas de 10 s) jusqu'à [margin] secondes de la fin."""
+    sh("input keyevent 127")
+    time.sleep(1)
+    p = bar()
+    if p is None:
+        print("barre de lecture introuvable", flush=True)
+    else:
+        n = max(0, (p[1] - p[0] - margin) // 10)
+        print(f"avance rapide : {n} appuis depuis {p[0]} s sur {p[1]} s", flush=True)
+        while n > 0:
+            k = min(n, 30)
+            sh("input keyevent" + " 90" * k, timeout=120)
+            n -= k
+    time.sleep(1)
+    sh("input keyevent 126")
 
 
 def player_button(label, opened):
@@ -337,7 +377,9 @@ def touch_common(phone):
     if tap("Reprendre à", required=False, wait=7):
         shot("lecteur_reprise", 0.3)
         seek(0.985)
-        time.sleep(32)
+        time.sleep(4)
+        shot("fin_du_film_bientot", 0.3)
+        time.sleep(28)
         shot("fin_du_film", 0.3)
         if not (find("Casting") or find("Bande-annonce")):
             key("back", wait=2)
@@ -361,7 +403,7 @@ def touch_common(phone):
         shot("lecteur_episode_6", 0.3)
         # Fin de l'épisode : carte « Épisode suivant », compte à rebours, puis lancement
         seek(0.99)
-        time.sleep(5)
+        time.sleep(2.5)
         shot("episode_suivant", 0.2)
         time.sleep(16)
         show_controls()
@@ -701,6 +743,14 @@ def tele():
             shot("style_sous_titres", 1.5)
             where("style")
         key("back", wait=1)
+    # Fin de l'épisode : la carte « Épisode suivant » s'affiche, puis l'épisode 2 démarre tout seul
+    seek_keys(17)
+    time.sleep(3.5)
+    shot("episode_suivant", 0.2)
+    where("carte de l'épisode suivant")
+    time.sleep(12)
+    key("down")
+    shot("episode_enchaine", 0.4)
     for _ in range(4):
         if find("Casting") or find("Séries similaires"):
             break
