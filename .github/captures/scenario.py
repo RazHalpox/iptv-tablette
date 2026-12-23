@@ -993,7 +993,7 @@ def maj():
 # À demander : PARTIE=fins. Deux séries d'essai (voir serveur.py) ; la vidéo dure 1420 s.
 
 def dit(cas, attendu, vu):
-    print(f"FINS | {'ok   ' if attendu == vu else 'ECART'} | {cas} : {vu}" + ("" if attendu == vu else f" (attendu : {attendu})"), flush=True)
+    print(f"TEST | {'ok   ' if attendu == vu else 'ECART'} | {cas} : {vu}" + ("" if attendu == vu else f" (attendu : {attendu})"), flush=True)
 
 
 def ecran():
@@ -1218,9 +1218,251 @@ def fins():
     ouvrir_serie("essai des fins", "La promesse")
     aller(1174)
     time.sleep(9)
-    _, p = commandes()
-    dit("E2, saut automatique", True, 1286 <= p <= 1320)
+    p = ou(126)
+    dit(f"E2, saut automatique ({p} s)", True, 1286 <= p <= 1320)
     shot("e2_automatique", 0)
+    crashed()
+
+
+# ======================= Sauts ◀ ▶ =======================
+# À demander : PARTIE=sauts. Épisode sans minutage connu, en pause : la position ne change que par les sauts.
+
+def pause():
+    sh("input keyevent 127")
+    time.sleep(1)
+
+
+def ou(touche=127):
+    """Position affichée par la barre (s). La touche (127 pause, 126 lecture) fait apparaître les commandes."""
+    for _ in range(4):
+        sh(f"input keyevent {touche}")
+        time.sleep(0.6)
+        p = bar()
+        if p:
+            return p[0]
+    return -1
+
+
+def saut(cas, avant, attendu, marge=2):
+    time.sleep(1.5)
+    p = ou()
+    dit(f"{cas} ({avant} s -> {p} s)", True, abs(p - avant - attendu) <= marge)
+    return p
+
+
+def pastille():
+    """Saut affiché par la pastille de la barre."""
+    if MODE != "tele":
+        show_controls()
+    ns = nodes()
+    for _, d, b, _ in ns:
+        if "Choisir le saut" in d:
+            return " ".join(t for t, _, c, _ in ns if t and b[1] - 30 < c[1] < b[3] + 30 and b[0] - 10 <= c[0] <= b[2] + 160 and re.fullmatch(r"\d+ (s|min)", t))
+    return "introuvable"
+
+
+def ouvrir_menu():
+    if MODE == "tele":
+        key("down", wait=0.9)
+        go("Choisir le saut", steps=10, ok=True, wait=1.2)
+    else:
+        show_controls()
+        tap("Choisir le saut", wait=0.8)
+
+
+def avancer(n, touche=127):
+    """n appuis très rapprochés sur ▶ (ou sur le bouton rond). La touche (127 pause, 126 lecture) rappelle les commandes."""
+    if MODE == "tele":
+        sh("input keyevent" + " 22" * n)
+        return
+    x, y = bouton_rond()
+    sh(f"input keyevent {touche}")
+    time.sleep(0.5)
+    sh("; ".join([f"input tap {x} {y}"] * n))
+
+
+def bouton_rond():
+    """Milieu du bouton « avancer », commandes affichées à coup sûr (la touche Lecture les rappelle)."""
+    global rond
+    if rond is None:
+        for _ in range(4):
+            show_controls()
+            f = find("Avancer de")
+            if f:
+                x1, y1, x2, y2 = f[0]
+                rond = (x1 + x2) // 2, (y1 + y2) // 2
+                break
+    return rond
+
+
+rond = None
+
+
+def espacer(n, touche=126):
+    """n appuis sur ▶ séparés d'une demi-seconde : chacun déplace la vidéo pendant que le précédent se termine."""
+    if MODE != "tele":
+        x, y = bouton_rond()
+        sh(f"input keyevent {touche}")  # commandes affichées
+        time.sleep(0.5)
+    for _ in range(n):
+        sh("input keyevent 22" if MODE == "tele" else f"input tap {x} {y}")
+        time.sleep(0.45)
+
+
+def double_appui():
+    """Double appui sur la droite de l'image, commandes masquées ou non."""
+    w, h = size()
+    x, y = int(w * 0.86), int(h * 0.36)
+    sh(f"input tap {x} {y} & sleep 0.12; input tap {x} {y}; wait")
+
+
+def maintenir(code, secs):
+    """Garde une touche enfoncée : un appui, puis les répétitions qu'Android envoie (400 ms après, puis toutes les 50 ms)."""
+    l = ["type= raw events", "count= 1", "speed= 1.0", "start data >>", f"DispatchKey(0,0,0,{code},0,0,0,0)", "UserWait(400)"]
+    for k in range(1, int((secs - 0.4) / 0.05) + 1):
+        l += [f"DispatchKey(0,0,0,{code},{k},0,0,0)", "UserWait(50)"]
+    l.append(f"DispatchKey(0,0,1,{code},0,0,0,0)")
+    with open("/tmp/touche.txt", "w") as f:
+        f.write("\n".join(l) + "\n")
+    adb("push", "/tmp/touche.txt", "/data/local/tmp/touche.txt")
+    r = sh("monkey -f /data/local/tmp/touche.txt 1 2>&1", timeout=90)
+    print("touche maintenue :", " | ".join(x for x in r.splitlines() if "vents injected" in x or "rror" in x)[:160], flush=True)
+    return "injected" in r
+
+
+def sauts():
+    ouvrir_serie("essai des fins", "Amis pour la vie")
+    pause()
+    dit("pastille au départ", "10 s", pastille())
+    shot("sauts_barre", 0)
+    p = ou()
+    avancer(1)
+    p = saut("un appui de 10 s", p, 10)
+    # Menu
+    ouvrir_menu()
+    shot("sauts_menu", 0)
+    dit("les quatre choix", 4, sum(1 for c in ("10 s", "20 s", "30 s", "1 min") if find(c, exact=True)))
+    if MODE == "tele":
+        where("menu ouvert")
+        key("right", "right", "right")
+        where("trois fois à droite")
+        shot("sauts_menu_1_min", 0)
+        key("ok", wait=1)
+    else:
+        tap("1 min", exact=True, wait=1)
+    shot("sauts_1_min", 0)
+    dit("pastille après le choix", "1 min", pastille())
+    p = ou()
+    avancer(3)
+    p = saut("trois appuis rapprochés de 1 min", p, 180)
+    if MODE == "tele":
+        key("left")
+    else:
+        tap("Reculer de 1 minute", wait=0.3)
+    p = saut("retour de 1 min", p, -60)
+    # Menu refermé sans choisir
+    if MODE == "tele":
+        ouvrir_menu()
+        key("back", wait=1)
+        s = where("après Retour dans le menu")
+        dit("Retour ferme le menu, pas le lecteur", True, bool(find("Infos techniques")) and not find("30 s", exact=True))
+        # Barre de lecture sélectionnée : ◀ ▶ utilisent le même saut
+        key("up", wait=0.8)
+        where("au-dessus de la pastille")
+        p = ou()
+        key("right")
+        p = saut("sur la barre de lecture, 1 min", p, 60)
+        key("back", wait=1)
+        pause()
+    else:
+        p = ou()
+        double_appui()
+        p = saut("double appui à droite, 1 min", p, 60)
+    # 20 s, puis touche maintenue
+    ouvrir_menu()
+    if MODE == "tele":
+        key("left", "left", "ok", wait=0.8)
+    else:
+        tap("20 s", exact=True, wait=1)
+    dit("pastille", "20 s", pastille())
+    p = ou()
+    avancer(2)
+    p = saut("deux appuis de 20 s", p, 40)
+    if MODE == "tele":
+        avant = p
+        if maintenir(21, 2):
+            time.sleep(1.5)
+            p = ou()
+            n = (avant - p) / 20
+            dit(f"◀ maintenue 2 s : {n:.1f} sauts", True, 5 <= n <= 16)
+    sh("input keyevent 126")
+    time.sleep(1)
+    p = ou(126)
+    espacer(5)
+    q = ou(126)
+    dit(f"EXO en lecture, cinq appuis espacés de 20 s ({p} s -> {q} s)", True, 97 <= q - p <= 130)
+    pause()
+    # Même chose avec VLC
+    if MODE == "tele":
+        key("down", wait=0.9)
+        go("EXO", exact=True, steps=12, ok=True, wait=12)
+    else:
+        show_controls()
+        tap("EXO", exact=True, wait=12)
+    pause()
+    dit("moteur VLC", True, bool(find("VLC", exact=True)))
+    if MODE == "tele":
+        key("back", wait=1)  # quitte les commandes : les flèches servent aux sauts
+    # En lecture : c'est là que VLC annonce encore l'ancienne position après un saut
+    p = ou(126)
+    time.sleep(2)
+    p = ou(126)
+    avancer(4, touche=126)
+    q = ou(126)
+    dit(f"VLC, quatre appuis rapprochés de 20 s ({p} s -> {q} s)", True, 78 <= q - p <= 100)
+    time.sleep(4)
+    r = ou(126)
+    dit(f"VLC, la lecture continue de là ({q} s -> {r} s)", True, 1 <= r - q <= 25)
+    if MODE != "tele":
+        # Le geste doit viser le nouveau lecteur, et non celui qu'on vient de fermer
+        p = ou(126)
+        double_appui()
+        time.sleep(1)
+        q = ou(126)
+        dit(f"VLC, double appui de 20 s après le changement de lecteur ({p} s -> {q} s)", True, 19 <= q - p <= 34)
+    for k in range(3):
+        p = ou(126)
+        espacer(5)
+        q = ou(126)
+        dit(f"VLC en lecture, cinq appuis espacés de 20 s, essai {k + 1} ({p} s -> {q} s)", True, 97 <= q - p <= 130)
+        time.sleep(2)
+    p = ou(127)
+    espacer(3, touche=127)
+    time.sleep(1)
+    q = ou(127)
+    dit(f"VLC en pause, trois appuis espacés de 20 s ({p} s -> {q} s)", True, 58 <= q - p <= 62)
+    sh("input keyevent 126")
+    time.sleep(5)
+    r = ou(126)
+    dit(f"VLC repart de là ({q} s -> {r} s)", True, 1 <= r - q <= 20)
+    shot("sauts_vlc", 0)
+    key("home", wait=4)
+    print("enregistré :", sh(f"run-as {PKG} grep saut_s shared_prefs/reglages.xml").strip(), flush=True)
+    # Ancien choix de 15 s, qui n'existe plus : 20 s
+    reglage('<int name="saut_s" value="15" />')
+    if MODE == "tele":
+        rail("Réglages", wait=2)
+    else:
+        rubric("Réglages", MODE == "telephone", wait=2)
+    shot("sauts_reglages", 0)
+    for nom in ("Télécommande", "Commandes tactiles", "Commandes"):
+        if find(nom):
+            (go(nom, ok=True, wait=1.5) if MODE == "tele" else tap(nom, wait=1.5))
+            break
+    shot("sauts_reglages_commandes", 0)
+    ouvrir_serie("essai des fins", "Amis pour la vie")
+    pause()
+    dit("ancien réglage de 15 s", "20 s", pastille())
     crashed()
 
 
@@ -1229,9 +1471,12 @@ start()
 try:
     if PARTS == ["maj"]:
         maj()
-    elif PARTS == ["fins"]:
+    elif PARTS and set(PARTS) <= {"fins", "sauts"}:
         (tele_connexion if MODE == "tele" else connect_touch)()
-        fins()
+        if "sauts" in PARTS:
+            sauts()
+        if "fins" in PARTS:
+            fins()
     elif MODE == "tele":
         tele()
     else:
