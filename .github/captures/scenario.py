@@ -1270,19 +1270,15 @@ def ouvrir_menu():
         tap("Choisir le saut", wait=0.8)
 
 
-def avancer(n):
-    """n appuis très rapprochés sur ▶ (ou sur le bouton rond)."""
+def avancer(n, touche=127):
+    """n appuis très rapprochés sur ▶ (ou sur le bouton rond). La touche (127 pause, 126 lecture) rappelle les commandes."""
     if MODE == "tele":
         sh("input keyevent" + " 22" * n)
-    else:
-        for _ in range(4):  # les commandes se masquent pendant la lecture : on les rappelle
-            f = find("Avancer de")
-            if f:
-                x1, y1, x2, y2 = f[0]
-                sh("; ".join([f"input tap {(x1 + x2) // 2} {(y1 + y2) // 2}"] * n))
-                return
-            show_controls()
-        print("bouton rond introuvable", flush=True)
+        return
+    x, y = bouton_rond()
+    sh(f"input keyevent {touche}")
+    time.sleep(0.5)
+    sh("; ".join([f"input tap {x} {y}"] * n))
 
 
 def bouton_rond():
@@ -1320,13 +1316,18 @@ def double_appui():
     sh(f"input tap {x} {y} & sleep 0.12; input tap {x} {y}; wait")
 
 
-def maintenir(touche, secs):
-    """Garde une touche enfoncée, depuis la console de l'appareil simulé : Android la répète lui-même."""
-    r = adb("emu", "event", "send", f"EV_KEY:{touche}:1", "EV_SYN:0:0")
-    time.sleep(secs)
-    r += adb("emu", "event", "send", f"EV_KEY:{touche}:0", "EV_SYN:0:0")
-    print("touche maintenue :", " ".join(r.split())[:120], flush=True)
-    return "KO" not in r
+def maintenir(code, secs):
+    """Garde une touche enfoncée : un appui, puis les répétitions qu'Android envoie (400 ms après, puis toutes les 50 ms)."""
+    l = ["type= raw events", "count= 1", "speed= 1.0", "start data >>", f"DispatchKey(0,0,0,{code},0,0,0,0)", "UserWait(400)"]
+    for k in range(1, int((secs - 0.4) / 0.05) + 1):
+        l += [f"DispatchKey(0,0,0,{code},{k},0,0,0)", "UserWait(50)"]
+    l.append(f"DispatchKey(0,0,1,{code},0,0,0,0)")
+    with open("/tmp/touche.txt", "w") as f:
+        f.write("\n".join(l) + "\n")
+    adb("push", "/tmp/touche.txt", "/data/local/tmp/touche.txt")
+    r = sh("monkey -f /data/local/tmp/touche.txt 1 2>&1", timeout=90)
+    print("touche maintenue :", " | ".join(x for x in r.splitlines() if "vents injected" in x or "rror" in x)[:160], flush=True)
+    return "injected" in r
 
 
 def sauts():
@@ -1389,7 +1390,7 @@ def sauts():
     p = saut("deux appuis de 20 s", p, 40)
     if MODE == "tele":
         avant = p
-        if maintenir("KEY_LEFT", 2):
+        if maintenir(21, 2):
             time.sleep(1.5)
             p = ou()
             n = (avant - p) / 20
@@ -1416,7 +1417,7 @@ def sauts():
     p = ou(126)
     time.sleep(2)
     p = ou(126)
-    avancer(4)
+    avancer(4, touche=126)
     q = ou(126)
     dit(f"VLC, quatre appuis rapprochés de 20 s ({p} s -> {q} s)", True, 78 <= q - p <= 100)
     time.sleep(4)
@@ -1445,9 +1446,6 @@ def sauts():
     r = ou(126)
     dit(f"VLC repart de là ({q} s -> {r} s)", True, 1 <= r - q <= 20)
     shot("sauts_vlc", 0)
-    for l in sh("logcat -d -s VLCPOS:I").splitlines():
-        if "saut de" in l:
-            print("MESURE", l[l.index("saut de"):][:900], flush=True)
     key("home", wait=4)
     print("enregistré :", sh(f"run-as {PKG} grep saut_s shared_prefs/reglages.xml").strip(), flush=True)
     # Ancien choix de 15 s, qui n'existe plus : 20 s
