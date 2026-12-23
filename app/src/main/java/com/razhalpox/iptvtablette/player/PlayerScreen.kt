@@ -1072,7 +1072,8 @@ fun PlayerScreen(vm: AppViewModel, request: PlayRequest) {
         Box(
             Modifier
                 .fillMaxSize()
-                .pointerInput(live != null) {
+                // « engine » : sans lui, après un passage EXO <-> VLC, le double appui s'adressait encore à l'ancien lecteur
+                .pointerInput(live != null, engine) {
                     detectTapGestures(
                         onTap = {
                             if (controlsVisible) controlsVisible = false else poke()

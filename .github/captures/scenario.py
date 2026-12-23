@@ -1285,23 +1285,39 @@ def avancer(n):
         print("bouton rond introuvable", flush=True)
 
 
-def espacer(n):
-    """n appuis sur ▶ séparés d'un peu plus d'une demi-seconde : chacun déplace la vidéo pendant que le précédent se termine."""
-    if MODE == "tele":
-        for _ in range(n):
-            sh("input keyevent 22")
-            time.sleep(0.45)
-        return
-    for _ in range(4):
-        f = find("Avancer de")
-        if f:
-            x1, y1, x2, y2 = f[0]
-            for _ in range(n):
-                sh(f"input tap {(x1 + x2) // 2} {(y1 + y2) // 2}")
-                time.sleep(0.45)
-            return
-        show_controls()
-    print("bouton rond introuvable", flush=True)
+def bouton_rond():
+    """Milieu du bouton « avancer », commandes affichées à coup sûr (la touche Lecture les rappelle)."""
+    global rond
+    if rond is None:
+        for _ in range(4):
+            show_controls()
+            f = find("Avancer de")
+            if f:
+                x1, y1, x2, y2 = f[0]
+                rond = (x1 + x2) // 2, (y1 + y2) // 2
+                break
+    return rond
+
+
+rond = None
+
+
+def espacer(n, touche=126):
+    """n appuis sur ▶ séparés d'une demi-seconde : chacun déplace la vidéo pendant que le précédent se termine."""
+    if MODE != "tele":
+        x, y = bouton_rond()
+        sh(f"input keyevent {touche}")  # commandes affichées
+        time.sleep(0.5)
+    for _ in range(n):
+        sh("input keyevent 22" if MODE == "tele" else f"input tap {x} {y}")
+        time.sleep(0.45)
+
+
+def double_appui():
+    """Double appui sur la droite de l'image, commandes masquées ou non."""
+    w, h = size()
+    x, y = int(w * 0.86), int(h * 0.36)
+    sh(f"input tap {x} {y} & sleep 0.12; input tap {x} {y}; wait")
 
 
 def maintenir(touche, secs):
@@ -1358,10 +1374,8 @@ def sauts():
         key("back", wait=1)
         pause()
     else:
-        w, h = size()
         p = ou()
-        x, y = int(w * 0.86), int(h * 0.36)
-        sh(f"input tap {x} {y} & sleep 0.12; input tap {x} {y}; wait")
+        double_appui()
         p = saut("double appui à droite, 1 min", p, 60)
     # 20 s, puis touche maintenue
     ouvrir_menu()
@@ -1408,6 +1422,13 @@ def sauts():
     time.sleep(4)
     r = ou(126)
     dit(f"VLC, la lecture continue de là ({q} s -> {r} s)", True, 1 <= r - q <= 25)
+    if MODE != "tele":
+        # Le geste doit viser le nouveau lecteur, et non celui qu'on vient de fermer
+        p = ou(126)
+        double_appui()
+        time.sleep(1)
+        q = ou(126)
+        dit(f"VLC, double appui de 20 s après le changement de lecteur ({p} s -> {q} s)", True, 19 <= q - p <= 34)
     for k in range(3):
         p = ou(126)
         espacer(5)
@@ -1415,7 +1436,7 @@ def sauts():
         dit(f"VLC en lecture, cinq appuis espacés de 20 s, essai {k + 1} ({p} s -> {q} s)", True, 97 <= q - p <= 130)
         time.sleep(2)
     p = ou(127)
-    espacer(3)
+    espacer(3, touche=127)
     time.sleep(1)
     q = ou(127)
     dit(f"VLC en pause, trois appuis espacés de 20 s ({p} s -> {q} s)", True, 58 <= q - p <= 62)
@@ -1424,6 +1445,9 @@ def sauts():
     r = ou(126)
     dit(f"VLC repart de là ({q} s -> {r} s)", True, 1 <= r - q <= 20)
     shot("sauts_vlc", 0)
+    for l in sh("logcat -d -s VLCPOS:I").splitlines():
+        if "saut de" in l:
+            print("MESURE", l[l.index("saut de"):][:900], flush=True)
     key("home", wait=4)
     print("enregistré :", sh(f"run-as {PKG} grep saut_s shared_prefs/reglages.xml").strip(), flush=True)
     # Ancien choix de 15 s, qui n'existe plus : 20 s

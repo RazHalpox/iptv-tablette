@@ -414,7 +414,23 @@ class VlcEngine(
         seekTarget = ms
         seekAt = android.os.SystemClock.elapsedRealtime()
         lastTime = ms
+        val avant = mp.time
         mp.setTime(ms)
+        if (com.razhalpox.iptvtablette.BuildConfig.INTRO_TEST.isNotEmpty()) { // MESURE
+            val h = android.os.Handler(android.os.Looper.getMainLooper())
+            val t0 = android.os.SystemClock.elapsedRealtime()
+            val sb = StringBuilder("saut de $avant vers $ms, pause=$paused :")
+            var dernier = -99L
+            h.post(object : Runnable {
+                override fun run() {
+                    if (released) return
+                    val age = android.os.SystemClock.elapsedRealtime() - t0
+                    val t = mp.time
+                    if (t != dernier) { sb.append(" [").append(age).append("ms ").append(t).append("]"); dernier = t }
+                    if (age < 3000) h.postDelayed(this, 25) else android.util.Log.i("VLCPOS", sb.toString())
+                }
+            })
+        } // MESURE
     }
 
     override val positionMs: Long
