@@ -259,6 +259,12 @@ class VlcEngine(
     private var readyFired = false
     private var attached = false
 
+    // Après un saut, VLC annonce la position demandée, parfois encore l'ancienne, puis 0, et enfin la vraie. Un appui sur
+    // ▶ à cet instant comptait à partir de 0 : on se retrouvait au début du film.
+    private var seekTarget = -1L // position demandée, tant que VLC n'a pas vraiment repris ; -1 = aucun saut en cours
+    private var seekAt = 0L
+    private var lastTime = 0L // dernière position sûre
+
     init {
         val base = arrayListOf(
             "--network-caching=$cachingMs",
@@ -370,6 +376,8 @@ class VlcEngine(
         if (released) return
         paused = false
         readyFired = false
+        seekTarget = -1L
+        lastTime = startMs.coerceAtLeast(0)
         val m = Media(libVlc, Uri.parse(url))
         m.setHWDecoderEnabled(hardware, false)
         if (needsFilters) {
@@ -384,20 +392,46 @@ class VlcEngine(
         mp.play()
     }
 
-    override fun play() { paused = false; if (!released) mp.play() }
+    override fun play() {
+        if (paused) seekAt = android.os.SystemClock.elapsedRealtime() // un saut fait en pause ne commence que maintenant
+        paused = false
+        if (!released) mp.play()
+    }
     override fun pause() { paused = true; if (!released) mp.pause() }
     override fun stopStream() { if (!released) mp.stop() }
 
     override fun restart() {
         if (released) return
         readyFired = false
+        seekTarget = -1L
+        lastTime = 0L
         mp.stop()
         mp.play()
     }
 
-    override fun seekTo(ms: Long) { if (!released) mp.setTime(ms) }
+    override fun seekTo(ms: Long) {
+        if (released) return
+        seekTarget = ms
+        seekAt = android.os.SystemClock.elapsedRealtime()
+        lastTime = ms
+        mp.setTime(ms)
+    }
 
-    override val positionMs: Long get() = if (released) 0 else mp.time.coerceAtLeast(0)
+    override val positionMs: Long
+        get() {
+            if (released) return 0
+            val t = mp.time
+            if (seekTarget >= 0) {
+                // VLC a repris quand il annonce une position proche de celle demandée, autre que la demande elle-même.
+                // (de moins en moins proche avec le temps : il peut s'arrêter sur l'image clé la plus proche)
+                val age = android.os.SystemClock.elapsedRealtime() - seekAt
+                val resumed = t > 0 && t != seekTarget && age > 700 && kotlin.math.abs(t - seekTarget) < 4_000 + age
+                if (paused || (!resumed && age < 20_000)) return seekTarget
+                seekTarget = -1L
+            }
+            if (t > 0) lastTime = t // 0 = « pas encore connue » : on garde la précédente
+            return lastTime
+        }
     override val durationMs: Long get() = if (released) 0 else mp.length.coerceAtLeast(0)
     override val isPlaying: Boolean get() = !released && mp.isPlaying
     override val videoHeight: Int get() = videoTrack()?.height ?: 0

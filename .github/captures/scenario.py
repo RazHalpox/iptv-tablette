@@ -1285,11 +1285,30 @@ def avancer(n):
         print("bouton rond introuvable", flush=True)
 
 
+def espacer(n):
+    """n appuis sur ▶ séparés d'un peu plus d'une demi-seconde : chacun déplace la vidéo pendant que le précédent se termine."""
+    if MODE == "tele":
+        for _ in range(n):
+            sh("input keyevent 22")
+            time.sleep(0.45)
+        return
+    for _ in range(4):
+        f = find("Avancer de")
+        if f:
+            x1, y1, x2, y2 = f[0]
+            for _ in range(n):
+                sh(f"input tap {(x1 + x2) // 2} {(y1 + y2) // 2}")
+                time.sleep(0.45)
+            return
+        show_controls()
+    print("bouton rond introuvable", flush=True)
+
+
 def maintenir(touche, secs):
     """Garde une touche enfoncée, depuis la console de l'appareil simulé : Android la répète lui-même."""
-    r = adb("emu", "event", "send", f"EV_KEY:{touche}:1")
+    r = adb("emu", "event", "send", f"EV_KEY:{touche}:1", "EV_SYN:0:0")
     time.sleep(secs)
-    r += adb("emu", "event", "send", f"EV_KEY:{touche}:0")
+    r += adb("emu", "event", "send", f"EV_KEY:{touche}:0", "EV_SYN:0:0")
     print("touche maintenue :", " ".join(r.split())[:120], flush=True)
     return "KO" not in r
 
@@ -1361,6 +1380,13 @@ def sauts():
             p = ou()
             n = (avant - p) / 20
             dit(f"◀ maintenue 2 s : {n:.1f} sauts", True, 5 <= n <= 16)
+    sh("input keyevent 126")
+    time.sleep(1)
+    p = ou(126)
+    espacer(5)
+    q = ou(126)
+    dit(f"EXO en lecture, cinq appuis espacés de 20 s ({p} s -> {q} s)", True, 97 <= q - p <= 130)
+    pause()
     # Même chose avec VLC
     if MODE == "tele":
         key("down", wait=0.9)
@@ -1382,6 +1408,21 @@ def sauts():
     time.sleep(4)
     r = ou(126)
     dit(f"VLC, la lecture continue de là ({q} s -> {r} s)", True, 1 <= r - q <= 25)
+    for k in range(3):
+        p = ou(126)
+        espacer(5)
+        q = ou(126)
+        dit(f"VLC en lecture, cinq appuis espacés de 20 s, essai {k + 1} ({p} s -> {q} s)", True, 97 <= q - p <= 130)
+        time.sleep(2)
+    p = ou(127)
+    espacer(3)
+    time.sleep(1)
+    q = ou(127)
+    dit(f"VLC en pause, trois appuis espacés de 20 s ({p} s -> {q} s)", True, 58 <= q - p <= 62)
+    sh("input keyevent 126")
+    time.sleep(5)
+    r = ou(126)
+    dit(f"VLC repart de là ({q} s -> {r} s)", True, 1 <= r - q <= 20)
     shot("sauts_vlc", 0)
     key("home", wait=4)
     print("enregistré :", sh(f"run-as {PKG} grep saut_s shared_prefs/reglages.xml").strip(), flush=True)

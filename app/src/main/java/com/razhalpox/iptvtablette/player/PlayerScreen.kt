@@ -282,9 +282,8 @@ fun PlayerScreen(vm: AppViewModel, request: PlayRequest) {
     var lastCutAt by remember(vod) { mutableLongStateOf(0L) }
     var pausedAtCut by remember(vod) { mutableStateOf(false) } // coupé pendant une pause : on ne relance pas l'image tout seul
     // Sauts ◀ ▶ : des appuis rapprochés s'additionnent, et la vidéo n'est déplacée qu'une fois, après le dernier
-    // (avant, chaque appui relançait le chargement ; avec VLC, les appuis trop rapprochés étaient perdus)
+    // (avant, chaque appui relançait le chargement)
     var seekTarget by remember(vod) { mutableLongStateOf(-1L) }
-    val seekHold = remember(vod) { SeekHold() }
     val lastSeekKey = remember { longArrayOf(0L) }
     var stepMenu by remember { mutableStateOf(false) } // choix du saut, ouvert depuis la barre
     // Génériques : minutages de l'épisode, et bouton « Passer » quand on est dedans
@@ -344,13 +343,12 @@ fun PlayerScreen(vm: AppViewModel, request: PlayRequest) {
     }
 
     /** Où en est la lecture, sauts en attente compris. */
-    fun currentPos(): Long = if (seekTarget >= 0) seekTarget else seekHold.resolve(engine.positionMs, engine.isPlaying)
+    fun currentPos(): Long = if (seekTarget >= 0) seekTarget else engine.positionMs
 
     /** Saut immédiat : la barre suit tout de suite, et cette position devient celle d'où repartir en cas de coupure. */
     fun jumpTo(ms: Long) {
         seekTarget = -1L
         engine.seekTo(ms)
-        seekHold.set(ms)
         position = ms
         lastPos = ms
     }
@@ -2049,28 +2047,6 @@ private fun skipAt(sg: com.razhalpox.iptvtablette.data.IntroDb.Segments, pos: Lo
 
 /** Délai après le dernier appui sur ◀ ▶ avant de déplacer la vidéo. */
 private const val SEEK_WAIT_MS = 350L
-
-/** Position voulue juste après un saut : VLC annonce encore l'ancienne pendant un court instant. */
-private class SeekHold {
-    private var target = -1L
-    private var until = 0L
-
-    fun set(ms: Long) {
-        target = ms
-        until = android.os.SystemClock.elapsedRealtime() + 5_000
-    }
-
-    /**
-     * [real] : position annoncée par le moteur. Renvoie celle à afficher, et d'où compter le saut suivant.
-     * En pause, VLC peut garder l'ancienne jusqu'à la reprise.
-     */
-    fun resolve(real: Long, playing: Boolean): Long {
-        if (target < 0) return real
-        if (kotlin.math.abs(real - target) > 4_000 && (!playing || android.os.SystemClock.elapsedRealtime() < until)) return target
-        target = -1L
-        return real
-    }
-}
 
 /** Compte à rebours avant l'épisode suivant. */
 private const val NEXT_COUNTDOWN_MS = 10_000L
