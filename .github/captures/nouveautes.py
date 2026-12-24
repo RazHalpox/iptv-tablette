@@ -107,10 +107,13 @@ def descendre_a(label, n=12, exact=False):
 
 def remonter(label, n=10):
     """Au doigt : revient vers le haut de la liste jusqu'à cet élément."""
+    w, h = size()
     for _ in range(n):
         if find(label):
             return True
-        scroll(-0.6, wait=0.5)
+        # Départ au milieu de l'écran : en haut, ce sont les catégories, qui ne défilent pas
+        sh(f"input swipe {int(w * 0.6)} {int(h * 0.42)} {int(w * 0.6)} {int(h * 0.85)} 250")
+        time.sleep(0.6)
     return False
 
 
