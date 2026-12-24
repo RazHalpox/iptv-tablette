@@ -76,7 +76,7 @@ fun rememberNotificationAsk(): () -> Unit {
 @Composable
 fun ProgrammeDialog(vm: AppViewModel, ch: Channel, p: Programme, onWatch: () -> Unit, onDismiss: () -> Unit) {
     val reminders by Recordings.reminders.collectAsState()
-    val recordings by Recordings.active.collectAsState(Recordings.list.value)
+    val recordings by Recordings.active.collectAsState(remember { Recordings.list.value })
     val reminder = reminders.firstOrNull { it.channelKey == ch.key && it.start == p.start }
     val recording = recordings.firstOrNull { it.covers(ch.key, p) }
     val askNotifications = rememberNotificationAsk()

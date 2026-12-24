@@ -54,7 +54,7 @@ fun LiveScreen(vm: AppViewModel) {
     val categories = remember(vm.catalog, vm.favorites, vm.recents, vm.catOrders, vm.catHidden, vm.catLocked, vm.parentalUnlocked, vm.parentalPin, vm.liveHeads, vm.catNames, vm.customGroups) { vm.liveCategories() }
         .let { list ->
             // « Enregistrements » n'apparaît que lorsqu'il y en a (ou un rappel)
-            val recordings by Recordings.any.collectAsState(Recordings.list.value.isNotEmpty() || Recordings.reminders.value.isNotEmpty())
+            val recordings by Recordings.any.collectAsState(remember { Recordings.list.value.isNotEmpty() || Recordings.reminders.value.isNotEmpty() })
             if (!recordings) list
             else list.toMutableList().apply { add(list.count { it.id == CAT_ALL || it.id == CAT_FAV || it.id == CAT_RECENT }, com.razhalpox.iptvtablette.data.Category(CAT_REC, "Enregistrements")) }
         }

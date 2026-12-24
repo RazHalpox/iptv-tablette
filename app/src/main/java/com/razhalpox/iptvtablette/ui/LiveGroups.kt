@@ -263,7 +263,7 @@ private fun ChannelMainMenu(vm: AppViewModel, ch: Channel, go: (ChannelPage) -> 
                     if (fav) "Retirer des favoris" else "Ajouter aux favoris",
                     Color(0xFFFFC94D), Modifier.initialFocus(),
                 ) { vm.toggleFavorite(ch.key); onDismiss() }
-                val recordings by Recordings.active.collectAsState(Recordings.list.value)
+                val recordings by Recordings.active.collectAsState(remember { Recordings.list.value })
                 val running = recordings.firstOrNull { it.channelKey == ch.key && it.state == Recording.State.RUNNING }
                 if (running != null) ActionRow(Icons.Filled.Stop, "Arrêter l'enregistrement", LiveRed, state = "Prévu jusqu'à ${formatTime(running.stop)}") { Recordings.stop(running.id); onDismiss() }
                 else ActionRow(Icons.Filled.FiberManualRecord, "Enregistrer…", LiveRed) { go(ChannelPage.RECORD) }

@@ -865,6 +865,8 @@ def tuer():
 
 def essai_demarrage():
     # Sans le droit exigé par Android, l'appli explique quoi faire et ouvre la bonne page
+    # (l'installation d'essai donne tous les droits d'avance : on retire celui-là)
+    sh(f"appops set {PKG} SYSTEM_ALERT_WINDOW deny")
     reglages("Général")
     descendre_a("Ouvrir Lunar TV quand l'appareil")
     choisir("Ouvrir Lunar TV quand l'appareil", wait=2)
@@ -942,9 +944,13 @@ def essai_demarrage():
     now = int(float(sh("date +%s").strip())) * 1000
     ecrire_fiches([], [dict(rappel, debut=now + 110_000, fin=now + 3_600_000)])
     sh(f"am start -n {PKG}/.MainActivity")
-    time.sleep(6)
+    for _ in range(15):
+        time.sleep(2)
+        if alarmes()[1]:
+            break
     key("home", wait=2)
     tuer()
+    dit("appli fermée, alarme du rappel toujours là", [True, ""], [alarmes()[1], sh(f"pidof {PKG}").strip()])
     ici = False
     for _ in range(30):
         time.sleep(4)
@@ -952,6 +958,8 @@ def essai_demarrage():
             ici = True
             break
     dit("rappel : notification, appli fermée", True, ici)
+    if not ici:
+        print("journal :", sh(f"logcat -d -v brief | grep -iE '{PKG}|Alarm' | grep -v chromium | tail -25")[-3500:], flush=True)
     tuer()
     sh("cmd statusbar expand-notifications")
     time.sleep(2.5)
