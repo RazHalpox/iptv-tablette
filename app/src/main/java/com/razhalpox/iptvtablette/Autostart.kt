@@ -104,6 +104,9 @@ object Notifications {
     /** Discrète : tâche en cours, sans son ni bandeau. */
     const val QUIET = "discret"
 
+    /** Rappel joint à l'ouverture de l'appli. */
+    const val REMINDER = "rappel"
+
     /** Rappels : avec le son et le bandeau. */
     private const val REMINDERS = "rappels"
 
@@ -115,6 +118,13 @@ object Notifications {
             setCategory(NotificationCompat.CATEGORY_REMINDER)
             setPriority(NotificationCompat.PRIORITY_HIGH)
             setTimeoutAfter((r.stop - System.currentTimeMillis()).coerceAtLeast(60_000L))
+            // Le rappel voyage avec la notification : la fenêtre s'affiche même si l'appli a été fermée entre-temps
+            setContentIntent(
+                PendingIntent.getActivity(
+                    context, r.id.hashCode(), Intent(context, MainActivity::class.java).putExtra(REMINDER, r.toJson().toString()),
+                    PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+                )
+            )
         }
         try {
             context.getSystemService(NotificationManager::class.java).notify(r.id.hashCode(), n)

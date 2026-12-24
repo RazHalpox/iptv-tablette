@@ -40,6 +40,7 @@ import androidx.compose.ui.unit.sp
 import com.razhalpox.iptvtablette.data.Recording
 import com.razhalpox.iptvtablette.data.RecordingPlace
 import com.razhalpox.iptvtablette.data.Recordings
+import com.razhalpox.iptvtablette.data.Reminder
 import com.razhalpox.iptvtablette.player.minutesLabel
 import java.io.File
 
@@ -60,18 +61,6 @@ fun RecordingsPane(vm: AppViewModel, modifier: Modifier) {
     val done = all.filter { !it.active }.sortedByDescending { maxOf(it.began, it.start) }
     val place = remember(all.size, vm.recordingDir) { RecordingPlace.current(context) }
 
-    deleting?.let { r ->
-        val active = r.active
-        NxDialog(
-            onDismissRequest = { deleting = null },
-            title = { Text(if (active) "Annuler cet enregistrement ?" else "Supprimer cet enregistrement ?") },
-            text = { Text("${r.title} · ${r.channelName}" + if (active || r.size == 0L) "" else "\n\nLe fichier (${sizeLabel(r.size)}) sera effacé de l'appareil.", lineHeight = 22.sp) },
-            confirmButton = {
-                TextButton(modifier = Modifier.focusRing(100.dp), onClick = { vm.deleteRecording(r.id); deleting = null }) { Text(if (active) "Oui, annuler" else "Supprimer", color = LiveRed) }
-            },
-            dismissButton = { TextButton(modifier = Modifier.initialFocus().focusRing(100.dp), onClick = { deleting = null }) { Text("Non, garder") } },
-        )
-    }
     missing?.let { r ->
         NxDialog(
             onDismissRequest = { missing = null },
@@ -82,6 +71,37 @@ fun RecordingsPane(vm: AppViewModel, modifier: Modifier) {
     }
     fun play(r: Recording) { if (File(r.path).exists()) vm.playRecording(r, "rec/${r.id}") else missing = r }
 
+    // Un seul bloc pour toutes les lignes, titres compris : un enregistrement arrêté change de groupe sans perdre la sélection
+    val rows: List<Any> = buildList {
+        fun group(title: String, items: List<Any>) { if (items.isNotEmpty()) { add(title); addAll(items) } }
+        group("En cours", running)
+        group("Prévus", planned)
+        group("Rappels", reminders.sortedBy { it.start })
+        group("Terminés", done)
+    }
+    fun idOf(row: Any): String? = (row as? Recording)?.id ?: (row as? Reminder)?.id
+    /** Ligne retirée : à la télécommande, la sélection passe à la suivante au lieu de repartir au menu. */
+    fun selectNextTo(id: String) {
+        val ids = rows.mapNotNull { idOf(it) }
+        val i = ids.indexOf(id)
+        (ids.getOrNull(i + 1) ?: ids.getOrNull(i - 1))?.let { vm.returnTo = "rec/$it" }
+    }
+
+    deleting?.let { r ->
+        val active = r.active
+        NxDialog(
+            onDismissRequest = { deleting = null },
+            title = { Text(if (active) "Annuler cet enregistrement ?" else "Supprimer cet enregistrement ?") },
+            text = { Text("${r.title} · ${r.channelName}" + if (active || r.size == 0L) "" else "\n\nLe fichier (${sizeLabel(r.size)}) sera effacé de l'appareil.", lineHeight = 22.sp) },
+            confirmButton = {
+                TextButton(modifier = Modifier.focusRing(100.dp), onClick = { selectNextTo(r.id); vm.deleteRecording(r.id); deleting = null }) {
+                    Text(if (active) "Oui, annuler" else "Supprimer", color = LiveRed)
+                }
+            },
+            dismissButton = { TextButton(modifier = Modifier.initialFocus().focusRing(100.dp), onClick = { deleting = null }) { Text("Non, garder") } },
+        )
+    }
+
     LazyColumn(modifier.fillMaxSize(), contentPadding = PaddingValues(start = 6.dp, end = 12.dp, top = 8.dp, bottom = 16.dp)) {
         item {
             Text(
@@ -89,53 +109,52 @@ fun RecordingsPane(vm: AppViewModel, modifier: Modifier) {
                 modifier = Modifier.padding(start = 12.dp, bottom = 4.dp),
             )
         }
-        fun title(text: String) = item { Text(text, fontSize = 19.sp, fontWeight = FontWeight.Bold, color = Color.White, modifier = Modifier.padding(start = 12.dp, top = 12.dp, bottom = 4.dp)) }
-        if (running.isNotEmpty()) title("En cours")
-        items(running, key = { it.id }) { r ->
-            RecordRow(
-                r.logo, r.channelName, r.title,
-                "Jusqu'à ${formatTime(r.stop)} · " + if (r.size > 0) sizeLabel(r.size) else "connexion…", r.note, Icons.Filled.Stop, "Arrêter l'enregistrement",
-                Modifier.returnFocus(vm, "rec/${r.id}"), live = true, fraction = ((vm.now - r.start).toFloat() / (r.stop - r.start).coerceAtLeast(1)).coerceIn(0f, 1f),
-                onClick = { if (r.size > 0) play(r) },
-            ) { Recordings.stop(r.id) }
+        items(rows, key = { idOf(it) ?: "titre/$it" }, contentType = { it::class }) { row ->
+            when (row) {
+                is Recording -> {
+                    val live = row.state == Recording.State.RUNNING
+                    val ok = row.state == Recording.State.DONE
+                    RecordRow(
+                        vm, row.id, row.logo, row.channelName, row.title, recordingDetails(row, if (ok) vm.resumeOf("rec:${row.id}") else 0L), row.note,
+                        if (live) Icons.Filled.Stop else Icons.Filled.Delete,
+                        if (live) "Arrêter l'enregistrement" else if (row.active) "Annuler l'enregistrement" else "Supprimer l'enregistrement",
+                        live = live,
+                        fraction = if (live) ((vm.now - row.start).toFloat() / (row.stop - row.start).coerceAtLeast(1)).coerceIn(0f, 1f) else null,
+                        onClick = { if (live && row.size == 0L) Unit else if (live || ok) play(row) else deleting = row },
+                    ) { if (live) Recordings.stop(row.id) else deleting = row }
+                }
+                is Reminder -> RecordRow(
+                    vm, row.id, row.logo, row.channelName, row.title, "${formatDay(row.start).replaceFirstChar { it.uppercase() }}, ${formatTime(row.start)}", "",
+                    Icons.Filled.NotificationsOff, "Enlever le rappel", onClick = { vm.watch(row.playlistId, row.channelKey) },
+                ) { selectNextTo(row.id); Recordings.removeReminder(row.id) }
+                else -> Text(
+                    "$row", fontSize = 19.sp, fontWeight = FontWeight.Bold, color = Color.White, modifier = Modifier.padding(start = 12.dp, top = 12.dp, bottom = 4.dp),
+                )
+            }
         }
-        if (planned.isNotEmpty()) title("Prévus")
-        items(planned, key = { it.id }) { r ->
-            RecordRow(
-                r.logo, r.channelName, r.title,
-                "${formatDay(r.start).replaceFirstChar { it.uppercase() }}, ${formatTime(r.start)} – ${formatTime(r.stop)}" + if (r.repeat == Recording.Repeat.NEVER) "" else " · ${r.repeat.label.lowercase()}",
-                r.note, Icons.Filled.Delete, "Annuler l'enregistrement", onClick = { deleting = r },
-            ) { deleting = r }
-        }
-        if (reminders.isNotEmpty()) title("Rappels")
-        items(reminders.sortedBy { it.start }, key = { it.id }) { r ->
-            RecordRow(
-                r.logo, r.channelName, r.title, "${formatDay(r.start).replaceFirstChar { it.uppercase() }}, ${formatTime(r.start)}", "",
-                Icons.Filled.NotificationsOff, "Enlever le rappel", onClick = { vm.watch(r.playlistId, r.channelKey) },
-            ) { Recordings.removeReminder(r.id) }
-        }
-        if (done.isNotEmpty()) title("Terminés")
-        items(done, key = { it.id }) { r ->
-            val ok = r.state == Recording.State.DONE
-            val at = maxOf(r.began, r.start)
-            val resume = if (ok) vm.resumeOf("rec:${r.id}") else 0L
-            RecordRow(
-                r.logo, r.channelName, r.title,
-                "${formatDay(at).replaceFirstChar { it.uppercase() }}, ${formatTime(at)}" + if (!ok) " · raté" else " · ${minutesLabel(r.ended - r.began)} · ${sizeLabel(r.size)}" + if (resume > 0) " · reprise à ${formatDuration(resume)}" else "",
-                r.note, Icons.Filled.Delete, "Supprimer l'enregistrement", Modifier.returnFocus(vm, "rec/${r.id}"), onClick = { if (ok) play(r) else deleting = r },
-            ) { deleting = r }
-        }
-        if (all.isEmpty() && reminders.isEmpty()) item {
+        if (rows.isEmpty()) item {
             Text("Rien pour l'instant. Appui long sur une chaîne, puis « Enregistrer… », ou choisis un programme à venir dans le guide.", color = TextDim, fontSize = 15.sp, lineHeight = 21.sp, modifier = Modifier.padding(12.dp))
         }
+    }
+}
+
+/** « Jusqu'à 21:00 · 350 Mo », « Jeu. 24 déc., 20:28 – 21:35 · tous les jours », « … · 52 min · 1,2 Go · reprise à 12:30 ». */
+private fun recordingDetails(r: Recording, resume: Long): String {
+    val at = if (r.active) r.start else maxOf(r.began, r.start)
+    val day = "${formatDay(at).replaceFirstChar { it.uppercase() }}, ${formatTime(at)}"
+    return when (r.state) {
+        Recording.State.RUNNING -> "Jusqu'à ${formatTime(r.stop)} · " + if (r.size > 0) sizeLabel(r.size) else "connexion…"
+        Recording.State.PLANNED -> "$day – ${formatTime(r.stop)}" + if (r.repeat == Recording.Repeat.NEVER) "" else " · ${r.repeat.label.lowercase()}"
+        Recording.State.FAILED -> "$day · raté"
+        Recording.State.DONE -> "$day · ${minutesLabel(r.ended - r.began)} · ${sizeLabel(r.size)}" + if (resume > 0) " · reprise à ${formatDuration(resume)}" else ""
     }
 }
 
 /** Une ligne : logo, titre, détails, et un bouton à droite (arrêter, annuler, supprimer). */
 @Composable
 private fun RecordRow(
-    logo: String?, channel: String, title: String, details: String, note: String, icon: ImageVector, action: String,
-    modifier: Modifier = Modifier, live: Boolean = false, fraction: Float? = null, onClick: () -> Unit, onAction: () -> Unit,
+    vm: AppViewModel, id: String, logo: String?, channel: String, title: String, details: String, note: String, icon: ImageVector, action: String,
+    live: Boolean = false, fraction: Float? = null, onClick: () -> Unit, onAction: () -> Unit,
 ) {
     Row(
         Modifier.fillMaxWidth().padding(horizontal = 6.dp, vertical = 5.dp).card(16.dp).padding(end = 8.dp),
@@ -145,7 +164,7 @@ private fun RecordRow(
             Modifier
                 .weight(1f)
                 .clip(RoundedCornerShape(16.dp))
-                .then(modifier)
+                .returnFocus(vm, "rec/$id")
                 .clickable(onClick = onClick)
                 .padding(horizontal = 14.dp, vertical = 12.dp),
             verticalAlignment = Alignment.CenterVertically,

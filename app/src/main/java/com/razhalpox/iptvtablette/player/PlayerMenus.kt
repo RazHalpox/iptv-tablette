@@ -13,23 +13,30 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.razhalpox.iptvtablette.ui.AccentBright
 import com.razhalpox.iptvtablette.ui.AppViewModel
 import com.razhalpox.iptvtablette.ui.NxChip
 import com.razhalpox.iptvtablette.ui.NxDialog
+import com.razhalpox.iptvtablette.ui.SHORT_SCREEN_DP
 import com.razhalpox.iptvtablette.ui.Stepper
 import com.razhalpox.iptvtablette.ui.Surface2
 import com.razhalpox.iptvtablette.ui.TextDim
@@ -44,46 +51,53 @@ class MoreItem(val icon: ImageVector, val label: String, val state: String? = nu
 /** « Plus de fonctions » : ce qui sert moins souvent, en grandes tuiles faciles à viser au doigt comme à la télécommande. */
 @Composable
 fun MoreMenu(items: List<MoreItem>, onDismiss: () -> Unit) {
-    NxDialog(
-        onDismissRequest = onDismiss,
-        properties = DialogProperties(usePlatformDefaultWidth = false),
-        modifier = Modifier.widthIn(max = 700.dp).padding(24.dp),
-        containerColor = Surface2.copy(alpha = 0.97f),
-        title = { Text("Plus de fonctions") },
-        text = {
-            FlowRow(
-                Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(4.dp),
-                horizontalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterHorizontally),
-                verticalArrangement = Arrangement.spacedBy(12.dp),
+    val fontScale = LocalDensity.current.fontScale
+    // Téléphone couché : tuiles plus basses, pour que tout tienne sans défiler
+    val short = LocalConfiguration.current.screenHeightDp < SHORT_SCREEN_DP
+    Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+        CompositionLocalProvider(LocalDensity provides Density(LocalDensity.current.density, fontScale)) {
+            Surface(
+                Modifier.padding(if (short) 10.dp else 24.dp).widthIn(max = 800.dp),
+                shape = RoundedCornerShape(28.dp), color = Surface2.copy(alpha = 0.97f), contentColor = Color.White,
             ) {
-                items.forEachIndexed { i, item -> MoreTile(item, Modifier.initialFocus(i == 0)) }
+                Column(Modifier.padding(horizontal = 22.dp, vertical = if (short) 12.dp else 22.dp)) {
+                    Text("Plus de fonctions", fontSize = 23.sp, lineHeight = 30.sp, modifier = Modifier.padding(start = 6.dp, bottom = if (short) 4.dp else 12.dp))
+                    FlowRow(
+                        Modifier.weight(1f, fill = false).align(Alignment.CenterHorizontally).verticalScroll(rememberScrollState()).padding(4.dp),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.CenterHorizontally),
+                        verticalArrangement = Arrangement.spacedBy(10.dp),
+                        maxItemsInEachRow = 5,
+                    ) {
+                        items.forEachIndexed { i, item -> MoreTile(item, short, Modifier.initialFocus(i == 0)) }
+                    }
+                    TextButton(modifier = Modifier.align(Alignment.End).focusRing(100.dp), onClick = onDismiss) { Text("Fermer") }
+                }
             }
-        },
-        confirmButton = { TextButton(modifier = Modifier.focusRing(100.dp), onClick = onDismiss) { Text("Fermer") } },
-    )
+        }
+    }
 }
 
 @Composable
-private fun MoreTile(item: MoreItem, modifier: Modifier) {
+private fun MoreTile(item: MoreItem, short: Boolean, modifier: Modifier) {
     val shape = RoundedCornerShape(16.dp)
     Column(
         modifier
-            .size(width = 144.dp, height = 104.dp)
+            .size(width = 132.dp, height = (if (short) 84.dp else 104.dp) * LocalDensity.current.fontScale.coerceAtLeast(1f))
             .focusRing(16.dp)
             .clip(shape)
             .background(Color.White.copy(alpha = 0.07f))
             .border(1.dp, Color.White.copy(alpha = 0.12f), shape)
             .pillClickable(item.onClick)
-            .padding(horizontal = 8.dp, vertical = 10.dp),
+            .padding(horizontal = 6.dp, vertical = 6.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center,
     ) {
-        Icon(item.icon, contentDescription = null, tint = AccentBright, modifier = Modifier.size(30.dp))
+        Icon(item.icon, contentDescription = null, tint = AccentBright, modifier = Modifier.size(if (short) 24.dp else 30.dp))
         Text(
-            item.label, color = Color.White, fontSize = 14.sp, lineHeight = 17.sp, fontWeight = FontWeight.Medium, maxLines = 2,
-            overflow = TextOverflow.Ellipsis, textAlign = androidx.compose.ui.text.style.TextAlign.Center, modifier = Modifier.padding(top = 6.dp),
+            item.label, color = Color.White, fontSize = 13.sp, lineHeight = 16.sp, fontWeight = FontWeight.Medium, maxLines = 2,
+            overflow = TextOverflow.Ellipsis, textAlign = androidx.compose.ui.text.style.TextAlign.Center, modifier = Modifier.padding(top = if (short) 4.dp else 6.dp),
         )
-        if (item.state != null) Text(item.state, color = AccentBright, fontSize = 12.sp, maxLines = 1)
+        if (item.state != null) Text(item.state, color = AccentBright, fontSize = 12.sp, lineHeight = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }
 

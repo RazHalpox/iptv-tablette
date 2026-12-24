@@ -349,8 +349,9 @@ private fun ShiftDialog(vm: AppViewModel, ch: Channel, onDismiss: () -> Unit) {
 /** Choix de la chaîne dont [ch] prend le guide TV (« TF1 4K » sans programmes → ceux de « TF1 »). */
 @Composable
 private fun GuideFromDialog(vm: AppViewModel, ch: Channel, onDismiss: () -> Unit) {
-    var query by remember { mutableStateOf(ChannelNames.clean(ch.rawName).substringBefore(' ')) }
-    val found = remember(query, vm.epg) { vm.channelsWithGuide(query).filter { it.key != ch.key } }
+    // Le mot proposé est sélectionné : on tape directement par-dessus
+    var query by remember { mutableStateOf(ChannelNames.clean(ch.rawName).substringBefore(' ').let { TextFieldValue(it, TextRange(0, it.length)) }) }
+    val found = remember(query.text, vm.epg) { vm.channelsWithGuide(query.text).filter { it.key != ch.key } }
     val focus = remember { FocusRequester() }
     LaunchedEffect(Unit) { focus.requestWhenReady() }
     NxDialog(

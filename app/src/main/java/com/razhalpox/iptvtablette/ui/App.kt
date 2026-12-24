@@ -166,7 +166,7 @@ fun AppRoot(vm: AppViewModel) {
         if (vm.sleepSoon && !vm.inPip) {
             BottomNotice(
                 if (LocalIsTv.current) "Minuterie : Lunar TV se ferme dans moins d'une minute. OK pour continuer." else "Minuterie : Lunar TV se ferme dans moins d'une minute.",
-                "Continuer".takeIf { !LocalIsTv.current },
+                "Continuer".takeIf { !LocalIsTv.current }, raised = screen is Screen.Player,
             ) { vm.setSleep(0) }
         }
         // Assistant de tri après l'ajout d'une playlist
@@ -190,10 +190,13 @@ fun AppRoot(vm: AppViewModel) {
     }
 }
 
-/** Message en bas de l'écran, par-dessus tout le reste, avec un bouton facultatif. */
+/** Message en bas de l'écran, par-dessus tout le reste, avec un bouton facultatif. [raised] : au-dessus des commandes du lecteur. */
 @Composable
-private fun BottomNotice(text: String, action: String? = null, onAction: () -> Unit = {}) {
-    Box(Modifier.fillMaxSize().safeDrawingPadding().padding(start = 24.dp, end = 24.dp, bottom = 34.dp), contentAlignment = Alignment.BottomCenter) {
+private fun BottomNotice(text: String, action: String? = null, raised: Boolean = false, onAction: () -> Unit = {}) {
+    Box(
+        Modifier.fillMaxSize().safeDrawingPadding().padding(start = 24.dp, end = 24.dp, bottom = if (raised) 124.dp else 34.dp),
+        contentAlignment = Alignment.BottomCenter,
+    ) {
         val shape = RoundedCornerShape(16.dp)
         Row(
             Modifier

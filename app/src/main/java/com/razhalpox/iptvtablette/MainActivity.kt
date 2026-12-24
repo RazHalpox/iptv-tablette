@@ -1,6 +1,7 @@
 package com.razhalpox.iptvtablette
 
 import android.app.PictureInPictureParams
+import android.content.Intent
 import android.content.res.Configuration
 import android.os.Build
 import android.os.Bundle
@@ -14,12 +15,14 @@ import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.razhalpox.iptvtablette.data.Recordings
+import com.razhalpox.iptvtablette.data.Reminder
 import com.razhalpox.iptvtablette.player.pipSupported
 import com.razhalpox.iptvtablette.ui.AppRoot
 import com.razhalpox.iptvtablette.ui.AppTheme
 import com.razhalpox.iptvtablette.ui.AppViewModel
 import com.razhalpox.iptvtablette.ui.Screen
 import kotlinx.coroutines.launch
+import org.json.JSONObject
 
 class MainActivity : ComponentActivity() {
     private val model: AppViewModel by lazy { ViewModelProvider(this)[AppViewModel::class.java] }
@@ -38,6 +41,7 @@ class MainActivity : ComponentActivity() {
         com.razhalpox.iptvtablette.data.Images.install(this)
         Recordings.init(this)
         Recordings.sync()
+        if (savedInstanceState == null) readReminder(intent)
         // Nouvelles versions : surveillées tant que l'appli est à l'écran
         lifecycleScope.launch { repeatOnLifecycle(Lifecycle.State.STARTED) { model.watchUpdates() } }
         Autostart.updateWakeWatch(this)
@@ -47,6 +51,22 @@ class MainActivity : ComponentActivity() {
                 AppRoot(vm)
             }
         }
+    }
+
+    /** Ouverte depuis la notification d'un rappel : sa fenêtre s'affiche. */
+    private fun readReminder(intent: Intent?) {
+        val text = intent?.getStringExtra(Notifications.REMINDER) ?: return
+        intent.removeExtra(Notifications.REMINDER)
+        try {
+            Recordings.due.value = Reminder.fromJson(JSONObject(text))
+        } catch (_: org.json.JSONException) {
+        }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        readReminder(intent)
     }
 
     override fun onStart() {

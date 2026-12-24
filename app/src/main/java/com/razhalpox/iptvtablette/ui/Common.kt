@@ -367,6 +367,9 @@ fun ChoiceBar(
     }
 }
 
+/** Écran peu haut : téléphone couché. */
+const val SHORT_SCREEN_DP = 480
+
 /**
  * Fenêtre de dialogue de l'appli : mêmes réglages que celle de Material, mais elle suit la taille du texte choisie
  * dans les réglages (Android remet la taille de l'appareil dans chaque fenêtre qui s'ouvre).
@@ -384,6 +387,8 @@ fun NxDialog(
     properties: androidx.compose.ui.window.DialogProperties = androidx.compose.ui.window.DialogProperties(),
 ) {
     val fontScale = androidx.compose.ui.platform.LocalDensity.current.fontScale
+    // Téléphone couché (lecteur) : une fenêtre étroite y cachait la moitié de son contenu
+    val wide = properties.usePlatformDefaultWidth && androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp < SHORT_SCREEN_DP
     fun scaled(c: @Composable () -> Unit): @Composable () -> Unit = {
         val d = androidx.compose.ui.platform.LocalDensity.current
         androidx.compose.runtime.CompositionLocalProvider(
@@ -391,9 +396,13 @@ fun NxDialog(
         )
     }
     androidx.compose.material3.AlertDialog(
-        onDismissRequest = onDismissRequest, confirmButton = scaled(confirmButton), modifier = modifier,
+        onDismissRequest = onDismissRequest, confirmButton = scaled(confirmButton),
+        modifier = if (wide) Modifier.padding(horizontal = 16.dp, vertical = 8.dp).then(modifier) else modifier,
         dismissButton = dismissButton?.let { scaled(it) }, icon = icon, title = title?.let { scaled(it) }, text = text?.let { scaled(it) },
-        containerColor = containerColor, properties = properties,
+        containerColor = containerColor,
+        properties = if (!wide) properties else androidx.compose.ui.window.DialogProperties(
+            dismissOnBackPress = properties.dismissOnBackPress, dismissOnClickOutside = properties.dismissOnClickOutside, usePlatformDefaultWidth = false,
+        ),
     )
 }
 

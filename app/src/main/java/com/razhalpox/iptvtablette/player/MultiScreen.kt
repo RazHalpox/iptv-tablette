@@ -242,7 +242,7 @@ fun MultiScreen(vm: AppViewModel, first: Channel) {
             Text(
                 "Flèches : choisir l'écran et le son · OK : menu" + if (tiles.size < MAX_TILES) " · ☰ : ajouter une chaîne" else "",
                 color = Color(0xFFC9D1DC), fontSize = 14.sp,
-                modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 10.dp).clip(RoundedCornerShape(8.dp)).background(Color.Black.copy(alpha = 0.6f)).padding(horizontal = 14.dp, vertical = 6.dp),
+                modifier = Modifier.align(Alignment.TopCenter).padding(top = 10.dp).clip(RoundedCornerShape(8.dp)).background(Color.Black.copy(alpha = 0.6f)).padding(horizontal = 14.dp, vertical = 6.dp),
             )
         }
 

@@ -9,8 +9,14 @@ PHONE = MODE == "telephone"
 TV = MODE == "tele"
 
 
-def vu(label, exact=False):
-    return bool(find(label, exact))
+def vu(label, exact=False, essais=1):
+    """L'élément est-il affiché ? [essais] : relit l'écran, la lecture manque parfois un écran qui bouge."""
+    for k in range(essais):
+        if find(label, exact):
+            return True
+        if k < essais - 1:
+            time.sleep(1)
+    return False
 
 
 def textes():
@@ -61,15 +67,19 @@ def fermer():
 def reglages(rubrique):
     ouvrir("Réglages", wait=1.5)
     if PHONE:
-        for _ in range(8):
+        w, h = size()
+        f = find("Réglages", True)
+        y = f[0][3] + 60 if f else int(h * 0.13)
+        # Les rubriques sont restées là où on les avait laissées : d'abord vers le début, puis vers la fin
+        for k in range(12):
             if find(rubrique, True):
                 break
-            w, h = size()
-            f = find("Réglages", True)
-            y = f[0][3] + 60 if f else int(h * 0.13)
-            sh(f"input swipe {int(w * 0.85)} {y} {int(w * 0.25)} {y} 400")
-            time.sleep(0.7)
+            a, b = (0.25, 0.9) if k < 4 else (0.85, 0.25)
+            sh(f"input swipe {int(w * a)} {y} {int(w * b)} {y} 300")
+            time.sleep(0.6)
     choisir(rubrique, exact=True, wait=1.5)
+    if TV:
+        key("right")  # des rubriques à leur contenu
 
 
 def descendre_a(label, n=12, exact=False):
@@ -81,6 +91,29 @@ def descendre_a(label, n=12, exact=False):
             return True
         scroll(0.4)
     print("ligne introuvable :", label, flush=True)
+    return False
+
+
+def remonter(label, n=10):
+    """Au doigt : revient vers le haut de la liste jusqu'à cet élément."""
+    for _ in range(n):
+        if find(label):
+            return True
+        scroll(-0.6, wait=0.5)
+    return False
+
+
+def bouton(label, wait=1.0):
+    """Lecteur, au doigt : appuie sur un bouton des commandes (elles se masquent vite : plusieurs essais)."""
+    for _ in range(5):
+        show_controls()
+        f = find(label, True)
+        if f:
+            x1, y1, x2, y2 = f[0]
+            sh(f"input tap {(x1 + x2) // 2} {(y1 + y2) // 2}")
+            time.sleep(wait)
+            return True
+    print("bouton introuvable :", label, flush=True)
     return False
 
 
@@ -123,17 +156,16 @@ def essai_chaines():
     if TV:
         key("right")
     time.sleep(2)
-    for _ in range(3):
-        if vu("Dix HD"):
+    for _ in range(5):
+        if vu("Retrouvé par le nom"):
             break
-        (key("down", "down", "down") if TV else scroll(0.35))
+        (key("down", "down", "down") if TV else scroll(0.3))
     dit("guide retrouvé par le nom (Dix HD)", True, vu("Retrouvé par le nom"))
     shot("ch_guide_par_nom", 0)
     if TV:
         go("Une FHD", steps=20)
     else:
-        for _ in range(3):
-            scroll(-0.5)
+        remonter("Une FHD")
     # Renommer
     appui_long("Une FHD")
     shot("ch_menu", 0)
@@ -171,8 +203,10 @@ def essai_chaines():
     ecrire("Dix")
     shot("ch_guide_emprunte", 0)
     choisir("Dix HD", wait=1.5)
-    dit("guide emprunté", True, sum("Retrouvé par le nom" in t for t in textes()) >= 1)
+    dit("guide emprunté", True, vu("Retrouvé par le nom", essais=2))
     shot("ch_liste", 0)
+    if vu("Prendre le guide de"):
+        fermer()
     # Verrou parental sur une seule chaîne
     appui_long("Arte FHD")
     choisir("Options de la chaîne")
@@ -227,12 +261,14 @@ def essai_chaines():
     choisir("Chaînes masquées (1)")
     shot("ch_masquees", 0)
     choisir("Deux FHD")
+    shot("ch_masquees_apres", 0.5)
+    if vu("Chaînes masquées", True):
+        fermer()
     reglages("Guide TV (EPG)")
     descendre_a("Deuxième guide TV")
     if TV:
         key("ok", wait=1.5)
-        type_text("http://10.0.2.2:8080/guide2.xml")
-        key("back", wait=1)
+        field("http://10.0.2.2:8080/guide2.xml")
     else:
         tap("Deuxième guide TV")
         type_text("http://10.0.2.2:8080/guide2.xml")
@@ -250,10 +286,10 @@ def essai_chaines():
         key("right")
     else:
         tap("SPORT", wait=2)
-    for _ in range(3):
-        if vu("Foot+ FHD"):
+    for _ in range(5):
+        if vu("Vu dans le deuxième guide"):
             break
-        (key("down", "down", "down") if TV else scroll(0.35))
+        (key("down", "down", "down") if TV else scroll(0.3))
     dit("noms nettoyés", True, any(t == "Foot+ FHD" for t in textes()))
     dit("deuxième guide", True, vu("Vu dans le deuxième guide"))
     shot("ch_sport", 0)
@@ -263,6 +299,13 @@ def essai_chaines():
 # ======================= Lecteur et confort =======================
 
 def essai_confort():
+    # Commandes affichées plus longtemps : c'est un des nouveaux réglages, et l'appareil simulé est lent
+    reglages("Lecteur")
+    descendre_a("Masquer les commandes après")
+    if TV:
+        go("15 s", exact=True, ok=True)
+    else:
+        tap("15 s", exact=True)
     ouvrir("TV en direct")
     if TV:
         key("right")
@@ -284,31 +327,28 @@ def essai_confort():
     time.sleep(3)
     # Formats 16:9 et 4:3
     if TV:
-        go("Format de l'image", steps=12)
-        for _ in range(4):
-            key("ok", wait=0.9)
-            t = [x for x in textes() if x.startswith("Format :")]
-            print("format :", t, flush=True)
-        shot("co_format_4_3", 0)
-        key("ok", wait=1)
+        go("Format de l'image", steps=16)
+        for k in range(5):
+            key("ok", wait=0)
+            shot(f"co_format_{k + 1}", 0.4)
+            time.sleep(1.5)
         key("back", wait=1)
     else:
         for k in range(5):
-            show_controls()
-            tap("Format de l'image", exact=True, wait=0.4)
-            t = [x for x in textes() if x.startswith("Format :")]
-            print("format :", t, flush=True)
-            if t and "4:3" in t[0]:
-                shot("co_format_4_3", 0)
+            bouton("Format de l'image", wait=0)
+            shot(f"co_format_{k + 1}", 0.4)
     # Chaîne précédente
     if TV:
         key("chup", wait=9)
     else:
-        show_controls()
-        tap("Chaîne suivante", exact=True, wait=9)
+        bouton("Chaîne suivante", wait=9)
     plus()
-    dit("chaîne précédente proposée", True, vu("Chaîne précédente"))
-    choisir("Chaîne précédente", wait=6)
+    proposee = vu("Chaîne précédente")
+    dit("chaîne précédente proposée", True, proposee)
+    if proposee:
+        choisir("Chaîne précédente", wait=6)
+    else:
+        fermer()
     if TV:
         key("down", wait=0.8)
     else:
@@ -351,6 +391,7 @@ def essai_confort():
     time.sleep(62)
     dit("minuterie : appli fermée", False, premier_plan())
     shot("co_minuterie_fin", 0)
+    print("en arrière-plan :", sh(f"dumpsys activity processes | grep -c '{PKG}'").strip(), flush=True)
     sh(f"am start -n {PKG}/.MainActivity")
     wait_for("Plus tard", 25)
     choisir("Plus tard", wait=2)
@@ -432,7 +473,12 @@ def essai_sauvegarde():
     descendre_a("Envoyer vers un autre")
     shot("sa_reglages", 0)
     choisir("Envoyer vers un autre")
-    shot("sa_envoyer", 0)
+    if TV:
+        key("ok", wait=1)
+    shot("sa_envoyer", 2.5)
+    print("champ :", sh("dumpsys input_method | grep -m3 -E 'inputType=|mInputShown'").strip()[:200], flush=True)
+    if TV:
+        key("back", wait=1)
     ecrire("0021234")
     time.sleep(1)
     if not vu("C'est envoyé"):
@@ -649,9 +695,8 @@ def essai_enreg():
     sh(f"am start -n {PKG}/.MainActivity")
     time.sleep(6)
     shot("en_rappel", 0)
-    dit("fenêtre du rappel", True, vu("Le grand rappel"))
-    if vu("Le grand rappel"):
-        choisir("Regarder", exact=True, wait=9)
+    dit("fenêtre du rappel", True, vu("Le grand rappel", essais=3))
+    if choisir("Regarder", exact=True, wait=9):
         if vu("Plus tard"):
             choisir("Plus tard", wait=3)
         if TV:
@@ -721,25 +766,33 @@ def essai_multi():
             else:
                 if not vu("Ajouter une chaîne"):
                     w, h = size()
-                    sh(f"input tap {w // 4} {h // 2}")
-                    time.sleep(1)
-                    if vu("Plein écran"):
-                        fermer()
+                    sh(f"input tap {w // 4} {int(h * 0.3) if len(ajoutees) > 1 else h // 2}")
+                    time.sleep(1.2)
                 tap("Ajouter une chaîne", wait=2)
         for _ in range(4):
             if vu(nom):
                 break
             (key("down", "down", "down") if TV else scroll(0.35, x=0.85))
         choisir(nom, wait=7)
+        ajoutees.append(nom)
 
+    ajoutees = []
     ajouter("Deux FHD", ouvrir_liste=False)
     shot("mu_deux", 0)
     ajouter("Cinq HD")
     shot("mu_trois", 0)
     ajouter("Six FHD")
     shot("mu_quatre", 0)
-    noms = [n for n in ("Une FHD", "Deux FHD", "Cinq HD", "Six FHD") if vu(n)]
-    dit("quatre chaînes", 4, len(noms))
+    # Les noms se masquent au bout de quelques secondes : on les fait réapparaître
+    if TV:
+        key("up", wait=0.3)
+    else:
+        w, h = size()
+        sh(f"input tap {int(w * 0.75)} {int(h * 0.3)}")
+        time.sleep(0.3)
+    noms = [n for n in ("Une FHD", "Deux FHD", "Cinq HD", "Six FHD") if any(n in t for t in textes())]
+    print("écrans :", noms, flush=True)
+    dit("quatre lectures en même temps", True, int(sh("dumpsys media.codec 2>/dev/null | grep -c 'video/avc'").strip() or 0) >= 4 or sh("dumpsys audio | grep -c 'state:started'").strip() == "4")
     son = sh("dumpsys audio | grep -c 'state:started'").strip()
     print("sorties audio actives :", son, flush=True)
     time.sleep(5)
