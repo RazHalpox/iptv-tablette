@@ -883,7 +883,7 @@ def essai_demarrage():
     time.sleep(1)
     dit("plus d'avertissement une fois le droit donné", False, vu("Autorisation manquante"))
     if TV:
-        descendre_a("Ouvrir Lunar TV quand le boîtier")
+        trouver("Ouvrir Lunar TV quand le boîtier")
         choisir("Ouvrir Lunar TV quand le boîtier", wait=1.5)
     shot("de_reglages", 0)
     # Un enregistrement et un rappel prévus : leurs alarmes doivent survivre à l'extinction
