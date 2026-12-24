@@ -486,7 +486,12 @@ private fun PlaylistsSection(vm: AppViewModel) {
     ) { vm.setCleanNamesPref(it) }
     var showHidden by remember { mutableStateOf(false) }
     val hidden = remember(vm.channelPrefs, vm.catalog) { vm.hiddenChannels() }
-    if (hidden.isNotEmpty()) SetAction("Chaînes masquées (${hidden.size})", "Pour les afficher à nouveau") { showHidden = true }
+    // La ligne reste là même vide : la sélection de la télécommande y revient en fermant la fenêtre
+    SetAction(
+        if (hidden.isEmpty()) "Chaînes masquées" else "Chaînes masquées (${hidden.size})",
+        if (hidden.isEmpty()) "Aucune. Pour en masquer une : appui long dessus, puis « Options de la chaîne »" else "Pour les afficher à nouveau",
+    ) { showHidden = hidden.isNotEmpty() }
+    LaunchedEffect(hidden.isEmpty()) { if (hidden.isEmpty()) showHidden = false }
     if (showHidden && hidden.isNotEmpty()) HiddenChannelsDialog(vm, hidden) { showHidden = false }
 
     if (toDelete >= 0) {
@@ -831,13 +836,16 @@ private fun RemoteSettings(vm: AppViewModel) {
     Hint(
         "En direct :\n" +
             "• OK : guide TV, avec la chaîne en petit · ◀ : liste des chaînes\n" +
-            "• ▲ ▼ : commandes (favori, replay, sous-titres, format de l'image…)\n" +
+            "• ▲ ▼ : commandes (favori, replay, sous-titres, format, ⋮ plus de fonctions)\n" +
             "• CH+ / CH− : changer de chaîne · Chiffres : aller à un numéro\n" +
             "• Info : programme en cours et suivant\n\n" +
             "Films et séries :\n" +
             "• OK : pause · ◀ ▶ : reculer ou avancer · ▲ ▼ : commandes\n\n" +
             "Dans les listes :\n" +
-            "• Appui long sur OK : menu de la chaîne ou de la catégorie"
+            "• Appui long sur OK : menu de la chaîne ou de la catégorie\n\n" +
+            "Dans le guide :\n" +
+            "• OK sur un programme à venir : rappel, enregistrement\n" +
+            "• Appui long sur OK : le même menu pour les autres programmes"
     )
 }
 
@@ -869,7 +877,9 @@ private fun TouchSettings(vm: AppViewModel) {
             else "• Glisser vers le haut ou le bas : changer de chaîne\n") +
             "• Boutons ⏮ ⏭ ou liste des chaînes : changer de chaîne\n" +
             "• Double appui à gauche / à droite : reculer / avancer\n" +
-            "• Appui long sur une chaîne ou une catégorie : favoris, groupes, renommer"
+            "• Appui long sur une chaîne : favoris, groupes, enregistrer, renommer, masquer…\n" +
+            "• Appui long sur une catégorie : trier, ranger ou masquer\n" +
+            "• Dans le guide, appui long sur un programme : rappel, enregistrement"
     )
 }
 
