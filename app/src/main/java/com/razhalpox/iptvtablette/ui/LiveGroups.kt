@@ -21,6 +21,8 @@ import androidx.compose.material.icons.filled.CheckBox
 import androidx.compose.material.icons.filled.CheckBoxOutlineBlank
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.FiberManualRecord
+import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material.icons.filled.DateRange
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.LockOpen
@@ -40,6 +42,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -60,6 +63,8 @@ import com.razhalpox.iptvtablette.data.Category
 import com.razhalpox.iptvtablette.data.Channel
 import com.razhalpox.iptvtablette.data.ChannelNames
 import com.razhalpox.iptvtablette.data.ChannelSort
+import com.razhalpox.iptvtablette.data.Recording
+import com.razhalpox.iptvtablette.data.Recordings
 
 /** Une ligne d'action dans les menus (icône + texte), utilisable au doigt comme à la télécommande. [state] : où en est ce réglage. */
 @Composable
@@ -184,7 +189,7 @@ fun CategoryActionsDialog(vm: AppViewModel, cat: Category, onArrange: (Category)
     )
 }
 
-private enum class ChannelPage { MAIN, NEW_GROUP, OPTIONS, RENAME, SHIFT, GUIDE, NEW_PIN, ASK_PIN }
+private enum class ChannelPage { MAIN, RECORD, NEW_GROUP, OPTIONS, RENAME, SHIFT, GUIDE, NEW_PIN, ASK_PIN }
 
 /** Appui long sur une chaîne : favori, groupes personnalisés, et options (nom, masquage, verrou, guide…). */
 @Composable
@@ -200,6 +205,7 @@ fun ChannelActionsDialog(vm: AppViewModel, ch: Channel, onDismiss: () -> Unit) {
     when (page) {
         ChannelPage.MAIN -> ChannelMainMenu(vm, ch, { page = it }, onDismiss)
         ChannelPage.OPTIONS -> ChannelOptionsMenu(vm, ch, { page = it }, ::lock, onDismiss)
+        ChannelPage.RECORD -> RecordDialog(vm, ch, onDismiss = onDismiss)
         ChannelPage.NEW_GROUP -> NameDialog("Nouveau groupe", "", "Créer", onDismiss) {
             vm.createGroup(it, ch.key)
             onDismiss()
@@ -233,6 +239,10 @@ private fun ChannelMainMenu(vm: AppViewModel, ch: Channel, go: (ChannelPage) -> 
                     if (fav) "Retirer des favoris" else "Ajouter aux favoris",
                     Color(0xFFFFC94D), Modifier.initialFocus(),
                 ) { vm.toggleFavorite(ch.key); onDismiss() }
+                val recordings by Recordings.active.collectAsState(Recordings.list.value)
+                val running = recordings.firstOrNull { it.channelKey == ch.key && it.state == Recording.State.RUNNING }
+                if (running != null) ActionRow(Icons.Filled.Stop, "Arrêter l'enregistrement", LiveRed, state = "Prévu jusqu'à ${formatTime(running.stop)}") { Recordings.stop(running.id); onDismiss() }
+                else ActionRow(Icons.Filled.FiberManualRecord, "Enregistrer…", LiveRed) { go(ChannelPage.RECORD) }
                 ActionRow(Icons.Filled.Tune, "Options de la chaîne…") { go(ChannelPage.OPTIONS) }
                 if (vm.customGroups.isNotEmpty()) {
                     Text("Mes groupes", color = TextDim, fontSize = 14.sp, modifier = Modifier.padding(start = 12.dp, top = 10.dp, bottom = 2.dp))

@@ -29,6 +29,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -42,6 +43,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.razhalpox.iptvtablette.data.Channel
+import com.razhalpox.iptvtablette.data.Recordings
 
 @Composable
 fun LiveScreen(vm: AppViewModel) {
@@ -50,6 +52,12 @@ fun LiveScreen(vm: AppViewModel) {
         return
     }
     val categories = remember(vm.catalog, vm.favorites, vm.recents, vm.catOrders, vm.catHidden, vm.catLocked, vm.parentalUnlocked, vm.parentalPin, vm.liveHeads, vm.catNames, vm.customGroups) { vm.liveCategories() }
+        .let { list ->
+            // « Enregistrements » n'apparaît que lorsqu'il y en a (ou un rappel)
+            val recordings by Recordings.any.collectAsState(Recordings.list.value.isNotEmpty() || Recordings.reminders.value.isNotEmpty())
+            if (!recordings) list
+            else list.toMutableList().apply { add(list.count { it.id == CAT_ALL || it.id == CAT_FAV || it.id == CAT_RECENT }, com.razhalpox.iptvtablette.data.Category(CAT_REC, "Enregistrements")) }
+        }
     // Catégorie enregistrée, sinon la première affichée (« Toutes les chaînes » peut être masquée)
     val cat = vm.liveCategory.takeIf { id -> categories.any { it.id == id } } ?: categories.firstOrNull()?.id ?: CAT_ALL
     val channels = remember(vm.catalog, cat, vm.favorites, vm.recents, vm.catHidden, vm.catLocked, vm.parentalUnlocked, vm.parentalPin, vm.customGroups, vm.channelPrefs) { vm.channelsFor(cat) }
@@ -74,7 +82,7 @@ fun LiveScreen(vm: AppViewModel) {
     SplitPane(side = {
         CategoryColumn(
             categories, cat, { vm.saveLiveCategory(it) }, onEdit = { editing = true }, selectedFocus = catFocus,
-            onLongPress = { catMenu = it }, onAddGroup = { newGroup = true },
+            onLongPress = { if (it.id != CAT_REC) catMenu = it }, onAddGroup = { newGroup = true },
         )
     }) { paneMod ->
         if (editing) {
@@ -108,6 +116,8 @@ fun LiveScreen(vm: AppViewModel) {
         val ready = rememberContentReady()
         if (!ready) {
             androidx.compose.foundation.layout.Box(paneMod)
+        } else if (cat == CAT_REC) {
+            RecordingsPane(vm, paneMod)
         } else if (channels.isEmpty()) {
             EmptyMessage(
                 when (cat) {

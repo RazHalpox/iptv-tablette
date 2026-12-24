@@ -24,13 +24,17 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.FiberManualRecord
 import androidx.compose.material.icons.filled.History
+import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -61,6 +65,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.razhalpox.iptvtablette.data.Channel
 import com.razhalpox.iptvtablette.data.Programme
+import com.razhalpox.iptvtablette.data.Recordings
 import com.razhalpox.iptvtablette.ui.Accent
 import com.razhalpox.iptvtablette.ui.AccentBright
 import com.razhalpox.iptvtablette.ui.P
@@ -70,8 +75,10 @@ import com.razhalpox.iptvtablette.ui.Bg
 import com.razhalpox.iptvtablette.ui.ChannelLogo
 import com.razhalpox.iptvtablette.ui.GlowProgress
 import com.razhalpox.iptvtablette.ui.LiveRed
+import com.razhalpox.iptvtablette.ui.ProgrammeDialog
 import com.razhalpox.iptvtablette.ui.Separator
 import com.razhalpox.iptvtablette.ui.TextDim
+import com.razhalpox.iptvtablette.ui.covers
 import com.razhalpox.iptvtablette.ui.formatDay
 import com.razhalpox.iptvtablette.ui.formatTime
 import kotlinx.coroutines.delay
@@ -103,7 +110,9 @@ private class GuideSel(row: Int, time: Long) {
 
 private fun progAt(progs: List<Programme>, t: Long): Programme? = progs.firstOrNull { it.start <= t && it.stop > t }
 
+private val GUIDE_OK = setOf(AndroidKey.KEYCODE_DPAD_CENTER, AndroidKey.KEYCODE_ENTER, AndroidKey.KEYCODE_NUMPAD_ENTER)
 private val GUIDE_KEYS = setOf(
+    AndroidKey.KEYCODE_MENU,
     AndroidKey.KEYCODE_DPAD_UP, AndroidKey.KEYCODE_DPAD_DOWN, AndroidKey.KEYCODE_DPAD_LEFT, AndroidKey.KEYCODE_DPAD_RIGHT,
     AndroidKey.KEYCODE_DPAD_CENTER, AndroidKey.KEYCODE_ENTER, AndroidKey.KEYCODE_NUMPAD_ENTER,
     AndroidKey.KEYCODE_CHANNEL_UP, AndroidKey.KEYCODE_CHANNEL_DOWN, AndroidKey.KEYCODE_PAGE_UP, AndroidKey.KEYCODE_PAGE_DOWN,
@@ -145,11 +154,19 @@ fun GuideOverlay(
     val visFrom = gridStart + (viewHour - 1) * 60 * MIN
     val visTo = gridStart + (viewHour + 4) * 60 * MIN
 
+    // Menu d'un programme (rappel, enregistrement, début) : OK sur un programme à venir, OK maintenu ou ☰ sur les autres
+    var menu by remember { mutableStateOf<Pair<Channel, Programme>?>(null) }
+    var okDown by remember { mutableStateOf(false) }
+    val recordings by Recordings.active.collectAsState(emptyList())
+    val reminders by Recordings.reminders.collectAsState()
+
     val categoryNames = remember(vm.catalog, vm.catNames, vm.customGroups) { vm.liveCategories().associate { it.id to it.name } }
     val sel = remember { GuideSel(playingIndex, System.currentTimeMillis()) }
     val listState = rememberLazyListState(initialFirstVisibleItemIndex = (playingIndex - 3).coerceAtLeast(0))
     val keyFocus = remember { FocusRequester() }
-    LaunchedEffect(Unit) {
+    // À l'ouverture, et en refermant le menu d'un programme
+    LaunchedEffect(menu == null) {
+        if (menu != null) return@LaunchedEffect
         delay(60)
         try { keyFocus.requestFocus() } catch (_: IllegalStateException) { }
     }
@@ -194,10 +211,24 @@ fun GuideOverlay(
         }
     }
 
+    /** En cours : la chaîne. Passé : le replay. À venir : le rappel et l'enregistrement. */
     fun activate() {
         val ch = channels.getOrNull(sel.row) ?: return
         val p = progAt(vm.programmes(ch), sel.time)
-        if (p != null && p.stop <= System.currentTimeMillis() && vm.canCatchup(ch, p)) onCatchup(ch, p) else onZap(sel.row)
+        val t = System.currentTimeMillis()
+        when {
+            p != null && p.stop <= t && vm.canCatchup(ch, p) -> onCatchup(ch, p)
+            p != null && p.start > t -> menu = ch to p
+            else -> onZap(sel.row)
+        }
+    }
+
+    fun openMenu() {
+        val ch = channels.getOrNull(sel.row) ?: return
+        progAt(vm.programmes(ch), sel.time)?.let { menu = ch to it }
+    }
+    menu?.let { (ch, p) ->
+        ProgrammeDialog(vm, ch, p, onWatch = { onZap(channels.indexOfFirst { it.key == ch.key }.coerceAtLeast(0)) }) { menu = null }
     }
 
     Column(
@@ -206,7 +237,11 @@ fun GuideOverlay(
             .focusRequester(keyFocus)
             .onKeyEvent { e ->
                 val code = e.nativeKeyEvent.keyCode
-                if (e.nativeKeyEvent.action != AndroidKey.ACTION_DOWN) return@onKeyEvent code in GUIDE_KEYS
+                if (e.nativeKeyEvent.action != AndroidKey.ACTION_DOWN) {
+                    // OK agit quand on le relâche : maintenu, il ouvre le menu du programme
+                    if (code in GUIDE_OK && okDown) { okDown = false; activate() }
+                    return@onKeyEvent code in GUIDE_KEYS
+                }
                 when (code) {
                     AndroidKey.KEYCODE_DPAD_UP -> moveRow(-1)
                     AndroidKey.KEYCODE_DPAD_DOWN -> moveRow(+1)
@@ -215,9 +250,10 @@ fun GuideOverlay(
                     AndroidKey.KEYCODE_DPAD_LEFT -> moveProg(-1)
                     AndroidKey.KEYCODE_DPAD_RIGHT -> moveProg(+1)
                     AndroidKey.KEYCODE_DPAD_CENTER, AndroidKey.KEYCODE_ENTER, AndroidKey.KEYCODE_NUMPAD_ENTER -> {
-                        // une touche OK maintenue (répétition) ne valide pas
-                        if (e.nativeKeyEvent.repeatCount == 0) activate()
+                        if (e.nativeKeyEvent.repeatCount == 0) okDown = true
+                        else if (okDown) { okDown = false; openMenu() }
                     }
+                    AndroidKey.KEYCODE_MENU -> openMenu()
                     else -> return@onKeyEvent false
                 }
                 true
@@ -359,7 +395,10 @@ fun GuideOverlay(
                                             val s = maxOf(p.start, gridStart)
                                             val e = minOf(p.stop, gridEnd)
                                             val startPx = with(density) { xOf(s).toPx() }
+                                            val recorded = recordings.any { it.covers(ch.key, p) }
                                             GuideCell(
+                                                mark = if (recorded) 2 else if (reminders.any { it.channelKey == ch.key && it.start == p.start }) 1 else 0,
+                                                onLongTap = { menu = ch to p },
                                                 title = p.title.ifBlank { "Sans titre" },
                                                 now = p.start <= now && p.stop > now, past = p.stop <= now,
                                                 selected = selProg === p,
@@ -374,7 +413,8 @@ fun GuideOverlay(
                                                         val t = System.currentTimeMillis()
                                                         sel.row = index
                                                         sel.time = if (p.start <= t && p.stop > t) t else maxOf(p.start, gridStart)
-                                                    } else if (p.stop <= System.currentTimeMillis() && vm.canCatchup(ch, p)) onCatchup(ch, p) else onZap(index)
+                                                    } else if (p.stop <= System.currentTimeMillis() && vm.canCatchup(ch, p)) onCatchup(ch, p)
+                                                    else if (p.start > System.currentTimeMillis()) menu = ch to p else onZap(index)
                                                 },
                                             )
                                         }
@@ -470,6 +510,9 @@ private fun GuideCell(
     modifier: Modifier,
     cellAlpha: Float = 1f,
     hidden: () -> Int,
+    /** 1 : rappel, 2 : enregistrement prévu ou en cours. */
+    mark: Int = 0,
+    onLongTap: () -> Unit = {},
     onTap: () -> Unit,
 ) {
     val fill = when {
@@ -480,6 +523,7 @@ private fun GuideCell(
     }
     val line = if (selected) AccentBright else Separator
     val tap by androidx.compose.runtime.rememberUpdatedState(onTap)
+    val longTap by androidx.compose.runtime.rememberUpdatedState(onLongTap)
     Box(
         modifier
             .fillMaxHeight()
@@ -489,10 +533,15 @@ private fun GuideCell(
                 drawRoundRect(fill, cornerRadius = r)
                 drawRoundRect(line, cornerRadius = r, style = Stroke(if (selected) 2.dp.toPx() else 1.dp.toPx()))
             }
-            .pointerInput(Unit) { detectTapGestures { tap() } }
+            .pointerInput(Unit) { detectTapGestures(onLongPress = { longTap() }) { tap() } }
             .padding(horizontal = 10.dp),
         contentAlignment = Alignment.CenterStart,
     ) {
+        if (mark != 0) Icon(
+            if (mark == 2) Icons.Filled.FiberManualRecord else Icons.Filled.Notifications,
+            contentDescription = if (mark == 2) "Enregistrement prévu" else "Rappel prévu",
+            tint = if (mark == 2) LiveRed else Color(0xFFFFC94D), modifier = Modifier.align(Alignment.TopEnd).padding(top = 5.dp).size(14.dp),
+        )
         Text(
             title, fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
             color = when {

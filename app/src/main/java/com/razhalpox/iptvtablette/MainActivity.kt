@@ -13,6 +13,7 @@ import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.razhalpox.iptvtablette.data.Recordings
 import com.razhalpox.iptvtablette.player.pipSupported
 import com.razhalpox.iptvtablette.ui.AppRoot
 import com.razhalpox.iptvtablette.ui.AppTheme
@@ -35,6 +36,8 @@ class MainActivity : ComponentActivity() {
         val dark = androidx.activity.SystemBarStyle.dark(android.graphics.Color.TRANSPARENT)
         enableEdgeToEdge(dark, dark)
         com.razhalpox.iptvtablette.data.Images.install(this)
+        Recordings.init(this)
+        Recordings.sync()
         // Nouvelles versions : surveillées tant que l'appli est à l'écran
         lifecycleScope.launch { repeatOnLifecycle(Lifecycle.State.STARTED) { model.watchUpdates() } }
         Autostart.updateWakeWatch(this)
@@ -44,6 +47,16 @@ class MainActivity : ComponentActivity() {
                 AppRoot(vm)
             }
         }
+    }
+
+    override fun onStart() {
+        super.onStart()
+        Recordings.appVisible = true
+    }
+
+    override fun onStop() {
+        Recordings.appVisible = false
+        super.onStop()
     }
 
     // ---------- Image dans l'image ----------

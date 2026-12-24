@@ -18,6 +18,8 @@ import androidx.core.app.NotificationCompat
 import androidx.core.app.ServiceCompat
 import androidx.core.content.ContextCompat
 import com.razhalpox.iptvtablette.data.Prefs
+import com.razhalpox.iptvtablette.data.Recordings
+import com.razhalpox.iptvtablette.data.Reminder
 
 /** Ouverture de Lunar TV quand l'appareil s'allume ou sort de veille. */
 object Autostart {
@@ -65,6 +67,9 @@ class BootReceiver : BroadcastReceiver() {
         if (!boot && intent.action != Intent.ACTION_MY_PACKAGE_REPLACED) return
         if (boot && Prefs(context).startOnBoot) Autostart.open(context)
         Autostart.updateWakeWatch(context)
+        // Android oublie les alarmes quand l'appareil s'éteint : enregistrements et rappels sont reprogrammés
+        Recordings.init(context)
+        Recordings.sync()
     }
 }
 
@@ -99,10 +104,35 @@ object Notifications {
     /** Discrète : tâche en cours, sans son ni bandeau. */
     const val QUIET = "discret"
 
+    /** Rappels : avec le son et le bandeau. */
+    private const val REMINDERS = "rappels"
+
+    /** « Ça commence », quand l'appli n'est pas à l'écran. Un appui l'ouvre sur la fenêtre du rappel. */
+    fun remind(context: Context, r: Reminder) {
+        val n = build(context, REMINDERS, r.title, "${r.channelName}, à ${com.razhalpox.iptvtablette.ui.formatTime(r.start)}") {
+            setOngoing(false)
+            setAutoCancel(true)
+            setCategory(NotificationCompat.CATEGORY_REMINDER)
+            setPriority(NotificationCompat.PRIORITY_HIGH)
+            setTimeoutAfter((r.stop - System.currentTimeMillis()).coerceAtLeast(60_000L))
+        }
+        try {
+            context.getSystemService(NotificationManager::class.java).notify(r.id.hashCode(), n)
+        } catch (_: SecurityException) {
+            // notifications refusées : le rappel s'affichera à l'ouverture de l'appli
+        }
+    }
+
     fun build(context: Context, channel: String, title: String, text: String, fill: NotificationCompat.Builder.() -> Unit = {}): Notification {
         val manager = context.getSystemService(NotificationManager::class.java)
         if (manager.getNotificationChannel(channel) == null) {
-            manager.createNotificationChannel(NotificationChannel(channel, "Tâches en cours", NotificationManager.IMPORTANCE_LOW))
+            val reminders = channel == REMINDERS
+            manager.createNotificationChannel(
+                NotificationChannel(
+                    channel, if (reminders) "Rappels" else "Tâches en cours",
+                    if (reminders) NotificationManager.IMPORTANCE_HIGH else NotificationManager.IMPORTANCE_LOW,
+                )
+            )
         }
         val open = PendingIntent.getActivity(
             context, 0, Intent(context, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,

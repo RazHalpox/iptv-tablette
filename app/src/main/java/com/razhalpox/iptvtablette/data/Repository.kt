@@ -246,6 +246,9 @@ class Repository(context: Context) {
     fun liveUrl(c: PlaylistConfig, ch: Channel, format: String): String =
         ch.url.ifEmpty { "${c.server}/live/${account(c)}/${ch.streamId}.$format" }
 
+    /** Chaîne Xtream dont on ne connaît que le numéro (enregistrements). */
+    fun liveUrl(c: PlaylistConfig, streamId: String, format: String): String = "${c.server}/live/${account(c)}/$streamId.$format"
+
     fun movieUrl(c: PlaylistConfig, m: Movie): String =
         m.url.ifEmpty { "${c.server}/movie/${account(c)}/${m.streamId}.${m.ext.ifBlank { "mp4" }}" }
 

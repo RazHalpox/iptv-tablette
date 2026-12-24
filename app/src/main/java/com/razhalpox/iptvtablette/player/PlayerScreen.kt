@@ -79,6 +79,8 @@ import androidx.compose.material.icons.filled.FastRewind
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Bedtime
 import androidx.compose.material.icons.filled.GraphicEq
+import androidx.compose.material.icons.filled.FiberManualRecord
+import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.PictureInPictureAlt
 import androidx.compose.material.icons.filled.SwapHoriz
@@ -111,6 +113,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
@@ -151,7 +154,9 @@ import com.razhalpox.iptvtablette.ui.TextDim
 import com.razhalpox.iptvtablette.ui.formatDuration
 import com.razhalpox.iptvtablette.ui.formatTime
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 
 /** Formats de l'image : nom, et proportions imposées (null : l'image remplit l'écran à sa façon). */
@@ -196,7 +201,8 @@ fun PlayerScreen(vm: AppViewModel, request: PlayRequest) {
     var showMore by remember { mutableStateOf(false) } // « Plus de fonctions »
     var showSleep by remember { mutableStateOf(false) } // minuterie de veille
     var showDelay by remember { mutableStateOf(false) } // décalage du son
-    val dialogOpen by remember { androidx.compose.runtime.derivedStateOf { showTracks || showSubStyle || showPicture || showMore || showSleep || showDelay } }
+    var showRecord by remember { mutableStateOf(false) } // enregistrer la chaîne
+    val dialogOpen by remember { androidx.compose.runtime.derivedStateOf { showTracks || showSubStyle || showPicture || showMore || showSleep || showDelay || showRecord } }
     // Jauge affichée pendant le geste : 1 = volume, 2 = luminosité
     var gaugeType by remember { mutableIntStateOf(0) }
     var gaugeValue by remember { mutableFloatStateOf(0f) }
@@ -303,6 +309,13 @@ fun PlayerScreen(vm: AppViewModel, request: PlayRequest) {
     var techInfo by remember { mutableStateOf("") }
     var stoppedInBackground by remember { mutableStateOf(false) }
 
+    // Enregistrement en cours de cette chaîne (son identifiant)
+    val recordingId by remember(channel?.key) {
+        com.razhalpox.iptvtablette.data.Recordings.list
+            .map { l -> l.firstOrNull { it.channelKey == channel?.key && it.state == com.razhalpox.iptvtablette.data.Recording.State.RUNNING }?.id }
+            .distinctUntilChanged()
+    }.collectAsState(null)
+
     fun poke() {
         controlsVisible = true
         interaction = System.currentTimeMillis()
@@ -391,6 +404,10 @@ fun PlayerScreen(vm: AppViewModel, request: PlayRequest) {
             com.razhalpox.iptvtablette.ui.RemoteAction.TRACKS -> showTracks = true
             com.razhalpox.iptvtablette.ui.RemoteAction.FORMAT -> nextFormat()
             com.razhalpox.iptvtablette.ui.RemoteAction.SLEEP -> showSleep = true
+            com.razhalpox.iptvtablette.ui.RemoteAction.RECORD -> {
+                val id = recordingId
+                if (id != null) { com.razhalpox.iptvtablette.data.Recordings.stop(id); infoToast = "Enregistrement arrêté" } else if (live != null) showRecord = true
+            }
         }
     }
 
@@ -1105,7 +1122,7 @@ fun PlayerScreen(vm: AppViewModel, request: PlayRequest) {
     LaunchedEffect(vm.inPip) {
         if (vm.inPip) {
             controlsVisible = false; showList = false; showTracks = false; showSubStyle = false; showPicture = false
-            showMore = false; showSleep = false; showDelay = false; showEpgInfo = false; guideMode = false; stepMenu = false
+            showMore = false; showSleep = false; showDelay = false; showRecord = false; showEpgInfo = false; guideMode = false; stepMenu = false
         }
     }
 
@@ -1374,6 +1391,10 @@ fun PlayerScreen(vm: AppViewModel, request: PlayRequest) {
                             if (vod.subtitle.isNotBlank()) Text(vod.subtitle, color = Color(0xFFDDE3EA), fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         }
                     }
+                    if (recordingId != null) {
+                        Icon(Icons.Filled.FiberManualRecord, contentDescription = "Enregistrement en cours", tint = LiveRed, modifier = Modifier.size(20.dp))
+                        Text("REC", color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(start = 4.dp, end = 14.dp))
+                    }
                     if (videoInfo.isNotEmpty()) {
                         Text(
                             videoInfo, color = Color.Black, fontSize = 12.sp, fontWeight = FontWeight.Bold,
@@ -1604,6 +1625,10 @@ fun PlayerScreen(vm: AppViewModel, request: PlayRequest) {
         MoreMenu(
             listOfNotNull(
                 if (channel != null && p != null && vm.canStartOver(channel, p)) item(Icons.Filled.Replay, "Revoir depuis le début") { vm.playCatchup(channel, p) } else null,
+                if (channel != null) {
+                    if (recordingId != null) item(Icons.Filled.Stop, "Arrêter l'enregistrement") { doAction(com.razhalpox.iptvtablette.ui.RemoteAction.RECORD) }
+                    else item(Icons.Filled.FiberManualRecord, "Enregistrer") { showRecord = true }
+                } else null,
                 if (live != null) vm.previousChannel(channel)?.let { prev -> item(Icons.Filled.SwapHoriz, "Chaîne précédente", prev.name) { lastChannel() } } else null,
                 item(Icons.Filled.Bedtime, "Minuterie de veille", sleepLabel(vm, episode)) { showSleep = true },
                 item(Icons.Filled.GraphicEq, "Décalage du son", delayLabel(vm.audioDelayMs).takeIf { vm.audioDelayMs != 0 }) { showDelay = true },
@@ -1611,6 +1636,9 @@ fun PlayerScreen(vm: AppViewModel, request: PlayRequest) {
                 item(Icons.AutoMirrored.Filled.OpenInNew, "Ouvrir dans un autre lecteur") { openElsewhere() },
             ),
         ) { showMore = false; poke() }
+    }
+    if (showRecord && channel != null) {
+        com.razhalpox.iptvtablette.ui.RecordDialog(vm, channel, { infoToast = "$it · à retrouver dans TV en direct → Enregistrements" }) { showRecord = false; poke() }
     }
     if (showDelay) {
         SoundDelayDialog(vm.audioDelayMs, { vm.setAudioDelayPref(it); engine.setAudioDelay(vm.audioDelayMs) }) { showDelay = false; poke() }

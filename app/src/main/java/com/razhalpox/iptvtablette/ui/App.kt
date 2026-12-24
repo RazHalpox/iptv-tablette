@@ -57,6 +57,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -155,6 +156,8 @@ fun AppRoot(vm: AppViewModel) {
         // boîtier et n'affiche aucun contour de sélection.
         // Aussi sur l'écran d'ajout de playlist : un nouvel utilisateur bloqué là reçoit quand même les correctifs
         if ((screen is Screen.Main || screen is Screen.Setup) && vm.sortWizard == 0) UpdateDialog(vm)
+        val due by com.razhalpox.iptvtablette.data.Recordings.due.collectAsState()
+        due?.takeIf { !vm.inPip && it.stop > System.currentTimeMillis() }?.let { ReminderDialog(vm, it) { com.razhalpox.iptvtablette.data.Recordings.due.value = null } }
         if (leaveAsked) BottomNotice("Appuie encore sur Retour pour quitter")
         if (vm.sleepSoon && !vm.inPip) {
             BottomNotice(

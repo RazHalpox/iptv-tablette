@@ -17,7 +17,7 @@ object Backup {
     private val HARDWARE = setOf(
         "touche_guide", "touche_favoris", "autres_touches", "luminosite_lecteur", "desentrelacement", "vlc_materiel", "afr", "tampon",
         "moteur_direct", "moteur_vod", "moteur_par_chaine", "chaines_vlc", "chaines_vlc_bloquees", "opacite_guide", "taille_texte",
-        "confirmer_sortie", "image_dans_image", "demarrer_allumage", "demarrer_reveil", "son_logiciel", "image_logicielle", "sortie_son", "decalage_son",
+        "confirmer_sortie", "image_dans_image", "demarrer_allumage", "demarrer_reveil", "son_logiciel", "image_logicielle", "sortie_son", "decalage_son", "dossier_enregistrements",
     )
 
     /** Une sauvegarde lue et vérifiée. */

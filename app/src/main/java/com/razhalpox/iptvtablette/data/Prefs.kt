@@ -192,6 +192,25 @@ class Prefs(context: Context) {
         get() = sp.getBoolean("vlc_materiel", true)
         set(value) = sp.edit().putBoolean("vlc_materiel", value).apply()
 
+    // ----- Enregistrements et rappels -----
+    /** Dossier des enregistrements (vide : mémoire de l'appareil). */
+    var recordingDir: String
+        get() = sp.getString("dossier_enregistrements", "") ?: ""
+        set(value) = sp.edit().putString("dossier_enregistrements", value).apply()
+
+    /** Minutes enregistrées avant et après un programme du guide. */
+    var recordBefore: Int
+        get() = sp.getInt("enregistrer_avant", 2)
+        set(value) = sp.edit().putInt("enregistrer_avant", value).apply()
+    var recordAfter: Int
+        get() = sp.getInt("enregistrer_apres", 5)
+        set(value) = sp.edit().putInt("enregistrer_apres", value).apply()
+
+    /** Un rappel s'affiche tant de minutes avant le programme. */
+    var reminderMinutes: Int
+        get() = sp.getInt("rappel_minutes", 1)
+        set(value) = sp.edit().putInt("rappel_minutes", value).apply()
+
     // ----- Commandes tactiles -----
     /** Glisser vertical sur l'image : 0 = volume (droite) et luminosité (gauche), 1 = changer de chaîne */
     var swipeMode: Int

@@ -37,6 +37,7 @@ import androidx.compose.material.icons.filled.Build
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.DateRange
+import androidx.compose.material.icons.filled.FiberManualRecord
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.LockOpen
@@ -88,6 +89,7 @@ private enum class Section(val title: String, val icon: ImageVector) {
     EPG("Guide TV (EPG)", Icons.Filled.DateRange),
     APPEARANCE("Apparence", Icons.Filled.Palette),
     PLAYER("Lecteur", Icons.Filled.PlayCircle),
+    RECORDINGS("Enregistrements", Icons.Filled.FiberManualRecord),
     TOUCH("Commandes", Icons.Filled.TouchApp),
     PARENTAL("Contrôle parental", Icons.Filled.Lock),
     ADVANCED("Paramètres avancés", Icons.Filled.Build),
@@ -200,6 +202,7 @@ private fun SectionContent(vm: AppViewModel, section: Section) {
         Section.EPG -> EpgSection(vm)
         Section.APPEARANCE -> AppearanceSection(vm)
         Section.PLAYER -> PlayerSection(vm)
+        Section.RECORDINGS -> RecordingsSection(vm)
         Section.TOUCH -> TouchSection(vm)
         Section.PARENTAL -> ParentalSection(vm)
         Section.ADVANCED -> AdvancedSection(vm)
@@ -745,6 +748,37 @@ private fun PlayerSection(vm: AppViewModel) {
 
     Group("Sous-titres")
     SubtitleStyleControls(vm, showPreview = true)
+}
+
+@Composable
+private fun RecordingsSection(vm: AppViewModel) {
+    val context = LocalContext.current
+    Hint("Appui long sur une chaîne, puis « Enregistrer… », ou choisis un programme à venir dans le guide. Tu retrouves tout dans TV en direct → « Enregistrements ».")
+    Group("Où les ranger")
+    // Relu à chaque retour dans l'appli : une clé USB a pu être branchée
+    var places by remember { mutableStateOf(com.razhalpox.iptvtablette.data.RecordingPlace.all(context)) }
+    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { places = com.razhalpox.iptvtablette.data.RecordingPlace.all(context) }
+    val chosen = places.indexOfFirst { it.dir.path == vm.recordingDir }.coerceAtLeast(0)
+    SetChoice(
+        "Emplacement", "Compte environ 3 Go par heure en HD. Ils sont effacés si tu désinstalles l'appli.",
+        places.map { "${it.label} (${sizeLabel(it.free)} libres)" }, chosen,
+    ) { vm.setRecordingDirPref(places[it].dir.path) }
+    if (places.size == 1) Hint("Branche une clé USB ou un disque sur l'appareil pour pouvoir le choisir ici.")
+    Group("Programmes du guide")
+    SetStepper(
+        "Commencer avant", "Si le programme démarre en avance", if (vm.recordBefore == 0) "À l'heure" else "${vm.recordBefore} min",
+        { vm.setRecordBeforePref((vm.recordBefore - 1).coerceAtLeast(0)) }, { vm.setRecordBeforePref((vm.recordBefore + 1).coerceAtMost(30)) },
+    )
+    SetStepper(
+        "Continuer après", "Si le programme finit en retard", if (vm.recordAfter == 0) "À l'heure" else "${vm.recordAfter} min",
+        { vm.setRecordAfterPref((vm.recordAfter - 5).coerceAtLeast(0)) }, { vm.setRecordAfterPref((vm.recordAfter + 5).coerceAtMost(60)) },
+    )
+    Group("Rappels")
+    val steps = listOf(0, 1, 2, 5, 10, 15)
+    SetChoice(
+        "Me prévenir", null, steps.map { if (it == 0) "À l'heure" else "$it min avant" }, steps.indexOf(vm.reminderMinutes).coerceAtLeast(0),
+    ) { vm.setReminderMinutesPref(steps[it]) }
+    Hint("Un enregistrement compte comme une lecture chez ton fournisseur. L'appareil doit être allumé ou en veille, pas éteint.")
 }
 
 @Composable

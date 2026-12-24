@@ -23,6 +23,8 @@ import com.razhalpox.iptvtablette.data.PlayRequest
 import com.razhalpox.iptvtablette.data.PlaylistConfig
 import com.razhalpox.iptvtablette.data.Prefs
 import com.razhalpox.iptvtablette.data.Programme
+import com.razhalpox.iptvtablette.data.Recording
+import com.razhalpox.iptvtablette.data.Recordings
 import com.razhalpox.iptvtablette.data.Repository
 import com.razhalpox.iptvtablette.data.Series
 import com.razhalpox.iptvtablette.data.isFinished
@@ -52,6 +54,7 @@ enum class RemoteAction(val label: String) {
     TRACKS("Audio et sous-titres"),
     FORMAT("Format de l'image"),
     SLEEP("Minuterie de veille"),
+    RECORD("Enregistrer la chaîne"),
 }
 
 /** Retour dans l'appli : pas de nouvelle vérification si la dernière a moins de 10 minutes. */
@@ -94,6 +97,8 @@ enum class Tab(val label: String) {
 const val CAT_ALL = "__all"
 const val CAT_FAV = "__fav"
 const val CAT_RECENT = "__recent"
+/** Enregistrements et rappels, en tête de TV en direct dès qu'il y en a. */
+const val CAT_REC = "__rec"
 /** Préfixe des éléments « chaîne de la liste » pour le retour de la sélection (voir returnFocus). */
 const val FROM_LIVE = "live/"
 /** Même chose pour un épisode de la fiche série. */
@@ -153,6 +158,19 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         private set
     var recents by mutableStateOf(prefs.recents)
         private set
+    var recordingDir by mutableStateOf(prefs.recordingDir)
+        private set
+    fun setRecordingDirPref(v: String) { recordingDir = v; prefs.recordingDir = v }
+    var recordBefore by mutableStateOf(prefs.recordBefore)
+        private set
+    fun setRecordBeforePref(v: Int) { recordBefore = v; prefs.recordBefore = v }
+    var recordAfter by mutableStateOf(prefs.recordAfter)
+        private set
+    fun setRecordAfterPref(v: Int) { recordAfter = v; prefs.recordAfter = v }
+    var reminderMinutes by mutableStateOf(prefs.reminderMinutes)
+        private set
+    fun setReminderMinutesPref(v: Int) { reminderMinutes = v; prefs.reminderMinutes = v; Recordings.sync() }
+
     var liveFormat by mutableStateOf(prefs.liveFormat)
         private set
     var now by mutableLongStateOf(System.currentTimeMillis())
@@ -1104,6 +1122,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         }
         catalog = cat
         loadTrending()
+        openPendingChannel()
     }
 
     // ---------- Listes affichées ----------
@@ -1419,6 +1438,63 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         val list = channelsFor(ch.categoryId).ifEmpty { listOf(ch) }
         val i = list.indexOfFirst { it.key == ch.key }
         if (i >= 0) playChannel(list, i) else playChannel(listOf(ch), 0)
+    }
+
+    // ---------- Enregistrements et rappels ----------
+
+    /** Le fournisseur n'autorise qu'une lecture à la fois : enregistrer empêche alors de regarder une autre chaîne. */
+    val singleConnection: Boolean get() = account?.maxConnections?.trim() == "1"
+
+    /** Enregistre une chaîne de [start] à [stop] (dates en millisecondes). */
+    fun record(ch: Channel, title: String, start: Long, stop: Long, repeat: Recording.Repeat = Recording.Repeat.NEVER): Recording? {
+        val c = config ?: return null
+        return Recordings.plan(c, ch, title, start, stop, repeat)
+    }
+
+    /** Enregistre un programme du guide, avec les marges réglées avant et après. */
+    fun record(ch: Channel, p: Programme, repeat: Recording.Repeat = Recording.Repeat.NEVER): Recording? =
+        record(ch, p.title, maxOf(p.start - prefs.recordBefore * 60_000L, System.currentTimeMillis()), p.stop + prefs.recordAfter * 60_000L, repeat)
+
+    fun remind(ch: Channel, p: Programme) {
+        config?.let { Recordings.addReminder(it.cacheId(), ch, p) }
+    }
+
+    fun playRecording(r: Recording, from: String? = null) {
+        val day = formatDay(r.began).replaceFirstChar { it.uppercase() }
+        navigate(
+            Screen.Player(
+                PlayRequest.Vod(
+                    r.title, "${r.channelName} · $day, ${formatTime(r.began)}", android.net.Uri.fromFile(java.io.File(r.path)).toString(), "rec:${r.id}", r.logo,
+                )
+            ),
+            from,
+        )
+    }
+
+    fun deleteRecording(id: String) {
+        Recordings.delete(id)
+        removeContinue("rec:$id")
+    }
+
+    /** Chaîne à ouvrir dès que sa playlist est chargée (rappel). */
+    private var pendingChannel: String? = null
+
+    /** Ouvre une chaîne d'une playlist donnée, en changeant de playlist s'il le faut. */
+    fun watch(playlistId: String, channelKey: String) {
+        val i = playlists.indexOfFirst { it.cacheId() == playlistId }
+        if (i < 0) return
+        pendingChannel = channelKey
+        if (i != activeIndex) setActivePlaylist(i) else openPendingChannel()
+    }
+
+    private fun openPendingChannel() {
+        val ch = pendingChannel?.let { channelByKey[it] } ?: return
+        pendingChannel = null
+        while (stack.size > 1) back()
+        returnTo = null
+        val list = channelsFor(ch.categoryId).ifEmpty { listOf(ch) }
+        val at = list.indexOfFirst { it.key == ch.key }
+        if (at >= 0) playChannel(list, at) else playChannel(listOf(ch), 0)
     }
 
     // ---------- Minuterie de veille ----------
