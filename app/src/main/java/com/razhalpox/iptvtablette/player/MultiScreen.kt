@@ -295,9 +295,12 @@ private fun tileRects(n: Int, w: Float, h: Float, big: Int): List<Rect> {
         return List(n) { i -> if (i == big) fit(0f, 0f, w - side, h) else fit(w - side, top + slot * k++, side, slot) }
     }
     if (n == 2) return listOf(fit(0f, 0f, w / 2, h), fit(w / 2, 0f, w / 2, h))
+    // Deux rangées serrées, au milieu de l'écran
+    val tw = minOf(w / 2, h / 2 * 16f / 9f)
+    val th = tw * 9f / 16f
     return List(n) { i ->
-        val x = if (n == 3 && i == 2) w / 4 else (i % 2) * w / 2
-        fit(x, (i / 2) * h / 2, w / 2, h / 2)
+        val x = if (n == 3 && i == 2) (w - tw) / 2 else w / 2 - tw + (i % 2) * tw
+        fit(x, h / 2 - th + (i / 2) * th, tw, th)
     }
 }
 

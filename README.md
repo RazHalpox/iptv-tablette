@@ -11,9 +11,9 @@ L'interface s'adapte toute seule à l'appareil :
 
 ### Playlists
 - Connexion **Xtream Codes** ou **lien M3U**. Un lien `get.php?username=…` est converti automatiquement en Xtream.
-- Plusieurs playlists, User-Agent personnalisable, lien de guide TV personnalisé.
+- Plusieurs playlists, qu'on change d'un appui dans le menu (tablette et TV) et qu'on range dans l'ordre voulu. User-Agent personnalisable.
 - **Assistant de tri** des catégories et éditeur de catégories : ordre, masquage et filtre de mots (« Adulte », « XXX »…).
-- **Contrôle parental** par code PIN sur les catégories choisies.
+- **Contrôle parental** par code PIN, sur une catégorie entière ou une seule chaîne.
 
 ### Accueil
 - Carrousel des nouveautés, **Top 10** du moment, tendances TMDB présentes dans la playlist.
@@ -21,10 +21,23 @@ L'interface s'adapte toute seule à l'appareil :
 
 ### TV en direct et guide
 - Chaînes par catégorie avec le programme en cours et le suivant, affichées en **liste ou en vignettes**.
-- **Groupes personnalisés** et **renommage des catégories** par appui long.
-- **Guide TV** en grille (XMLTV, fichiers `.gz` acceptés) avec la barre « maintenant » et une opacité réglable sur TV.
+- **Appui long sur une chaîne** : favori, groupe personnalisé, enregistrer, renommer, masquer, verrouiller, décaler son guide ou prendre celui d'une autre chaîne.
+- **Appui long sur une catégorie** : renommer, trier (ordre du fournisseur, A à Z, les plus regardées), ranger ses chaînes à la main, masquer, verrouiller.
+- **Noms nettoyés** au choix (« FR - TF1 FHD » devient « TF1 FHD »).
+- **Guide TV** en grille (XMLTV, fichiers `.gz` acceptés) avec la barre « maintenant » et une opacité réglable sur TV. Un **deuxième guide** peut compléter le premier, et une chaîne sans programmes récupère ceux du guide qui portent le même nom.
+- **Rappels** : un programme à venir choisi dans le guide prévient à l'heure dite, dans l'appli ou par une notification.
 - **Replay** (catch-up) si le fournisseur le propose.
 - Rubrique **Sport** : matchs et courses du guide classés par discipline (foot, F1, endurance, moto, rugby, tennis, basket…), en direct ou à venir.
+
+### Enregistrements
+- Tout de suite, jusqu'à la fin du programme, depuis le guide, ou à l'heure de ton choix ; une fois, tous les jours ou toutes les semaines.
+- L'enregistrement continue quand on change de chaîne ou qu'on quitte l'appli, et reprend tout seul après une coupure.
+- Rangés dans la mémoire de l'appareil ou sur une clé USB, avec une marge réglable avant et après le programme. Compter environ 3 Go par heure en HD.
+- Ils se retrouvent dans **TV en direct → Enregistrements**. L'appareil doit rester allumé (ou en veille), et un enregistrement compte comme une lecture pour l'abonnement.
+
+### Multi-écrans
+- Jusqu'à **4 chaînes** en même temps. Le son est celui de l'écran entouré ; on peut agrandir un écran, changer sa chaîne ou le passer en plein écran.
+- Chaque chaîne compte comme une lecture : l'abonnement doit en autoriser autant à la fois.
 
 ### Films et séries
 - Fiches détaillées enrichies par **TMDB** : résumé, casting, bande-annonce.
@@ -37,7 +50,10 @@ L'interface s'adapte toute seule à l'appareil :
 
 ### Partout
 - **Favoris** (chaînes, films, séries) et **recherche** dans tout le catalogue, sans tenir compte des accents.
+- Recherche à la voix, et rappel des dernières recherches.
 - **Thèmes de couleur**, dont « Cosmos » aux couleurs du logo, et taille du texte réglable.
+- **Sauvegarde** de tous les réglages dans un fichier, ou envoi direct d'un appareil à l'autre sur le même Wi-Fi avec un code à 7 chiffres.
+- Ouverture automatique à l'allumage de l'appareil ou à la sortie de veille du boîtier, dernière chaîne au démarrage, deux appuis sur Retour pour quitter.
 
 ### Lecteur
 - Deux moteurs au choix, **ExoPlayer** et **VLC**. Le choix est mémorisé pour chaque chaîne, avec bascule automatique en cas de souci.
@@ -45,7 +61,10 @@ L'interface s'adapte toute seule à l'appareil :
 - **AFR** (fréquence d'image automatique) sur les boîtiers TV, avec ExoPlayer : l'écran passe en 24, 25, 50 ou 60 Hz selon la vidéo.
 - Zapping par glisser haut/bas ou à la télécommande, avec le guide accessible depuis la lecture.
 - Avance et retour de 10 s, 20 s, 30 s ou 1 min (pastille « 10 s » de la barre) : les appuis rapprochés s'additionnent, et on peut maintenir la flèche.
-- Choix de la piste audio et des sous-titres, format d'image (adapter / étirer / zoom).
+- Choix de la piste audio et des sous-titres, format d'image (adapter, étirer, zoom, 16:9, 4:3).
+- Bouton **« Plus de fonctions »** (⋮) : revoir depuis le début, enregistrer, multi-écrans, chaîne précédente, mettre en pause le direct, minuterie de veille, décalage du son, image dans l'image, ouvrir dans un autre lecteur.
+- Son **5.1 / 7.1** préféré au choix, Dolby et DTS envoyés à l'ampli ou décodés par l'appareil, décodage par l'appli si l'appareil bute sur une vidéo.
+- Touches de la télécommande à apprendre pour les fonctions les plus utiles, horloge permanente, durée d'affichage des commandes.
 
 ## Installer
 
@@ -70,6 +89,7 @@ Une mise à jour s'installe par-dessus l'ancienne version sans perdre les régla
 - Mettre `[nettoyage]` dans le message d'un commit supprime les anciennes versions publiées.
 - Workflow « Vérification du code » (`verif.yml`), à lancer à la main : contrôle Android Lint.
 - Workflow « Captures d'écran » (`captures.yml`), à lancer à la main : fait tourner l'appli sur trois appareils simulés (tablette, télé avec télécommande, téléphone) avec un faux fournisseur, et photographie les écrans. Les images sont dans le journal du workflow.
+  - `partie` ne rejoue que certains morceaux : `accueil`, `tv`, `sport`, `films`, `series`, `reprendre`, `recherche`, `reglages`, `coupure`, `maj`, `fins`, `sauts`, `chaines`, `confort`, `sauvegarde`, `enreg`, `multi`.
 - Workflow « menage » (`menage.yml`), à lancer à la main : supprime toutes les versions publiées sauf celle indiquée.
 
 ### Secrets GitHub nécessaires

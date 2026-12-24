@@ -35,9 +35,20 @@ def choisir(label, exact=False, wait=1.2, steps=26, index=0):
     return go(label, exact=exact, ok=True, wait=wait, steps=steps, index=index) if TV else tap(label, exact=exact, wait=wait, index=index)
 
 
+def trouver(label):
+    """Télécommande : va sur une ligne de la liste, plus haut ou plus bas."""
+    for sens in ("up", "down"):
+        for _ in range(8):
+            if find(label):
+                return go(label, steps=16)
+            key(sens, sens, sens, wait=0.25)
+    print("ligne introuvable :", label, flush=True)
+    return False
+
+
 def appui_long(label, wait=1.2):
     if TV:
-        ok = go(label)
+        ok = trouver(label)
         sh("input keyevent --longpress 23")
         time.sleep(wait)
         return ok
@@ -162,9 +173,7 @@ def essai_chaines():
         (key("down", "down", "down") if TV else scroll(0.3))
     dit("guide retrouvé par le nom (Dix HD)", True, vu("Retrouvé par le nom"))
     shot("ch_guide_par_nom", 0)
-    if TV:
-        go("Une FHD", steps=20)
-    else:
+    if not TV:
         remonter("Une FHD")
     # Renommer
     appui_long("Une FHD")
