@@ -60,7 +60,7 @@ import java.util.Calendar
 @Composable
 fun SportScreen(vm: AppViewModel) {
     // Recalcul quand le guide ou les verrous changent, et chaque minute pour « en direct »
-    val events by produceState<List<SportEvent>?>(null, vm.epg, vm.catalog, vm.catLocked, vm.parentalUnlocked, vm.parentalPin, vm.now / 60_000) {
+    val events by produceState<List<SportEvent>?>(null, vm.epg, vm.catalog, vm.catLocked, vm.parentalUnlocked, vm.parentalPin, vm.channelPrefs, vm.now / 60_000) {
         value = withContext(Dispatchers.Default) { vm.sportEvents() }
     }
     var filter by rememberSaveable { mutableStateOf<String?>(null) }

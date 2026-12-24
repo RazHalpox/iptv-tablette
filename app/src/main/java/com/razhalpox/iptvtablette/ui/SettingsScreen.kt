@@ -45,6 +45,7 @@ import androidx.compose.material.icons.filled.PlayCircle
 import androidx.compose.material.icons.filled.RadioButtonUnchecked
 import androidx.compose.material.icons.filled.TouchApp
 import androidx.compose.material.icons.filled.Tune
+import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material3.Button
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -72,6 +73,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
+import com.razhalpox.iptvtablette.Autostart
 import com.razhalpox.iptvtablette.R
 import java.text.Normalizer
 import java.text.SimpleDateFormat
@@ -90,7 +94,9 @@ private enum class Section(val title: String, val icon: ImageVector) {
     ABOUT("À propos", Icons.Filled.Info),
 }
 
-private val HOURS = listOf(6, 12, 24, 48)
+private val HOURS = listOf(0, 6, 12, 24, 48)
+/** « 12 h » ; 0 : à chaque lancement de l'appli. */
+private fun hoursLabel(h: Int) = if (h == 0) "À chaque lancement" else "$h h"
 private val PAST_DAYS = listOf(1, 2, 3, 5, 7)
 private val fullDate = SimpleDateFormat("dd/MM/yyyy 'à' HH:mm", Locale.FRANCE)
 
@@ -204,7 +210,7 @@ private fun SectionContent(vm: AppViewModel, section: Section) {
 // ======================= Briques communes =======================
 
 @Composable
-private fun Group(title: String) {
+internal fun Group(title: String) {
     Text(
         title, color = AccentBright, fontSize = 19.sp, fontWeight = FontWeight.SemiBold,
         modifier = Modifier.padding(top = 22.dp, bottom = 6.dp),
@@ -212,7 +218,7 @@ private fun Group(title: String) {
 }
 
 @Composable
-private fun Hint(text: String) {
+internal fun Hint(text: String) {
     Text(text, color = Color(0xFFC9D1DC), fontSize = 14.sp, lineHeight = 20.sp)
 }
 
@@ -259,7 +265,7 @@ private fun SetChoice(title: String, subtitle: String?, options: List<String>, s
 }
 
 @Composable
-private fun SetAction(title: String, subtitle: String? = null, danger: Boolean = false, onClick: () -> Unit) {
+internal fun SetAction(title: String, subtitle: String? = null, danger: Boolean = false, onClick: () -> Unit) {
     Row(
         Modifier
             .fillMaxWidth()
@@ -274,6 +280,26 @@ private fun SetAction(title: String, subtitle: String? = null, danger: Boolean =
             if (subtitle != null) Text(subtitle, color = Color(0xFFC9D1DC), fontSize = 14.sp, lineHeight = 20.sp, modifier = Modifier.padding(top = 2.dp))
         }
         Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null, tint = Color.White)
+    }
+}
+
+/** Réglage qu'on change pas à pas (− valeur +). */
+@Composable
+private fun SetStepper(title: String, subtitle: String?, value: String, onMinus: () -> Unit, onPlus: () -> Unit) {
+    val text: @Composable (Modifier) -> Unit = { m ->
+        Column(m) {
+            Text(title, fontSize = 18.sp, lineHeight = 24.sp, fontWeight = FontWeight.SemiBold, color = Color.White)
+            if (subtitle != null) Text(subtitle, color = Color(0xFFC9D1DC), fontSize = 14.sp, lineHeight = 20.sp, modifier = Modifier.padding(top = 2.dp))
+        }
+    }
+    val frame = Modifier.fillMaxWidth().padding(vertical = 3.dp).card(16.dp).padding(horizontal = 22.dp, vertical = 16.dp)
+    if (LocalIsPhone.current) Column(frame) {
+        text(Modifier)
+        Stepper(value, onMinus, onPlus, Modifier.padding(top = 12.dp))
+    } else Row(frame, verticalAlignment = Alignment.CenterVertically) {
+        text(Modifier.weight(1f))
+        Spacer(Modifier.width(16.dp))
+        Stepper(value, onMinus, onPlus)
     }
 }
 
@@ -301,15 +327,60 @@ private fun ConfirmDialog(title: String, text: String, confirm: String, onConfir
 
 @Composable
 private fun GeneralSection(vm: AppViewModel) {
+    val context = LocalContext.current
+    val isTv = LocalIsTv.current
+    // Droit de s'ouvrir toute seule : relu en revenant de la page d'Android où on le donne
+    var allowed by remember { mutableStateOf(Autostart.allowed(context)) }
+    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { allowed = Autostart.allowed(context) }
+    var askRight by remember { mutableStateOf(false) }
+    var noPage by remember { mutableStateOf(false) }
+
+    Group("Démarrage")
     SetSwitch(
         "Démarrer sur la dernière chaîne regardée",
         "Au lancement de Lunar TV, la dernière chaîne s'ouvre directement.",
         vm.startOnLastChannel,
     ) { vm.setStartOnLastChannelPref(it) }
+    SetSwitch("Ouvrir Lunar TV quand l'appareil s'allume", null, vm.startOnBoot) { vm.setStartOnBootPref(it); if (it && !allowed) askRight = true }
+    if (isTv) {
+        SetSwitch(
+            "Ouvrir Lunar TV quand le boîtier sort de veille", null, vm.startOnWake,
+        ) { vm.setStartOnWakePref(it); if (it && !allowed) askRight = true }
+    }
+    if ((vm.startOnBoot || vm.startOnWake) && !allowed) {
+        SetAction("Autorisation manquante", "Sans elle, Android empêche Lunar TV de s'ouvrir toute seule. Choisis cette ligne pour la donner.", danger = true) { askRight = true }
+    }
+    SetSwitch("Deux appuis sur Retour pour quitter", "Évite de fermer l'appli par erreur depuis l'accueil", vm.confirmExit) { vm.setConfirmExitPref(it) }
+    if (remember { com.razhalpox.iptvtablette.player.pipSupported(context) }) {
+        SetSwitch(
+            "Continuer dans une petite fenêtre", "Touche Accueil pendant la lecture : la vidéo reste affichée par-dessus les autres applis.", vm.pipOnHome,
+        ) { vm.setPipOnHomePref(it) }
+    }
+    if (askRight) {
+        NxDialog(
+            onDismissRequest = { askRight = false }, title = { Text("Une autorisation à donner") },
+            text = {
+                Text(
+                    if (noPage) "Cet appareil ne propose pas ce réglage : Android ne laissera pas Lunar TV s'ouvrir toute seule."
+                    else "Pour s'ouvrir toute seule, Lunar TV a besoin du droit « Afficher par-dessus les autres applis ». Sur la page qui s'ouvre, choisis Lunar TV puis active-le.",
+                    lineHeight = 22.sp,
+                )
+            },
+            confirmButton = {
+                TextButton(modifier = Modifier.initialFocus().focusRing(100.dp), onClick = {
+                    if (noPage) { askRight = false; noPage = false }
+                    else if (Autostart.askPermission(context)) askRight = false else noPage = true
+                }) { Text(if (noPage) "Fermer" else "Ouvrir la page") }
+            },
+            dismissButton = if (noPage) null else { { TextButton(modifier = Modifier.focusRing(100.dp), onClick = { askRight = false }) { Text("Plus tard") } } },
+        )
+    }
+
+    Group("Playlist")
     SetChoice(
         "Mise à jour automatique de la playlist",
         "La liste des chaînes, films et séries est retéléchargée après ce délai.",
-        HOURS.map { "$it h" }, HOURS.indexOf(vm.playlistUpdateHours).coerceAtLeast(0),
+        HOURS.map { hoursLabel(it) }, HOURS.indexOf(vm.playlistUpdateHours).coerceAtLeast(0),
     ) { vm.setPlaylistUpdateHoursPref(HOURS[it]) }
     SetAction("Mettre à jour la playlist maintenant") { vm.refresh(force = true) }
     // Fichiers laissés par l'ancienne fonction de téléchargement : effaçables d'un geste
@@ -320,6 +391,7 @@ private fun GeneralSection(vm: AppViewModel) {
             oldSize = vm.oldDownloadsSize()
         }
     }
+    BackupSettings(vm)
 }
 
 /** État du compte, envoyé en anglais par le fournisseur. */
@@ -395,6 +467,7 @@ private fun PlaylistsSection(vm: AppViewModel) {
                 if (!active) Button(modifier = Modifier.focusRing(100.dp), onClick = { vm.setActivePlaylist(i) }) { Text("Activer") }
                 if (active) Button(modifier = Modifier.focusRing(100.dp), onClick = { vm.refresh(force = true) }, enabled = vm.loadingMessage == null) { Text("Mettre à jour") }
                 OutlinedButton(modifier = Modifier.focusRing(100.dp), onClick = { vm.error = null; vm.navigate(Screen.Setup(i)) }) { Text("Modifier") }
+                if (i > 0) OutlinedButton(modifier = Modifier.focusRing(100.dp), onClick = { vm.movePlaylist(i, -1) }) { Text("Monter") }
                 TextButton(modifier = Modifier.focusRing(100.dp), onClick = { toDelete = i }) { Text("Supprimer", color = LiveRed) }
             }
         }
@@ -403,6 +476,15 @@ private fun PlaylistsSection(vm: AppViewModel) {
     SetAction("Ajouter une liste de lecture", "Xtream Codes ou lien M3U") { vm.error = null; vm.navigate(Screen.Setup(-1)) }
     SetAction("Trier les catégories de cette playlist", "Bilan de la playlist, puis ce que tu gardes en TV, films et séries") { vm.sortWizard = 1 }
 
+    Group("Chaînes")
+    SetSwitch(
+        "Nettoyer les noms des chaînes", "« FR| TF1 FHD » devient « TF1 FHD ». Un nom que tu as choisi toi-même n'est pas touché.", vm.cleanNames,
+    ) { vm.setCleanNamesPref(it) }
+    var showHidden by remember { mutableStateOf(false) }
+    val hidden = remember(vm.channelPrefs, vm.catalog) { vm.hiddenChannels() }
+    if (hidden.isNotEmpty()) SetAction("Chaînes masquées (${hidden.size})", "Pour les afficher à nouveau") { showHidden = true }
+    if (showHidden && hidden.isNotEmpty()) HiddenChannelsDialog(vm, hidden) { showHidden = false }
+
     if (toDelete >= 0) {
         val name = vm.playlists.getOrNull(toDelete)?.displayName() ?: ""
         ConfirmDialog(
@@ -410,6 +492,46 @@ private fun PlaylistsSection(vm: AppViewModel) {
             onConfirm = { vm.deletePlaylist(toDelete) }, onDismiss = { toDelete = -1 },
         )
     }
+}
+
+@Composable
+private fun HiddenChannelsDialog(vm: AppViewModel, channels: List<com.razhalpox.iptvtablette.data.Channel>, onDismiss: () -> Unit) {
+    NxDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Chaînes masquées") },
+        text = {
+            Column {
+                Text("Choisis une chaîne pour l'afficher à nouveau.", color = TextDim, fontSize = 14.sp, modifier = Modifier.padding(bottom = 8.dp))
+                LazyColumn(Modifier.weight(1f, fill = false)) {
+                    items(channels, key = { it.key }) { ch ->
+                        Row(
+                            Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(12.dp))
+                                .clickable { vm.setChannelHidden(ch.key, false) }
+                                .padding(horizontal = 10.dp, vertical = 9.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            ChannelLogo(ch.logo, ch.name, 38.dp)
+                            Spacer(Modifier.width(12.dp))
+                            Text(ch.name, color = Color.White, fontSize = 16.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                            Icon(Icons.Filled.Visibility, contentDescription = "Afficher", tint = AccentBright)
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = { TextButton(modifier = Modifier.initialFocus().focusRing(100.dp), onClick = onDismiss) { Text("Fermer") } },
+        dismissButton = { TextButton(modifier = Modifier.focusRing(100.dp), onClick = { vm.showAllChannels(); onDismiss() }) { Text("Tout réafficher") } },
+    )
+}
+
+/** « + 1 h 30 », « − 30 min », « Aucun ». */
+internal fun shiftLabel(minutes: Int): String {
+    if (minutes == 0) return "Aucun"
+    val m = kotlin.math.abs(minutes)
+    val t = if (m < 60) "$m min" else "${m / 60} h" + if (m % 60 == 0) "" else " ${m % 60}"
+    return (if (minutes > 0) "+ " else "− ") + t
 }
 
 @Composable
@@ -425,8 +547,9 @@ private fun EpgSection(vm: AppViewModel) {
     )
     Group("Source")
     var epg by rememberSaveable(vm.config) { mutableStateOf(c?.epgUrl ?: "") }
+    var epg2 by rememberSaveable(vm.config) { mutableStateOf(c?.epgUrl2 ?: "") }
     val kb = androidx.compose.ui.platform.LocalSoftwareKeyboardController.current
-    val save = { kb?.hide(); vm.updateUserAgentAndEpg(c?.userAgent ?: "", epg.trim()); vm.refreshEpg() }
+    val save = { kb?.hide(); vm.updateUserAgentAndEpg(c?.userAgent ?: "", epg.trim(), epg2.trim()); vm.refreshEpg() }
     OutlinedTextField(
         keyboardOptions = techKeyboard(uri = true),
         keyboardActions = androidx.compose.foundation.text.KeyboardActions(onDone = { save() }),
@@ -434,7 +557,20 @@ private fun EpgSection(vm: AppViewModel) {
         label = { Text("Lien du guide TV (vide = celui du fournisseur)") },
         singleLine = true, modifier = Modifier.okShowsKeyboard().fillMaxWidth(),
     )
-    SaveButton("Enregistrer la source") { save() }
+    OutlinedTextField(
+        keyboardOptions = techKeyboard(uri = true),
+        keyboardActions = androidx.compose.foundation.text.KeyboardActions(onDone = { save() }),
+        value = epg2, onValueChange = { epg2 = it },
+        label = { Text("Deuxième guide TV (facultatif)") },
+        singleLine = true, modifier = Modifier.okShowsKeyboard().fillMaxWidth(),
+    )
+    Hint("Le deuxième guide complète le premier, pour les chaînes qui n'y sont pas.")
+    SaveButton("Enregistrer les sources") { save() }
+    Group("Horaires")
+    SetStepper(
+        "Décaler tout le guide", "Si tous les programmes sont annoncés une heure trop tôt ou trop tard. Pour une seule chaîne : appui long dessus.",
+        shiftLabel(vm.channelPrefs.guideShift), { vm.setGuideShift(vm.channelPrefs.guideShift - 30) }, { vm.setGuideShift(vm.channelPrefs.guideShift + 30) },
+    )
     Group("Conservation et mise à jour")
     SetChoice(
         "Jours passés à garder",
@@ -443,7 +579,7 @@ private fun EpgSection(vm: AppViewModel) {
     ) { vm.setEpgPastDaysPref(PAST_DAYS[it]) }
     SetChoice(
         "Mise à jour automatique du guide", null,
-        HOURS.map { "$it h" }, HOURS.indexOf(vm.epgUpdateHours).coerceAtLeast(0),
+        HOURS.map { hoursLabel(it) }, HOURS.indexOf(vm.epgUpdateHours).coerceAtLeast(0),
     ) { vm.setEpgUpdateHoursPref(HOURS[it]) }
     SetAction("Mettre à jour le guide maintenant") { vm.refreshEpg() }
     SetAction("Effacer le guide", "Supprime le guide enregistré sur cet appareil", danger = true) { vm.clearEpgCache() }
@@ -517,6 +653,25 @@ private fun PlayerSection(vm: AppViewModel) {
         "« Si VO » : sous-titres français seulement quand l'audio n'est pas en français (idéal pour la VOSTFR).",
         listOf("Comme le fichier", "Désactivés", "Français", "Français si VO"), vm.subtitleMode,
     ) { vm.setSubtitleModePref(it) }
+    Group("Pendant la lecture")
+    SetChoice(
+        "Masquer les commandes après", null,
+        PANEL_SECONDS.map { "$it s" }, PANEL_SECONDS.indexOf(vm.panelSeconds).coerceAtLeast(0),
+    ) { vm.setPanelSecondsPref(PANEL_SECONDS[it]) }
+    SetSwitch("Horloge", "L'heure reste affichée en haut à droite de l'image", vm.playerClock) { vm.setPlayerClockPref(it) }
+    Group("Son")
+    SetSwitch(
+        "Préférer le son multicanal", "Choisit la piste 5.1 ou 7.1 quand il y en a une dans la bonne langue (barre de son, ampli)", vm.preferSurround,
+    ) { vm.setPreferSurroundPref(it) }
+    SetChoice(
+        "Dolby et DTS",
+        "« Vers l'ampli » envoie le son tel quel à une barre de son ou un ampli qui sait le lire. « Décodé ici » évite les coupures si le tien n'y arrive pas.",
+        listOf("Automatique", "Vers l'ampli", "Décodé ici"), vm.soundOutput.coerceIn(0, 2),
+    ) { vm.setSoundOutputPref(it) }
+    SetStepper(
+        "Décalage du son", "Voix en avance sur les lèvres : +. Voix en retard : −. Se change aussi pendant la lecture.",
+        com.razhalpox.iptvtablette.player.delayLabel(vm.audioDelayMs), { vm.setAudioDelayPref(vm.audioDelayMs - 50) }, { vm.setAudioDelayPref(vm.audioDelayMs + 50) },
+    )
     Group("Guide TV")
     run {
         val steps = listOf(100, 90, 80, 70, 60, 50)
@@ -566,6 +721,12 @@ private fun PlayerSection(vm: AppViewModel) {
         "À désactiver seulement si l'image reste noire ou saccade avec VLC (utilise plus la batterie).",
         vm.vlcHardware,
     ) { vm.setVlcHardwarePref(it) }
+    SetSwitch(
+        "Son décodé par l'appli avec ExoPlayer", "À essayer si une chaîne n'a pas de son, ou un son qui grésille.", vm.softAudio,
+    ) { vm.setSoftAudioPref(it) }
+    SetSwitch(
+        "Image décodée par l'appli avec ExoPlayer", "À essayer si l'image reste noire ou verte. Demande plus de puissance : à éviter en 4K.", vm.softVideo,
+    ) { vm.setSoftVideoPref(it) }
 
     Group("Flux")
     SetChoice(
@@ -579,7 +740,7 @@ private fun PlayerSection(vm: AppViewModel) {
     ) { vm.setBufferSizePref(it) }
     SetChoice(
         "Format d'image par défaut", null,
-        listOf("Adapter", "Étirer", "Zoom"), vm.defaultResize.coerceIn(0, 2),
+        listOf("Adapter", "Étirer", "Zoom", "16:9", "4:3"), vm.defaultResize.coerceIn(0, 4),
     ) { vm.setDefaultResizePref(it) }
 
     Group("Sous-titres")
@@ -595,6 +756,7 @@ private fun TouchSection(vm: AppViewModel) {
 @Composable
 private fun RemoteSettings(vm: AppViewModel) {
     var learning by remember { mutableStateOf(0) } // 1 = Guide, 2 = Favoris
+    var other by remember { mutableStateOf<RemoteAction?>(null) } // autre action dont on apprend la touche
     SetAction(
         "Touche Guide",
         if (vm.guideKeyCode != 0) "Apprise : ${keyName(vm.guideKeyCode)} · ouvre le guide TV"
@@ -613,7 +775,18 @@ private fun RemoteSettings(vm: AppViewModel) {
             onDismiss = { learning = 0 },
         )
     }
+    other?.let { a ->
+        KeyLearnDialog(
+            title = "${a.label} : appuie sur la touche", onKey = { code -> vm.setOtherKey(a, code); other = null },
+            onReset = { vm.setOtherKey(a, 0); other = null }, onDismiss = { other = null }, resetLabel = "Aucune touche",
+        )
+    }
     SeekStepChoice(vm, "Saut avant / arrière (◀ ▶)", "Pour les films, séries et replays : flèches gauche et droite pendant la lecture. Se change aussi dans les commandes du lecteur.")
+    Group("Autres touches")
+    Hint("Les touches de couleur ou celles qui ne servent à rien peuvent lancer une fonction pendant la lecture.")
+    RemoteAction.entries.forEach { a ->
+        SetAction(a.label, vm.otherKeys[a.name]?.let { "Apprise : ${keyName(it)}" } ?: "Aucune touche") { other = a }
+    }
     Group("Rappel des touches pendant la lecture")
     Hint(
         "En direct :\n" +
@@ -758,7 +931,7 @@ private fun AdvancedSection(vm: AppViewModel) {
     var confirmClear by remember { mutableStateOf(false) }
     Group("Connexion")
     val kb = androidx.compose.ui.platform.LocalSoftwareKeyboardController.current
-    val save = { kb?.hide(); vm.updateUserAgentAndEpg(ua.trim(), c?.epgUrl ?: "") }
+    val save = { kb?.hide(); vm.updateUserAgentAndEpg(ua.trim(), c?.epgUrl ?: "", c?.epgUrl2 ?: "") }
     OutlinedTextField(
         keyboardOptions = techKeyboard(uri = false),
         keyboardActions = androidx.compose.foundation.text.KeyboardActions(onDone = { save() }),
@@ -836,7 +1009,7 @@ private fun keyName(code: Int): String =
 
 /** Fenêtre qui attend l'appui sur une touche de la télécommande pour l'apprendre. */
 @Composable
-private fun KeyLearnDialog(title: String, onKey: (Int) -> Unit, onReset: () -> Unit, onDismiss: () -> Unit) {
+private fun KeyLearnDialog(title: String, onKey: (Int) -> Unit, onReset: () -> Unit, onDismiss: () -> Unit, resetLabel: String = "Revenir à la touche standard") {
     val focus = remember { androidx.compose.ui.focus.FocusRequester() }
     var last by remember { mutableStateOf<Int?>(null) }
     LaunchedEffect(Unit) {
@@ -879,7 +1052,7 @@ private fun KeyLearnDialog(title: String, onKey: (Int) -> Unit, onReset: () -> U
                 last?.let { Text("Touche reçue : ${keyName(it)} (non utilisable)", color = TextDim, fontSize = 13.sp, modifier = Modifier.padding(top = 8.dp)) }
             }
         },
-        confirmButton = { TextButton(onClick = onReset, modifier = Modifier.focusRing(20.dp)) { Text("Revenir à la touche standard") } },
+        confirmButton = { TextButton(onClick = onReset, modifier = Modifier.focusRing(20.dp)) { Text(resetLabel) } },
         dismissButton = { TextButton(onClick = onDismiss, modifier = Modifier.focusRing(20.dp)) { Text("Annuler") } },
     )
 }

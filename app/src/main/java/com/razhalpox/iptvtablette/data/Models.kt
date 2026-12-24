@@ -11,12 +11,14 @@ data class PlaylistConfig(
     val m3uUrl: String = "",
     val epgUrl: String = "",
     val userAgent: String = "",
+    /** Deuxième guide TV, pour les chaînes absentes du premier. */
+    val epgUrl2: String = "",
 ) {
     val isXtream get() = type == "xtream"
 
     fun toJson(): String = JSONObject()
         .put("type", type).put("name", name).put("server", server).put("user", user).put("pass", pass)
-        .put("m3uUrl", m3uUrl).put("epgUrl", epgUrl).put("userAgent", userAgent)
+        .put("m3uUrl", m3uUrl).put("epgUrl", epgUrl).put("userAgent", userAgent).put("epgUrl2", epgUrl2)
         .toString()
 
     /** Identifiant stable pour nommer les fichiers de cache. */
@@ -47,6 +49,7 @@ data class PlaylistConfig(
                     m3uUrl = o.optString("m3uUrl"),
                     epgUrl = o.optString("epgUrl"),
                     userAgent = o.optString("userAgent"),
+                    epgUrl2 = o.optString("epgUrl2"),
                 )
             } catch (e: Exception) {
                 null
@@ -76,6 +79,8 @@ data class Channel(
     val url: String,            // vide pour Xtream (URL construite à la volée)
     val hasArchive: Boolean,
     val archiveDays: Int,
+    /** Nom donné par le fournisseur ([name] peut avoir été changé dans l'appli). */
+    val rawName: String = name,
 )
 
 data class Movie(

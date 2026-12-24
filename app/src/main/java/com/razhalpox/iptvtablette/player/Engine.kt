@@ -32,7 +32,8 @@ class EngineCallbacks {
     var onTracksChanged: () -> Unit = {}
 }
 
-class TrackItem(val label: String, val selected: Boolean, val isText: Boolean, val ref: Any)
+/** [channels] : nombre de canaux d'une piste audio (0 si inconnu). */
+class TrackItem(val label: String, val selected: Boolean, val isText: Boolean, val ref: Any, val channels: Int = 0)
 
 /** Un moteur de lecture : ExoPlayer (rapide) ou VLC (lit presque tout, désentrelace le 1080i). */
 interface Engine {
@@ -60,6 +61,10 @@ interface Engine {
     fun select(t: TrackItem)
     fun disableText()
     fun isTextDisabled(): Boolean
+    /** Décalage du son en millisecondes (positif : le son arrive plus tard que l'image). */
+    fun setAudioDelay(ms: Int)
+    /** Volume de cette lecture seule (0 = muet, 1 = normal). */
+    fun setVolume(v: Float)
     fun techInfo(): String
     /** Images affichées et perdues depuis le début (0, 0 si inconnu). */
     fun frameStats(): Pair<Long, Long>
@@ -74,10 +79,11 @@ interface Engine {
 // ExoPlayer
 // ======================================================================
 
-class ExoEngine(context: Context, userAgent: String, bufferSize: Int) : Engine {
+class ExoEngine(context: Context, userAgent: String, options: PlayerOptions) : Engine {
     override val label = "ExoPlayer"
     override val callbacks = EngineCallbacks()
-    private val player = PlayerFactory.build(context, userAgent, bufferSize)
+    private var sink: DelayedAudioSink? = null
+    private val player = PlayerFactory.build(context, userAgent, options) { sink = it }
     private var released = false
     override val paused: Boolean get() = !released && !player.playWhenReady
     private var decoderName = ""
@@ -165,7 +171,7 @@ class ExoEngine(context: Context, userAgent: String, bufferSize: Int) : Engine {
     override val videoHeight: Int get() = if (released) 0 else player.videoSize.height
 
     override fun audioTracks() = if (released) emptyList() else
-        TrackHelper.options(player, C.TRACK_TYPE_AUDIO).map { TrackItem(it.label, it.selected, false, it) }
+        TrackHelper.options(player, C.TRACK_TYPE_AUDIO).map { TrackItem(it.label, it.selected, false, it, it.channels) }
 
     override fun textTracks() = if (released) emptyList() else
         TrackHelper.options(player, C.TRACK_TYPE_TEXT).map { TrackItem(it.label, it.selected, true, it) }
@@ -177,6 +183,9 @@ class ExoEngine(context: Context, userAgent: String, bufferSize: Int) : Engine {
 
     override fun disableText() { if (!released) TrackHelper.disable(player, C.TRACK_TYPE_TEXT) }
     override fun isTextDisabled() = !released && TrackHelper.isDisabled(player, C.TRACK_TYPE_TEXT)
+
+    override fun setAudioDelay(ms: Int) { sink?.delayUs = ms * 1000L }
+    override fun setVolume(v: Float) { if (!released) player.volume = v }
 
     override fun techInfo(): String = buildString {
         appendLine("Lecteur : ExoPlayer")
@@ -244,7 +253,8 @@ class VlcEngine(
     bufferSize: Int,
     private val hardware: Boolean,
     private val deinterlace: Int,
-    private val sharpen: Int,
+    private val passthrough: Boolean,
+    private var audioDelayMs: Int,
 ) : Engine {
     /** Le désentrelacement exige que l'image passe par VLC (le filtre de netteté n'existe pas dans VLC Android). */
     private val needsFilters = deinterlace > 0
@@ -292,6 +302,8 @@ class VlcEngine(
             }
         }
         mp = MediaPlayer(libVlc)
+        // Dolby et DTS vers l'ampli : seulement si la prise HDMI annonce qu'elle les accepte
+        if (passthrough) mp.setAudioDigitalOutputEnabled(true)
         mp.setEventListener { ev ->
             if (released) return@setEventListener
             when (ev.type) {
@@ -310,6 +322,8 @@ class VlcEngine(
     private fun fireReady() {
         if (readyFired) return
         readyFired = true
+        // VLC n'accepte le décalage qu'une fois le son lancé, et l'oublie à chaque nouvelle vidéo
+        if (audioDelayMs != 0) mp.setAudioDelay(audioDelayMs * 1000L)
         callbacks.onBuffering(false)
         callbacks.onReady()
         callbacks.onVideoHeight(videoHeight)
@@ -430,6 +444,13 @@ class VlcEngine(
     }
 
     override fun isTextDisabled() = !released && mp.spuTrack < 0
+
+    override fun setAudioDelay(ms: Int) {
+        audioDelayMs = ms
+        if (!released && readyFired) mp.setAudioDelay(ms * 1000L)
+    }
+
+    override fun setVolume(v: Float) { if (!released) mp.setVolume((v * 100).toInt()) }
 
     /** L'AFR n'est pas utilisé avec VLC (changer la fréquence de l'écran pendant sa lecture n'est pas sûr). */
     override fun videoFrameRate(): Float = 0f

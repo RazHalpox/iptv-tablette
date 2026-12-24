@@ -4,6 +4,7 @@ import android.content.Context
 import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
 import androidx.media3.common.Format
+import androidx.media3.common.MimeTypes
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.common.TrackSelectionOverride
@@ -13,6 +14,9 @@ import androidx.media3.datasource.DefaultHttpDataSource
 import androidx.media3.exoplayer.DefaultLoadControl
 import androidx.media3.exoplayer.DefaultRenderersFactory
 import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.exoplayer.audio.AudioSink
+import androidx.media3.exoplayer.audio.ForwardingAudioSink
+import androidx.media3.exoplayer.mediacodec.MediaCodecSelector
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.media3.extractor.DefaultExtractorsFactory
 import androidx.media3.extractor.ts.DefaultTsPayloadReaderFactory
@@ -23,10 +27,43 @@ import androidx.media3.ui.SubtitleView
 import com.razhalpox.iptvtablette.data.SubtitleStyle
 import java.util.Locale
 
+/** Réglages du lecteur au moment où il est créé. [buffer] : 0 petit, 1 moyen, 2 grand. */
+class PlayerOptions(
+    val buffer: Int = 1,
+    /** Son décodé par l'appli (FFmpeg) plutôt que par l'appareil. */
+    val softAudio: Boolean = false,
+    /** Image décodée par le processeur plutôt que par la puce vidéo. */
+    val softVideo: Boolean = false,
+    /** Dolby et DTS envoyés tels quels à l'ampli, s'il les accepte. */
+    val passthrough: Boolean = true,
+    val audioDelayMs: Int = 0,
+)
+
+/**
+ * Sortie son avec un décalage réglable : le lecteur cale l'image sur l'heure annoncée par le son, il suffit donc
+ * d'annoncer une heure décalée. Elle permet aussi de refuser le son brut (Dolby, DTS), qui est alors décodé ici.
+ */
+class DelayedAudioSink(sink: AudioSink, private val passthrough: Boolean, delayMs: Int) : ForwardingAudioSink(sink) {
+    @Volatile var delayUs: Long = delayMs * 1000L
+
+    override fun getCurrentPositionUs(sourceEnded: Boolean): Long {
+        val t = super.getCurrentPositionUs(sourceEnded)
+        return if (t == AudioSink.CURRENT_POSITION_NOT_SET) t else t + delayUs
+    }
+
+    private fun refused(format: Format) = !passthrough && format.sampleMimeType != MimeTypes.AUDIO_RAW
+
+    override fun supportsFormat(format: Format): Boolean = !refused(format) && super.supportsFormat(format)
+
+    override fun getFormatSupport(format: Format): Int =
+        if (refused(format)) AudioSink.SINK_FORMAT_UNSUPPORTED else super.getFormatSupport(format)
+}
+
 object PlayerFactory {
 
-    /** bufferSize : 0 petit, 1 moyen, 2 grand */
-    fun build(context: Context, userAgent: String, bufferSize: Int = 1): ExoPlayer {
+    /** [onSink] reçoit la sortie son, pour changer le décalage pendant la lecture. */
+    fun build(context: Context, userAgent: String, options: PlayerOptions = PlayerOptions(), onSink: (DelayedAudioSink) -> Unit = {}): ExoPlayer {
+        val bufferSize = options.buffer
         val http = DefaultHttpDataSource.Factory()
             .setUserAgent(userAgent)
             .setAllowCrossProtocolRedirects(true)
@@ -43,9 +80,22 @@ object PlayerFactory {
             .setConstantBitrateSeekingEnabled(true)
 
         // Décodeur logiciel FFmpeg utilisé quand la tablette ne sait pas lire un son (AC3, E-AC3, DTS…)
-        val renderers = DefaultRenderersFactory(context)
-            .setExtensionRendererMode(DefaultRenderersFactory.EXTENSION_RENDERER_MODE_ON)
+        val renderers = object : DefaultRenderersFactory(context) {
+            override fun buildAudioSink(context: Context, enableFloatOutput: Boolean, enableAudioOutputPlaybackParams: Boolean): AudioSink? =
+                super.buildAudioSink(context, enableFloatOutput, enableAudioOutputPlaybackParams)
+                    ?.let { DelayedAudioSink(it, options.passthrough, options.audioDelayMs).also(onSink) }
+        }
+            .setExtensionRendererMode(
+                if (options.softAudio) DefaultRenderersFactory.EXTENSION_RENDERER_MODE_PREFER else DefaultRenderersFactory.EXTENSION_RENDERER_MODE_ON
+            )
             .setEnableDecoderFallback(true)
+        if (options.softVideo) {
+            // Les décodeurs logiciels d'abord ; ceux de l'appareil restent en secours
+            renderers.setMediaCodecSelector { mime, secure, tunneling ->
+                val all = MediaCodecSelector.DEFAULT.getDecoderInfos(mime, secure, tunneling)
+                if (mime.startsWith("video/")) all.sortedByDescending { it.softwareOnly } else all
+            }
+        }
 
         val loadControl = DefaultLoadControl.Builder()
             .setBufferDurationsMs(
@@ -130,7 +180,7 @@ fun applySubtitleStyle(view: PlayerView, s: SubtitleStyle, lift: Float = 0f) {
     sv.setBottomPaddingFraction(maxOf(lift, if (s.raised) 0.16f else SubtitleView.DEFAULT_BOTTOM_PADDING_FRACTION))
 }
 
-class TrackOption(val label: String, val group: Tracks.Group, val index: Int, val selected: Boolean)
+class TrackOption(val label: String, val group: Tracks.Group, val index: Int, val selected: Boolean, val channels: Int = 0)
 
 object TrackHelper {
 
@@ -143,7 +193,7 @@ object TrackHelper {
                 val name = labelOf(g.getTrackFormat(i), out.size + 1, type)
                 // Deux pistes identiques : on les numérote pour les distinguer
                 val same = out.count { it.label == name || it.label.startsWith("$name (") }
-                out.add(TrackOption(if (same > 0) "$name (${same + 1})" else name, g, i, g.isTrackSelected(i)))
+                out.add(TrackOption(if (same > 0) "$name (${same + 1})" else name, g, i, g.isTrackSelected(i), g.getTrackFormat(i).channelCount.coerceAtLeast(0)))
             }
         }
         return out

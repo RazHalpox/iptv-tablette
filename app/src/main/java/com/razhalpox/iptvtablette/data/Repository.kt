@@ -396,43 +396,74 @@ class Repository(context: Context) {
     // ---------- Guide TV ----------
 
     /**
-     * Guide TV des chaînes [channels] (clé = clé de la chaîne). Si le fichier XMLTV n'a pas changé, on relit
+     * Guide TV des chaînes [channels] (clé = clé de la chaîne). Si les fichiers XMLTV n'ont pas changé, on relit
      * la copie compacte déjà préparée au lieu de redécoder tout le fichier.
+     * Le deuxième guide complète le premier : il ne sert qu'aux chaînes qui n'y ont aucun programme.
      */
     suspend fun loadEpg(c: PlaylistConfig, m3uEpgUrl: String, force: Boolean, channels: List<Channel>, signature: Int): Map<String, List<Programme>>? {
-        val url = c.epgUrl.trim().ifBlank {
+        val first = c.epgUrl.trim().ifBlank {
             if (c.isXtream) "${c.server}/xmltv.php?username=${enc(c.user)}&password=${enc(c.pass)}" else m3uEpgUrl
         }
-        if (url.isBlank()) return null
-        val f = cached("epg_${c.cacheId()}.xml", url, ua(c), force, epgMaxAgeMs)
+        val second = c.epgUrl2.trim()
+        if (first.isBlank() && second.isBlank()) return null
+        val files = ArrayList<File>(2)
+        var failure: Exception? = null
+        for ((name, url) in listOf("epg_${c.cacheId()}.xml" to first, "epg2_${c.cacheId()}.xml" to second)) {
+            if (url.isBlank()) continue
+            try {
+                files.add(cached(name, url, ua(c), force, epgMaxAgeMs))
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                failure = failure ?: e // un des deux guides suffit
+            }
+        }
+        if (files.isEmpty()) throw failure ?: IOException("Guide TV introuvable.")
         val bin = File(dir, "epg_${c.cacheId()}.bin")
-        val sig = signature * 31 + epgPastDays
-        if (!force) withContext(Dispatchers.IO) { EpgStore.readIfFresh(bin, f.lastModified(), sig) }?.let { return it }
+        val sig = ((signature * 31 + epgPastDays) * 31 + files.size) * 31 + second.hashCode()
+        val stamp = files.maxOf { it.lastModified() }
+        if (!force) withContext(Dispatchers.IO) { EpgStore.readIfFresh(bin, stamp, sig) }?.let { return it }
         val now = System.currentTimeMillis()
         val day = 24 * 3600 * 1000L
         return withContext(Dispatchers.Default) {
-            val ids = channels.mapNotNullTo(HashSet()) { it.epgId.lowercase().ifEmpty { null } }
-            val names = channels.mapTo(HashSet()) { it.name.lowercase() }
-            var r = EpgParser.parse(f, now - epgPastDays * day, now + 3 * day, ids, names)
-            // Guide où les chaînes sont décrites après leurs programmes (rare) : on relit sans filtre
-            if (r.programmes.isEmpty() && channels.isNotEmpty()) r = EpgParser.parse(f, now - epgPastDays * day, now + 3 * day)
             val map = HashMap<String, List<Programme>>()
-            for (ch in channels) {
-                val id = ch.epgId.lowercase()
-                val list = (if (id.isNotEmpty()) r.programmes[id] else null)
-                    ?: r.nameToId[ch.name.lowercase()]?.let { r.programmes[it] }
-                if (list != null) map[ch.key] = list
+            for (f in files) {
+                val missing = if (map.isEmpty()) channels else channels.filter { it.key !in map }
+                if (missing.isNotEmpty()) addGuide(f, missing, now - epgPastDays * day, now + 3 * day, map)
             }
-            EpgStore.write(bin, f.lastModified(), sig, map)
+            EpgStore.write(bin, stamp, sig, map)
             map
         }
     }
+
+    /** Ajoute à [map] les programmes des chaînes [channels] trouvés dans ce guide : par identifiant, par nom, sinon par nom réduit. */
+    private fun addGuide(f: File, channels: List<Channel>, from: Long, to: Long, map: HashMap<String, List<Programme>>) {
+        val ids = channels.mapNotNullTo(HashSet()) { it.epgId.lowercase().ifEmpty { null } }
+        val names = channels.mapTo(HashSet()) { it.rawName.lowercase() }
+        val keys = channels.associate { it.key to ChannelNames.guideKeys(it.rawName) }
+        val wanted = keys.values.flatMapTo(HashSet()) { it }
+        var r = EpgParser.parse(f, from, to, ids, names, wanted)
+        // Guide où les chaînes sont décrites après leurs programmes (rare) : on relit sans filtre
+        if (r.programmes.isEmpty() && channels.isNotEmpty()) r = EpgParser.parse(f, from, to, wantedKeys = wanted)
+        for (ch in channels) {
+            val id = ch.epgId.lowercase()
+            val list = (if (id.isNotEmpty()) r.programmes[id] else null)
+                ?: r.nameToId[ch.rawName.lowercase()]?.let { r.programmes[it] }
+                ?: keys[ch.key]?.firstNotNullOfOrNull { k -> r.keyToId[k]?.let { r.programmes[it] } }
+            if (list != null) map[ch.key] = list
+        }
+    }
+
+    /** Date de la dernière mise à jour de la playlist (0 si elle n'a jamais été téléchargée). */
+    fun catalogFileTime(c: PlaylistConfig): Long =
+        File(dir, if (c.isXtream) "${c.cacheId()}_live.json" else "m3u_${c.cacheId()}.m3u").let { if (it.exists()) it.lastModified() else 0L }
 
     /** Date du fichier de guide TV en cache (0 si aucun). */
     fun epgFileTime(c: PlaylistConfig): Long = File(dir, "epg_${c.cacheId()}.xml").let { if (it.exists()) it.lastModified() else 0L }
 
     fun clearEpg(c: PlaylistConfig) {
         File(dir, "epg_${c.cacheId()}.xml").delete()
+        File(dir, "epg2_${c.cacheId()}.xml").delete()
     }
 
     fun clearCache() {

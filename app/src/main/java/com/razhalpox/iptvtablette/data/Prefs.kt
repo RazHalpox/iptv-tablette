@@ -44,6 +44,26 @@ class Prefs(context: Context) {
         get() = sp.getInt("maj_playlist_h", 12)
         set(value) = sp.edit().putInt("maj_playlist_h", value).apply()
 
+    /** Boîtier TV : il faut deux appuis sur Retour pour quitter l'appli. */
+    var confirmExit: Boolean
+        get() = sp.getBoolean("confirmer_sortie", isTv)
+        set(value) = sp.edit().putBoolean("confirmer_sortie", value).apply()
+
+    /** Lunar TV s'ouvre quand l'appareil s'allume. */
+    var startOnBoot: Boolean
+        get() = sp.getBoolean("demarrer_allumage", false)
+        set(value) = sp.edit().putBoolean("demarrer_allumage", value).apply()
+
+    /** Lunar TV s'ouvre quand le boîtier sort de veille. */
+    var startOnWake: Boolean
+        get() = sp.getBoolean("demarrer_reveil", false)
+        set(value) = sp.edit().putBoolean("demarrer_reveil", value).apply()
+
+    /** Touche Accueil pendant la lecture : la vidéo continue dans une petite fenêtre. */
+    var pipOnHome: Boolean
+        get() = sp.getBoolean("image_dans_image", false)
+        set(value) = sp.edit().putBoolean("image_dans_image", value).apply()
+
     // ----- EPG -----
     var epgUpdateHours: Int
         get() = sp.getInt("maj_epg_h", 12)
@@ -115,6 +135,44 @@ class Prefs(context: Context) {
         set(value) = sp.edit().putBoolean("programme_suivant", value).apply()
 
     // ----- Lecteur -----
+    /** Les commandes du lecteur se masquent après ce délai, en secondes. */
+    var panelSeconds: Int
+        get() = sp.getInt("masquage_s", 5)
+        set(value) = sp.edit().putInt("masquage_s", value).apply()
+
+    /** Heure affichée en permanence pendant la lecture. */
+    var playerClock: Boolean
+        get() = sp.getBoolean("horloge_lecteur", false)
+        set(value) = sp.edit().putBoolean("horloge_lecteur", value).apply()
+
+    /** Décalage du son, en millisecondes (positif : le son arrive plus tard). */
+    var audioDelayMs: Int
+        get() = sp.getInt("decalage_son", 0)
+        set(value) = sp.edit().putInt("decalage_son", value).apply()
+
+    /** Choisir la piste avec le plus de canaux (5.1, 7.1) quand il y en a plusieurs dans la bonne langue. */
+    var preferSurround: Boolean
+        get() = sp.getBoolean("son_multicanal", false)
+        set(value) = sp.edit().putBoolean("son_multicanal", value).apply()
+
+    /**
+     * Son Dolby et DTS : 0 automatique (ExoPlayer l'envoie tel quel si l'ampli l'accepte, VLC le décode),
+     * 1 envoyé tel quel avec les deux lecteurs, 2 toujours décodé par l'appareil.
+     */
+    var soundOutput: Int
+        get() = sp.getInt("sortie_son", 0)
+        set(value) = sp.edit().putInt("sortie_son", value).apply()
+
+    /** ExoPlayer : son décodé par l'appli (FFmpeg) plutôt que par l'appareil. */
+    var softAudio: Boolean
+        get() = sp.getBoolean("son_logiciel", false)
+        set(value) = sp.edit().putBoolean("son_logiciel", value).apply()
+
+    /** ExoPlayer : image décodée par le processeur plutôt que par la puce vidéo. */
+    var softVideo: Boolean
+        get() = sp.getBoolean("image_logicielle", false)
+        set(value) = sp.edit().putBoolean("image_logicielle", value).apply()
+
     /** 0 petit, 1 moyen, 2 grand */
     var bufferSize: Int
         get() = sp.getInt("tampon", 1)
@@ -157,6 +215,14 @@ class Prefs(context: Context) {
         get() = sp.getInt("touche_favoris", 0)
         set(value) = sp.edit().putInt("touche_favoris", value).apply()
 
+    /** Autres touches apprises (action → code de la touche). */
+    var otherKeys: Map<String, Int>
+        get() = try {
+            val o = org.json.JSONObject(sp.getString("autres_touches", "{}") ?: "{}")
+            o.keys().asSequence().associateWith { o.optInt(it) }.filterValues { it != 0 }
+        } catch (_: Exception) { emptyMap() }
+        set(value) = sp.edit().putString("autres_touches", org.json.JSONObject(value as Map<*, *>).toString()).apply()
+
     var seekStepSeconds: Int
         get() = sp.getInt("saut_s", 10)
         set(value) = sp.edit().putInt("saut_s", value).apply()
@@ -196,7 +262,7 @@ class Prefs(context: Context) {
         val all = sp.all
         val e = sp.edit()
         for (type in listOf("live", "movie", "series")) {
-            for (base in listOf("ordre_$type", "noms_$type", "groupes_$type", "masquees_$type", "verrou_$type")) {
+            for (base in listOf("ordre_$type", "noms_$type", "groupes_$type", "masquees_$type", "verrou_$type") + if (type == "live") listOf("chaines", "temps") else emptyList()) {
                 val target = writeKey(base, to)
                 if (target in all) continue // cette playlist a déjà ses propres réglages
                 when (val v = all[scoped(base, from)]) {
@@ -207,6 +273,31 @@ class Prefs(context: Context) {
         }
         e.apply()
     }
+
+    /** Ce qu'on a changé sur les chaînes de cette playlist (voir [ChannelPrefs]). */
+    fun channelPrefs(scope: String): ChannelPrefs = ChannelPrefs.fromJson(sp.getString(writeKey("chaines", scope), null))
+
+    fun setChannelPrefs(scope: String, p: ChannelPrefs) =
+        sp.edit().putString(writeKey("chaines", scope), p.toJson()).apply()
+
+    /** Minutes passées sur chaque chaîne (tri « Les plus regardées »). */
+    fun watchTimes(scope: String): Map<String, Int> = try {
+        val o = org.json.JSONObject(sp.getString(writeKey("temps", scope), "{}") ?: "{}")
+        o.keys().asSequence().associateWith { o.optInt(it) }
+    } catch (_: Exception) { emptyMap() }
+
+    fun setWatchTimes(scope: String, times: Map<String, Int>) =
+        sp.edit().putString(writeKey("temps", scope), org.json.JSONObject(times as Map<*, *>).toString()).apply()
+
+    /** Enlever « FR| » et compagnie au début des noms de chaînes. */
+    var cleanNames: Boolean
+        get() = sp.getBoolean("noms_propres", false)
+        set(value) = sp.edit().putBoolean("noms_propres", value).apply()
+
+    /** Dernières recherches, la plus récente en premier. */
+    var searches: List<String>
+        get() = (sp.getString("recherches", "") ?: "").split('\n').filter { it.isNotBlank() }
+        set(value) = sp.edit().putString("recherches", value.joinToString("\n")).apply()
 
     var favorites: Set<String>
         get() = sp.getStringSet("favoris", emptySet())?.toSet() ?: emptySet()

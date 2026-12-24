@@ -6,6 +6,7 @@ import androidx.compose.foundation.Image
 import androidx.compose.ui.res.painterResource
 import com.razhalpox.iptvtablette.R
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
@@ -61,6 +62,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.Alignment
@@ -69,6 +71,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
 import com.razhalpox.iptvtablette.player.PlayerScreen
 
 @Composable
@@ -79,6 +83,20 @@ fun AppRoot(vm: AppViewModel) {
     BackHandler(enabled = vm.stack.size > 1) { if (screen is Screen.Setup) vm.cancelConnect(); vm.back() }
     // Sur l'écran principal, « retour » ramène d'abord à l'accueil
     BackHandler(enabled = vm.stack.size <= 1 && screen is Screen.Main && vm.tab != Tab.HOME) { vm.tab = Tab.HOME }
+    // Sur l'accueil, il quitte l'appli : un premier appui prévient, le second ferme (réglage)
+    val activity = LocalContext.current.findActivityOrNull() as? com.razhalpox.iptvtablette.MainActivity
+    var leaveAsked by remember { mutableStateOf(false) }
+    LaunchedEffect(leaveAsked) { if (leaveAsked) { kotlinx.coroutines.delay(3000); leaveAsked = false } }
+    BackHandler(enabled = vm.confirmExit && vm.stack.size <= 1 && screen is Screen.Main && vm.tab == Tab.HOME) {
+        if (leaveAsked) { leaveAsked = false; activity?.leave() } else leaveAsked = true
+    }
+    // Minuterie de veille arrivée au bout : l'appli se ferme, l'appareil peut s'endormir
+    LaunchedEffect(vm.sleepNow) {
+        if (vm.sleepNow) { vm.sleepNow = false; activity?.finishAndRemoveTask() }
+    }
+    // Retour d'une autre appli (fichier, voix…). Le lecteur, lui, s'en occupe au moment de reprendre la chaîne
+    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { if (vm.current !is Screen.Player) vm.leaving = false }
+    var okHeld by remember { mutableStateOf(false) } // OK qui vient de répondre à « Continuer » : son relâchement ne doit rien faire d'autre
 
     // Chaque écran ouvert a sa propre mémoire : relancer le lecteur ou rouvrir un écran repart toujours de zéro
     val key = screenKey(screen)
@@ -104,12 +122,18 @@ fun AppRoot(vm: AppViewModel) {
             .then(if (IsCosmos) Modifier.drawBehind { drawCosmos() } else Modifier)
             .imePadding() // le clavier réduit la zone affichée au lieu de cacher les champs
             .onPreviewKeyEvent { e ->
+                val code = e.nativeKeyEvent.keyCode
+                val down = e.type == androidx.compose.ui.input.key.KeyEventType.KeyDown
+                if (code == android.view.KeyEvent.KEYCODE_DPAD_CENTER || code == android.view.KeyEvent.KEYCODE_ENTER) {
+                    if (okHeld) { if (!down) okHeld = false; return@onPreviewKeyEvent true }
+                    if (down && vm.sleepSoon) { okHeld = true; vm.setSleep(0); return@onPreviewKeyEvent true }
+                }
                 // Touche « Guide » de la télécommande : guide TV, depuis n'importe quel écran (le lecteur s'arrête)
                 if (!vm.isGuideKey(e.nativeKeyEvent.keyCode) || vm.current is Screen.Setup) return@onPreviewKeyEvent false
                 // En direct, c'est le lecteur qui ouvre son guide (la chaîne continue en petit)
                 val cur = vm.current
                 if (cur is Screen.Player && cur.request is com.razhalpox.iptvtablette.data.PlayRequest.Live) return@onPreviewKeyEvent false
-                if (e.type == androidx.compose.ui.input.key.KeyEventType.KeyDown) vm.openGuide()
+                if (down) vm.openGuide()
                 true
             },
     ) {
@@ -131,6 +155,13 @@ fun AppRoot(vm: AppViewModel) {
         // boîtier et n'affiche aucun contour de sélection.
         // Aussi sur l'écran d'ajout de playlist : un nouvel utilisateur bloqué là reçoit quand même les correctifs
         if ((screen is Screen.Main || screen is Screen.Setup) && vm.sortWizard == 0) UpdateDialog(vm)
+        if (leaveAsked) BottomNotice("Appuie encore sur Retour pour quitter")
+        if (vm.sleepSoon && !vm.inPip) {
+            BottomNotice(
+                if (LocalIsTv.current) "Minuterie : Lunar TV se ferme dans moins d'une minute. OK pour continuer." else "Minuterie : Lunar TV se ferme dans moins d'une minute.",
+                "Continuer".takeIf { !LocalIsTv.current },
+            ) { vm.setSleep(0) }
+        }
         // Assistant de tri après l'ajout d'une playlist
         if (vm.sortWizard > 0 && vm.catalog != null && vm.stack.lastOrNull() is Screen.Main) SortWizard(vm)
         vm.crashMessage?.let { msg ->
@@ -149,6 +180,28 @@ fun AppRoot(vm: AppViewModel) {
     }
     }
     }
+    }
+}
+
+/** Message en bas de l'écran, par-dessus tout le reste, avec un bouton facultatif. */
+@Composable
+private fun BottomNotice(text: String, action: String? = null, onAction: () -> Unit = {}) {
+    Box(Modifier.fillMaxSize().safeDrawingPadding().padding(start = 24.dp, end = 24.dp, bottom = 34.dp), contentAlignment = Alignment.BottomCenter) {
+        val shape = RoundedCornerShape(16.dp)
+        Row(
+            Modifier
+                .clip(shape)
+                .background(Color(0xF2101722))
+                .border(1.dp, AccentBright.copy(alpha = 0.6f), shape)
+                .padding(horizontal = 22.dp, vertical = 14.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(text, color = Color.White, fontSize = 17.sp, lineHeight = 23.sp, modifier = Modifier.weight(1f, fill = false))
+            if (action != null) {
+                Spacer(Modifier.width(18.dp))
+                PrimaryButton(action, onAction, height = 42.dp)
+            }
+        }
     }
 }
 

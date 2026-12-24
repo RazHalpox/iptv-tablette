@@ -82,7 +82,7 @@ fun HomeScreen(vm: AppViewModel) {
         NoCatalog(vm)
         return
     }
-    val k = listOf(vm.catalog, vm.favorites, vm.catOrders, vm.catHidden, vm.catLocked, vm.parentalUnlocked, vm.parentalPin)
+    val k = listOf(vm.catalog, vm.favorites, vm.catOrders, vm.catHidden, vm.catLocked, vm.parentalUnlocked, vm.parentalPin, vm.channelPrefs)
     val trendM = remember(k, vm.trendMovies) { vm.visibleTrendMovies() }
     val trendS = remember(k, vm.trendSeries) { vm.visibleTrendSeries() }
     val hero = remember(k, trendM, trendS, vm.heroInfo.size, vm.trendLoading) { buildHero(vm, trendM, trendS) }

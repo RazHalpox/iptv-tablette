@@ -52,12 +52,14 @@ fun LiveScreen(vm: AppViewModel) {
     val categories = remember(vm.catalog, vm.favorites, vm.recents, vm.catOrders, vm.catHidden, vm.catLocked, vm.parentalUnlocked, vm.parentalPin, vm.liveHeads, vm.catNames, vm.customGroups) { vm.liveCategories() }
     // Catégorie enregistrée, sinon la première affichée (« Toutes les chaînes » peut être masquée)
     val cat = vm.liveCategory.takeIf { id -> categories.any { it.id == id } } ?: categories.firstOrNull()?.id ?: CAT_ALL
-    val channels = remember(vm.catalog, cat, vm.favorites, vm.recents, vm.catHidden, vm.catLocked, vm.parentalUnlocked, vm.parentalPin, vm.customGroups) { vm.channelsFor(cat) }
+    val channels = remember(vm.catalog, cat, vm.favorites, vm.recents, vm.catHidden, vm.catLocked, vm.parentalUnlocked, vm.parentalPin, vm.customGroups, vm.channelPrefs) { vm.channelsFor(cat) }
     // Menus d'appui long (catégorie, chaîne) et création d'un groupe vide
     var catMenu by remember { mutableStateOf<com.razhalpox.iptvtablette.data.Category?>(null) }
     var chMenu by remember { mutableStateOf<Channel?>(null) }
     var newGroup by remember { mutableStateOf(false) }
-    catMenu?.let { CategoryActionsDialog(vm, it) { catMenu = null } }
+    var arranging by remember { mutableStateOf<com.razhalpox.iptvtablette.data.Category?>(null) } // « Organiser les chaînes »
+    catMenu?.let { c -> CategoryActionsDialog(vm, c, { arranging = it }) { catMenu = null } }
+    arranging?.let { ChannelEditor(vm, it) { arranging = null } }
     chMenu?.let { ChannelActionsDialog(vm, it) { chMenu = null } }
     if (newGroup) {
         NameDialog("Nouveau groupe", "", "Créer", { newGroup = false }) { name ->

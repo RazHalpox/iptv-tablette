@@ -126,6 +126,12 @@ fun SetupScreen(vm: AppViewModel, editIndex: Int = -1) {
                 "Entre les informations données par ton fournisseur IPTV.",
                 color = TextDim, fontSize = 15.sp,
             )
+            if (vm.playlists.isEmpty()) {
+                var receiving by remember { mutableStateOf(false) }
+                OutlinedButton(onClick = { receiving = true }, modifier = Modifier.focusRing(26.dp)) { Text("Tout récupérer depuis un autre appareil", fontSize = 15.sp) }
+                Text("Lunar TV est déjà réglée sur ta tablette ou ton téléphone ? Rien à taper ici, un code suffit.", color = TextDim, fontSize = 13.sp, lineHeight = 18.sp)
+                if (receiving) ReceiveDialog { receiving = false }
+            }
             Spacer(Modifier.height(4.dp))
 
             ChoiceBar(listOf("Xtream Codes", "Lien M3U"), if (xtream) 0 else 1, { xtream = it == 0 }, focus = typeFocus)

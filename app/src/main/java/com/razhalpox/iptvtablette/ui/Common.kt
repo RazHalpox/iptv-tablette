@@ -410,6 +410,33 @@ fun CapTextScale(max: Float = 1.1f, content: @Composable () -> Unit) {
     )
 }
 
+/** « − valeur + » : un réglage qu'on change pas à pas, au doigt comme à la télécommande (OK maintenu : répète). */
+@Composable
+fun Stepper(value: String, onMinus: () -> Unit, onPlus: () -> Unit, modifier: Modifier = Modifier, width: Dp = 110.dp, firstFocus: Boolean = false) {
+    Row(modifier, verticalAlignment = Alignment.CenterVertically) {
+        StepButton("−", onMinus, Modifier.initialFocus(firstFocus))
+        Text(
+            value, color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, maxLines = 1,
+            textAlign = androidx.compose.ui.text.style.TextAlign.Center, modifier = Modifier.width(width),
+        )
+        StepButton("+", onPlus)
+    }
+}
+
+@Composable
+private fun StepButton(sign: String, onClick: () -> Unit, modifier: Modifier = Modifier) {
+    Box(
+        modifier
+            .size(44.dp)
+            .focusRing(22.dp)
+            .clip(androidx.compose.foundation.shape.CircleShape)
+            .background(Color.White.copy(alpha = 0.10f))
+            .border(1.dp, P.mutedBorder, androidx.compose.foundation.shape.CircleShape)
+            .pillClickable(onClick),
+        contentAlignment = Alignment.Center,
+    ) { Text(sign, color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.SemiBold) }
+}
+
 /** « Saison 2 » ; la saison 0 contient les épisodes spéciaux. */
 fun seasonLabel(n: Int): String = if (n == 0) "Épisodes spéciaux" else "Saison $n"
 

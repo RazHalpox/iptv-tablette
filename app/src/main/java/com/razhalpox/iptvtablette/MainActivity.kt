@@ -1,6 +1,10 @@
 package com.razhalpox.iptvtablette
 
+import android.app.PictureInPictureParams
+import android.content.res.Configuration
+import android.os.Build
 import android.os.Bundle
+import android.util.Rational
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
@@ -9,12 +13,16 @@ import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.razhalpox.iptvtablette.player.pipSupported
 import com.razhalpox.iptvtablette.ui.AppRoot
 import com.razhalpox.iptvtablette.ui.AppTheme
 import com.razhalpox.iptvtablette.ui.AppViewModel
+import com.razhalpox.iptvtablette.ui.Screen
 import kotlinx.coroutines.launch
 
 class MainActivity : ComponentActivity() {
+    private val model: AppViewModel by lazy { ViewModelProvider(this)[AppViewModel::class.java] }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         com.razhalpox.iptvtablette.data.CrashGuard.install(this)
@@ -28,13 +36,44 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge(dark, dark)
         com.razhalpox.iptvtablette.data.Images.install(this)
         // Nouvelles versions : surveillées tant que l'appli est à l'écran
-        val model = ViewModelProvider(this)[AppViewModel::class.java]
         lifecycleScope.launch { repeatOnLifecycle(Lifecycle.State.STARTED) { model.watchUpdates() } }
+        Autostart.updateWakeWatch(this)
         setContent {
             AppTheme {
                 val vm: AppViewModel = viewModel()
                 AppRoot(vm)
             }
         }
+    }
+
+    // ---------- Image dans l'image ----------
+
+    /** La vidéo continue dans une petite fenêtre par-dessus les autres applis. Faux si Android ne le permet pas. */
+    fun enterPip(): Boolean {
+        if (!pipSupported(this)) return false
+        model.inPip = true // les commandes disparaissent avant que la fenêtre rétrécisse
+        val ok = try {
+            enterPictureInPictureMode(PictureInPictureParams.Builder().setAspectRatio(Rational(16, 9)).build())
+        } catch (_: IllegalStateException) {
+            false
+        }
+        if (!ok) model.inPip = false
+        return ok
+    }
+
+    /** Touche Accueil. */
+    override fun onUserLeaveHint() {
+        super.onUserLeaveHint()
+        if (model.pipOnHome && !model.leaving && model.current is Screen.Player) enterPip()
+    }
+
+    override fun onPictureInPictureModeChanged(isInPictureInPictureMode: Boolean, newConfig: Configuration) {
+        super.onPictureInPictureModeChanged(isInPictureInPictureMode, newConfig)
+        model.inPip = isInPictureInPictureMode
+    }
+
+    /** Ferme l'appli comme le fait la touche Retour d'Android : elle reste prête à revenir sur les versions récentes. */
+    fun leave() {
+        if (Build.VERSION.SDK_INT >= 31) moveTaskToBack(true) else finish()
     }
 }

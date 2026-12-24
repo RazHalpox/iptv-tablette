@@ -11,13 +11,26 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.OpenInNew
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.CheckBox
 import androidx.compose.material.icons.filled.CheckBoxOutlineBlank
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.DateRange
+import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material.icons.filled.LockOpen
+import androidx.compose.material.icons.filled.RadioButtonChecked
+import androidx.compose.material.icons.filled.RadioButtonUnchecked
+import androidx.compose.material.icons.filled.Schedule
+import androidx.compose.material.icons.filled.SortByAlpha
+import androidx.compose.material.icons.filled.SwapVert
+import androidx.compose.material.icons.filled.Tune
+import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material.icons.filled.Restore
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.filled.StarBorder
@@ -45,10 +58,14 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.razhalpox.iptvtablette.data.Category
 import com.razhalpox.iptvtablette.data.Channel
+import com.razhalpox.iptvtablette.data.ChannelNames
+import com.razhalpox.iptvtablette.data.ChannelSort
 
-/** Une ligne d'action dans les menus (icône + texte), utilisable au doigt comme à la télécommande. */
+/** Une ligne d'action dans les menus (icône + texte), utilisable au doigt comme à la télécommande. [state] : où en est ce réglage. */
 @Composable
-private fun ActionRow(icon: ImageVector, text: String, tint: Color = AccentBright, modifier: Modifier = Modifier, onClick: () -> Unit) {
+internal fun ActionRow(
+    icon: ImageVector, text: String, tint: Color = AccentBright, modifier: Modifier = Modifier, state: String? = null, onClick: () -> Unit,
+) {
     Row(
         modifier
             .fillMaxWidth()
@@ -59,7 +76,10 @@ private fun ActionRow(icon: ImageVector, text: String, tint: Color = AccentBrigh
     ) {
         Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(24.dp))
         Spacer(Modifier.width(14.dp))
-        Text(text, color = Color.White, fontSize = 16.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+        Column(Modifier.weight(1f)) {
+            Text(text, color = Color.White, fontSize = 16.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            if (state != null) Text(state, color = TextDim, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
     }
 }
 
@@ -95,11 +115,12 @@ fun NameDialog(title: String, initial: String, confirm: String, onDismiss: () ->
     )
 }
 
-/** Appui long sur une catégorie de TV : renommer, remettre le nom d'origine, supprimer un groupe. */
+/** Appui long sur une catégorie de TV : ranger ou trier ses chaînes, la renommer, supprimer un groupe. */
 @Composable
-fun CategoryActionsDialog(vm: AppViewModel, cat: Category, onDismiss: () -> Unit) {
+fun CategoryActionsDialog(vm: AppViewModel, cat: Category, onArrange: (Category) -> Unit, onDismiss: () -> Unit) {
     var renaming by remember { mutableStateOf(false) }
     var confirmDelete by remember { mutableStateOf(false) }
+    var sorting by remember { mutableStateOf(false) }
     val isGroup = cat.id.startsWith(GRP_PREFIX)
     if (renaming) {
         NameDialog(if (isGroup) "Renommer le groupe" else "Renommer la catégorie", cat.name, "Renommer", onDismiss) {
@@ -118,18 +139,43 @@ fun CategoryActionsDialog(vm: AppViewModel, cat: Category, onDismiss: () -> Unit
         )
         return
     }
+    if (sorting) {
+        val current = vm.channelSort(cat.id)
+        NxDialog(
+            onDismissRequest = onDismiss,
+            title = { Text("Trier les chaînes", maxLines = 1) },
+            text = {
+                Column {
+                    // « Mon ordre » n'existe qu'une fois les chaînes rangées à la main
+                    ChannelSort.entries.filter { it != ChannelSort.MANUAL || cat.id in vm.channelPrefs.orders }.forEach { s ->
+                        ActionRow(
+                            if (s == current) Icons.Filled.RadioButtonChecked else Icons.Filled.RadioButtonUnchecked, s.label,
+                            modifier = Modifier.initialFocus(s == current),
+                        ) { vm.setChannelSort(cat.id, s); onDismiss() }
+                    }
+                }
+            },
+            confirmButton = { TextButton(modifier = Modifier.focusRing(100.dp), onClick = onDismiss) { Text("Fermer") } },
+        )
+        return
+    }
     val original = if (isGroup) null else vm.originalLiveCategoryName(cat.id)
     NxDialog(
         onDismissRequest = onDismiss,
         title = { Text(cat.name, maxLines = 2, overflow = TextOverflow.Ellipsis) },
         text = {
-            Column {
+            Column(Modifier.verticalScroll(rememberScrollState())) {
                 ActionRow(Icons.Filled.Edit, "Renommer", modifier = Modifier.initialFocus()) { renaming = true }
                 if (original != null && original != cat.name) {
                     ActionRow(Icons.Filled.Restore, "Remettre le nom d'origine ($original)") {
                         vm.renameLiveCategory(cat.id, "")
                         onDismiss()
                     }
+                }
+                if (cat.id != CAT_RECENT) {
+                    ActionRow(Icons.Filled.SortByAlpha, "Trier les chaînes…", state = vm.channelSort(cat.id).label) { sorting = true }
+                    // Toutes les chaînes ensemble : bien trop long pour être rangé à la main
+                    if (cat.id != CAT_ALL) ActionRow(Icons.Filled.SwapVert, "Organiser les chaînes…") { onDismiss(); onArrange(cat) }
                 }
                 if (isGroup) ActionRow(Icons.Filled.Delete, "Supprimer le groupe", LiveRed) { confirmDelete = true }
             }
@@ -138,17 +184,44 @@ fun CategoryActionsDialog(vm: AppViewModel, cat: Category, onDismiss: () -> Unit
     )
 }
 
-/** Appui long sur une chaîne : favori, et ajout / retrait des groupes personnalisés. */
+private enum class ChannelPage { MAIN, NEW_GROUP, OPTIONS, RENAME, SHIFT, GUIDE, NEW_PIN, ASK_PIN }
+
+/** Appui long sur une chaîne : favori, groupes personnalisés, et options (nom, masquage, verrou, guide…). */
 @Composable
 fun ChannelActionsDialog(vm: AppViewModel, ch: Channel, onDismiss: () -> Unit) {
-    var newGroup by remember { mutableStateOf(false) }
-    if (newGroup) {
-        NameDialog("Nouveau groupe", "", "Créer", onDismiss) {
+    var page by remember { mutableStateOf(ChannelPage.MAIN) }
+
+    /** La chaîne disparaît tout de suite des listes : c'est ce qu'on attend d'un verrou. */
+    fun lock() {
+        vm.setChannelLocked(ch.key, true)
+        vm.relockParental()
+        onDismiss()
+    }
+    when (page) {
+        ChannelPage.MAIN -> ChannelMainMenu(vm, ch, { page = it }, onDismiss)
+        ChannelPage.OPTIONS -> ChannelOptionsMenu(vm, ch, { page = it }, ::lock, onDismiss)
+        ChannelPage.NEW_GROUP -> NameDialog("Nouveau groupe", "", "Créer", onDismiss) {
             vm.createGroup(it, ch.key)
             onDismiss()
         }
-        return
+        ChannelPage.RENAME -> NameDialog("Renommer la chaîne", ch.name, "Renommer", onDismiss) {
+            vm.renameChannel(ch, it)
+            onDismiss()
+        }
+        ChannelPage.NEW_PIN -> PinDialog(
+            "Créer un code parental", { page = ChannelPage.OPTIONS }, { pin -> vm.setPin(pin); lock(); true },
+            "Choisis un code à 4 chiffres. Il faudra l'entrer pour revoir les chaînes et catégories verrouillées.",
+        )
+        ChannelPage.ASK_PIN -> PinDialog(
+            "Verrouiller « ${ch.name} »", { page = ChannelPage.OPTIONS }, { pin -> vm.checkPin(pin).also { if (it) lock() } }, "Entre le code parental.",
+        )
+        ChannelPage.SHIFT -> ShiftDialog(vm, ch, onDismiss)
+        ChannelPage.GUIDE -> GuideFromDialog(vm, ch, onDismiss)
     }
+}
+
+@Composable
+private fun ChannelMainMenu(vm: AppViewModel, ch: Channel, go: (ChannelPage) -> Unit, onDismiss: () -> Unit) {
     val fav = vm.isFavorite(ch.key)
     NxDialog(
         onDismissRequest = onDismiss,
@@ -160,6 +233,7 @@ fun ChannelActionsDialog(vm: AppViewModel, ch: Channel, onDismiss: () -> Unit) {
                     if (fav) "Retirer des favoris" else "Ajouter aux favoris",
                     Color(0xFFFFC94D), Modifier.initialFocus(),
                 ) { vm.toggleFavorite(ch.key); onDismiss() }
+                ActionRow(Icons.Filled.Tune, "Options de la chaîne…") { go(ChannelPage.OPTIONS) }
                 if (vm.customGroups.isNotEmpty()) {
                     Text("Mes groupes", color = TextDim, fontSize = 14.sp, modifier = Modifier.padding(start = 12.dp, top = 10.dp, bottom = 2.dp))
                     // Prend la place restante : « Nouveau groupe » reste toujours visible en dessous
@@ -172,9 +246,103 @@ fun ChannelActionsDialog(vm: AppViewModel, ch: Channel, onDismiss: () -> Unit) {
                         }
                     }
                 }
-                ActionRow(Icons.Filled.Add, "Nouveau groupe avec cette chaîne…") { newGroup = true }
+                ActionRow(Icons.Filled.Add, "Nouveau groupe avec cette chaîne…") { go(ChannelPage.NEW_GROUP) }
             }
         },
         confirmButton = { TextButton(modifier = Modifier.focusRing(100.dp), onClick = onDismiss) { Text("Fermer") } },
+    )
+}
+
+@Composable
+private fun ChannelOptionsMenu(vm: AppViewModel, ch: Channel, go: (ChannelPage) -> Unit, lock: () -> Unit, onDismiss: () -> Unit) {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    var notice by remember { mutableStateOf<String?>(null) }
+    val prefs = vm.channelPrefs
+    NxDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(ch.name, maxLines = 2, overflow = TextOverflow.Ellipsis) },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState())) {
+                ActionRow(Icons.Filled.Edit, "Renommer", modifier = Modifier.initialFocus()) { go(ChannelPage.RENAME) }
+                if (ch.key in prefs.names) ActionRow(Icons.Filled.Restore, "Remettre le nom d'origine (${ch.rawName})") { vm.renameChannel(ch, ""); onDismiss() }
+                ActionRow(Icons.Filled.VisibilityOff, "Masquer cette chaîne") { vm.setChannelHidden(ch.key, true); onDismiss() }
+                if (ch.key in prefs.locked) ActionRow(Icons.Filled.LockOpen, "Enlever le verrou parental") { vm.setChannelLocked(ch.key, false); onDismiss() }
+                else ActionRow(Icons.Filled.Lock, "Verrouiller avec le code parental") {
+                    when {
+                        vm.parentalPin.isEmpty() -> go(ChannelPage.NEW_PIN)
+                        vm.parentalUnlocked -> lock()
+                        else -> go(ChannelPage.ASK_PIN)
+                    }
+                }
+                ActionRow(Icons.Filled.Schedule, "Décaler son guide TV", state = prefs.shifts[ch.key]?.let { shiftLabel(it) }) { go(ChannelPage.SHIFT) }
+                ActionRow(Icons.Filled.DateRange, "Guide d'une autre chaîne…", state = prefs.guideFrom[ch.key]?.let { vm.channelOf(it)?.name }) { go(ChannelPage.GUIDE) }
+                ActionRow(Icons.AutoMirrored.Filled.OpenInNew, "Ouvrir dans un autre lecteur") {
+                    vm.leaving = true
+                    val problem = com.razhalpox.iptvtablette.player.openInOtherPlayer(context, vm.liveUrl(ch, vm.prefersAltFormat(ch)), ch.name)
+                    if (problem == null) onDismiss() else { vm.leaving = false; notice = problem }
+                }
+                notice?.let { Text(it, color = LiveRed, fontSize = 14.sp, modifier = Modifier.padding(start = 12.dp, top = 6.dp)) }
+            }
+        },
+        confirmButton = { TextButton(modifier = Modifier.focusRing(100.dp), onClick = onDismiss) { Text("Fermer") } },
+    )
+}
+
+/** Décalage du guide d'une seule chaîne, avec le programme en cours pour vérifier tout de suite. */
+@Composable
+private fun ShiftDialog(vm: AppViewModel, ch: Channel, onDismiss: () -> Unit) {
+    val shift = vm.channelPrefs.shifts[ch.key] ?: 0
+    NxDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Guide TV de ${ch.name}", maxLines = 2, overflow = TextOverflow.Ellipsis) },
+        text = {
+            Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
+                val now = vm.nowProgramme(ch)
+                Text(
+                    if (now == null) "Pas de programme annoncé en ce moment." else "En ce moment : ${now.title} (${formatTime(now.start)} – ${formatTime(now.stop)})",
+                    color = TextDim, fontSize = 15.sp, lineHeight = 21.sp,
+                )
+                Stepper(
+                    shiftLabel(shift), { vm.setChannelShift(ch.key, shift - 30) }, { vm.setChannelShift(ch.key, shift + 30) },
+                    Modifier.padding(top = 18.dp), firstFocus = true,
+                )
+            }
+        },
+        confirmButton = { TextButton(modifier = Modifier.focusRing(100.dp), onClick = onDismiss) { Text("Fermer") } },
+    )
+}
+
+/** Choix de la chaîne dont [ch] prend le guide TV (« TF1 4K » sans programmes → ceux de « TF1 »). */
+@Composable
+private fun GuideFromDialog(vm: AppViewModel, ch: Channel, onDismiss: () -> Unit) {
+    var query by remember { mutableStateOf(ChannelNames.clean(ch.rawName).substringBefore(' ')) }
+    val found = remember(query, vm.epg) { vm.channelsWithGuide(query).filter { it.key != ch.key } }
+    val focus = remember { FocusRequester() }
+    LaunchedEffect(Unit) { focus.requestWhenReady() }
+    NxDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Guide TV de ${ch.name}", maxLines = 2, overflow = TextOverflow.Ellipsis) },
+        text = {
+            Column {
+                OutlinedTextField(
+                    value = query, onValueChange = { query = it }, singleLine = true,
+                    label = { Text("Prendre le guide de…") },
+                    keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(
+                        autoCorrectEnabled = false, imeAction = androidx.compose.ui.text.input.ImeAction.Done,
+                    ).tvKeyboard(),
+                    modifier = Modifier.fillMaxWidth().focusRequester(focus).okShowsKeyboard(),
+                )
+                if (found.isEmpty()) Text("Aucune chaîne avec un guide ne porte ce nom.", color = TextDim, fontSize = 14.sp, modifier = Modifier.padding(12.dp))
+                LazyColumn(Modifier.weight(1f, fill = false).padding(top = 6.dp)) {
+                    items(found, key = { it.key }) { c ->
+                        ActionRow(Icons.Filled.DateRange, c.name, state = vm.nowProgramme(c)?.title) { vm.setGuideFrom(ch.key, c.key); onDismiss() }
+                    }
+                }
+            }
+        },
+        confirmButton = { TextButton(modifier = Modifier.focusRing(100.dp), onClick = onDismiss) { Text("Fermer") } },
+        dismissButton = if (ch.key !in vm.channelPrefs.guideFrom) null else {
+            { TextButton(modifier = Modifier.focusRing(100.dp), onClick = { vm.setGuideFrom(ch.key, null); onDismiss() }) { Text("Reprendre le sien") } }
+        },
     )
 }
