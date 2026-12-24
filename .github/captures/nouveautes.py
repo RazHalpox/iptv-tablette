@@ -1,5 +1,5 @@
 # Essais des fonctions ajoutées avec les versions 105 et suivantes (chargé par scenario.py, qui fournit les outils).
-# À demander : PARTIE=chaines, confort, sauvegarde, enreg, multi ou demarrage (ou plusieurs, séparées par des virgules).
+# À demander : PARTIE=chaines, confort, sauvegarde, enreg, multi, demarrage ou migration (ou plusieurs, séparées par des virgules).
 import http.server
 import json
 import threading
@@ -973,3 +973,57 @@ def essai_demarrage():
         show_controls()
         dit("le rappel ouvre la chaîne", True, vu("Six FHD", essais=2))
     crashed()
+
+
+# ======================= Mise à jour d'une version publiée à l'autre =======================
+
+def essai_migration():
+    """Installe l'avant-dernière version publiée, la règle, puis installe la dernière par-dessus : rien ne doit se perdre."""
+    api = "https://api.github.com/repos/RazHalpox/iptv-tablette/releases?per_page=5"
+    q = urllib.request.Request(api, headers={"User-Agent": "essais"})
+    versions = [r["tag_name"] for r in json.loads(urllib.request.urlopen(q, timeout=30).read()) if not r["draft"]]
+    neuve, ancienne = versions[0], versions[1]
+    print("de", ancienne, "à", neuve, flush=True)
+    for t in (ancienne, neuve):
+        subprocess.run(["curl", "-sL", "-o", f"/tmp/{t}.apk", f"https://github.com/RazHalpox/iptv-tablette/releases/download/{t}/Nexora.apk"], check=True)
+    adb("uninstall", PKG)
+    print(adb("install", "-g", f"/tmp/{ancienne}.apk", timeout=180).strip(), flush=True)
+    start()
+    (tele_connexion if TV else connect_touch)()
+    ouvrir("TV en direct")
+    if TV:
+        key("right")
+    appui_long("Six FHD")
+    choisir("Ajouter aux favoris")
+    lancer("Une FHD", wait=12)
+    quitter_lecteur()
+    ouvrir("Réglages", wait=1.5)
+    shot("mi_avant", 1)
+    r = adb("install", "-r", "-g", f"/tmp/{neuve}.apk", timeout=180).strip()
+    dit("installée par-dessus", True, "Success" in r)
+    dit("version", neuve.split(".")[-1], (re.search(r"versionCode=(\d+)", sh(f"dumpsys package {PKG}")) or [None, "?"])[1])
+    sh(f"am start -n {PKG}/.MainActivity")
+    dit("accueil affiché sans rien retaper", True, wait_for("Top 10", 60))
+    shot("mi_accueil", 2)
+    dit("pas de fenêtre de mise à jour", False, vu("Nouvelle version disponible"))
+    ouvrir("Favoris", wait=2)
+    dit("favori gardé", True, vu("Six FHD", essais=2))
+    shot("mi_favoris", 0)
+    ouvrir("TV en direct")
+    if TV:
+        key("right")
+    time.sleep(3)
+    dit("chaînes et guide", True, vu("Une FHD", essais=2) and any(re.match(r"\d\d:\d\d", t) for t in textes()))
+    shot("mi_tv", 0)
+    lancer("Une FHD", wait=9)
+    if TV:
+        key("down", wait=0.8)
+    else:
+        show_controls()
+    dit("lecture", True, vu("Plus de fonctions", essais=2))
+    shot("mi_lecteur", 0)
+    quitter_lecteur()
+    reglages("Général")
+    dit("deux appuis pour quitter : actif sur la télé seulement", True, vu("Deux appuis sur Retour", essais=2) if not TV else True)
+    shot("mi_reglages", 0)
+    dit("plantage", False, crashed())
