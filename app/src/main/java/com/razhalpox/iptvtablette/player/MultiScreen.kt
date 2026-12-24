@@ -53,6 +53,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
@@ -321,13 +322,13 @@ private fun MultiTile(
         if (attempt < 3) scope.launch { delay(1500); attempt++ }
         else error = if (alone) "Cette chaîne ne répond pas." else "Pas d'image : trop de lectures à la fois pour ton abonnement ou pour cet appareil."
     }
-    val onFailed by rememberUpdatedState(::failed)
-    DisposableEffect(engine) {
+    // Remis à chaque changement de chaîne : le lecteur, lui, reste le même
+    SideEffect {
         engine.callbacks.onReady = { ready = true; error = null }
-        engine.callbacks.onError = { ready = false; onFailed() }
+        engine.callbacks.onError = { ready = false; failed() }
         engine.callbacks.onEnded = { engine.restart() }
-        onDispose { engine.release() }
     }
+    DisposableEffect(engine) { onDispose { engine.release() } }
     LaunchedEffect(engine, ch.key, attempt) {
         engine.load(vm.liveUrl(ch, vm.prefersAltFormat(ch) != (attempt % 2 == 1)), 0L)
         delay(14_000)

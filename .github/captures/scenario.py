@@ -1466,11 +1466,18 @@ def sauts():
     crashed()
 
 
+NOUVEAUTES = {"confort", "chaines", "sauvegarde", "enreg", "multi"}
+exec(compile(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "nouveautes.py")).read(), "nouveautes.py", "exec"))
+
 adb("wait-for-device")
 start()
 try:
     if PARTS == ["maj"]:
         maj()
+    elif PARTS and set(PARTS) <= NOUVEAUTES:
+        (tele_connexion if MODE == "tele" else connect_touch)()
+        for part in PARTS:
+            globals()["essai_" + part]()
     elif PARTS and set(PARTS) <= {"fins", "sauts"}:
         (tele_connexion if MODE == "tele" else connect_touch)()
         if "sauts" in PARTS:

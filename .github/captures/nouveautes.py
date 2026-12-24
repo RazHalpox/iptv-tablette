@@ -1,0 +1,790 @@
+# Essais des fonctions ajoutées avec les versions 105 et suivantes (chargé par scenario.py, qui fournit les outils).
+# À demander : PARTIE=chaines, confort, sauvegarde, enreg ou multi (ou plusieurs, séparées par des virgules).
+import http.server
+import json
+import threading
+import urllib.request
+
+PHONE = MODE == "telephone"
+TV = MODE == "tele"
+
+
+def vu(label, exact=False):
+    return bool(find(label, exact))
+
+
+def textes():
+    return [t.replace("\n", " ") for t, _, _, _ in nodes() if t]
+
+
+def ouvrir(rubrique, wait=3):
+    if TV:
+        rail(rubrique, wait=wait)
+    else:
+        rubric({"TV en direct": "TV", "Recherche": "Chercher"}.get(rubrique, rubrique) if PHONE else rubrique, PHONE, wait=wait)
+
+
+def choisir(label, exact=False, wait=1.2, steps=26, index=0):
+    """Appuie sur un élément, au doigt ou à la télécommande."""
+    return go(label, exact=exact, ok=True, wait=wait, steps=steps, index=index) if TV else tap(label, exact=exact, wait=wait, index=index)
+
+
+def appui_long(label, wait=1.2):
+    if TV:
+        ok = go(label)
+        sh("input keyevent --longpress 23")
+        time.sleep(wait)
+        return ok
+    return tap(label, long=True, wait=wait)
+
+
+def effacer(n=30):
+    sh("input keyevent 123" + " 67" * n)
+
+
+def ecrire(t):
+    """Saisit dans le champ d'une fenêtre et valide avec la touche OK du clavier."""
+    if TV:
+        key("ok", wait=1.5)
+    effacer()
+    type_text(t)
+    time.sleep(0.4)
+    sh("input keyevent 66")
+    time.sleep(1.2)
+
+
+def fermer():
+    """Ferme la fenêtre ouverte."""
+    key("back", wait=1)
+
+
+def reglages(rubrique):
+    ouvrir("Réglages", wait=1.5)
+    if PHONE:
+        for _ in range(8):
+            if find(rubrique, True):
+                break
+            w, h = size()
+            f = find("Réglages", True)
+            y = f[0][3] + 60 if f else int(h * 0.13)
+            sh(f"input swipe {int(w * 0.85)} {y} {int(w * 0.25)} {y} 400")
+            time.sleep(0.7)
+    choisir(rubrique, exact=True, wait=1.5)
+
+
+def descendre_a(label, n=12, exact=False):
+    """Fait défiler les réglages jusqu'à cette ligne."""
+    if TV:
+        return go(label, exact=exact, steps=60)
+    for _ in range(n):
+        if find(label, exact):
+            return True
+        scroll(0.4)
+    print("ligne introuvable :", label, flush=True)
+    return False
+
+
+def lancer(chaine, wait=8):
+    """Ouvre une chaîne en direct dans le lecteur."""
+    if TV:
+        go(chaine, ok=True, wait=wait)
+    else:
+        tap(chaine, wait=wait)
+
+
+def plus(label=None, wait=1.5):
+    """Lecteur : ouvre « Plus de fonctions », puis une tuile."""
+    if TV:
+        key("down", wait=0.9)
+        go("Plus de fonctions", steps=16, ok=True, wait=1.5)
+        if label:
+            go(label, steps=12, ok=True, wait=wait)
+    else:
+        player_button("Plus de fonctions", "Minuterie de veille")
+        if label:
+            tap(label, wait=wait)
+
+
+def quitter_lecteur():
+    for _ in range(5):
+        if find("Réglages", True) or find("Menu principal", True) or find("Catégories") or find("Affichage en liste"):
+            return
+        key("back", wait=1.5)
+
+
+def premier_plan():
+    return PKG in sh("dumpsys window | grep mCurrentFocus")
+
+
+# ======================= Chaînes et guide =======================
+
+def essai_chaines():
+    ouvrir("TV en direct")
+    if TV:
+        key("right")
+    time.sleep(2)
+    for _ in range(3):
+        if vu("Dix HD"):
+            break
+        (key("down", "down", "down") if TV else scroll(0.35))
+    dit("guide retrouvé par le nom (Dix HD)", True, vu("Retrouvé par le nom"))
+    shot("ch_guide_par_nom", 0)
+    if TV:
+        go("Une FHD", steps=20)
+    else:
+        for _ in range(3):
+            scroll(-0.5)
+    # Renommer
+    appui_long("Une FHD")
+    shot("ch_menu", 0)
+    dit("menu : enregistrer", True, vu("Enregistrer"))
+    choisir("Options de la chaîne")
+    shot("ch_options", 0)
+    choisir("Renommer", exact=True)
+    ecrire("Ma chaine a moi")
+    dit("chaîne renommée", True, vu("Ma chaine a moi"))
+    # Masquer
+    appui_long("Deux FHD")
+    choisir("Options de la chaîne")
+    choisir("Masquer cette chaîne", wait=1.5)
+    dit("chaîne masquée", False, vu("Deux FHD"))
+    # Décaler le guide d'une chaîne
+    def horaire(nom):
+        ns = nodes()
+        y = next((b[1] for t, _, b, _ in ns if nom in t), None)
+        return next((t[:13] for t, _, b, _ in sorted(ns, key=lambda n: n[2][1]) if y is not None and y <= b[1] < y + 200 and re.match(r"\d\d:\d\d", t)), "?")
+    avant = horaire("Cinq HD")
+    appui_long("Cinq HD")
+    choisir("Options de la chaîne")
+    choisir("Décaler son guide TV")
+    for _ in range(2):
+        (key("right", "ok") if TV and _ == 0 else key("ok") if TV else tap("+", exact=True, wait=0.6))
+    shot("ch_decalage", 0)
+    dit("décalage affiché", True, vu("+ 1 h"))
+    (fermer() if TV else tap("Fermer", exact=True))
+    apres = horaire("Cinq HD")
+    print("horaire avant / après :", avant, "/", apres, flush=True)
+    # Guide d'une autre chaîne
+    appui_long("Six FHD")
+    choisir("Options de la chaîne")
+    choisir("Guide d'une autre chaîne")
+    ecrire("Dix")
+    shot("ch_guide_emprunte", 0)
+    choisir("Dix HD", wait=1.5)
+    dit("guide emprunté", True, sum("Retrouvé par le nom" in t for t in textes()) >= 1)
+    shot("ch_liste", 0)
+    # Verrou parental sur une seule chaîne
+    appui_long("Arte FHD")
+    choisir("Options de la chaîne")
+    choisir("Verrouiller avec le code", wait=2)
+    shot("ch_verrou", 0)
+    ecrire("1234")
+    time.sleep(1)
+    dit("chaîne verrouillée", False, vu("Arte FHD"))
+    # Tri et rangement de la catégorie
+    def menu_categorie():
+        if PHONE:
+            tap("Choisir la catégorie")
+            tap("GÉNÉRALISTES", long=True, index=-1)
+        elif TV:
+            key("left", "left", wait=0.6)
+            go("GÉNÉRALISTES")
+            sh("input keyevent --longpress 23")
+            time.sleep(1.2)
+        else:
+            tap("GÉNÉRALISTES", long=True)
+    if PHONE:
+        tap("Choisir la catégorie")
+        tap("GÉNÉRALISTES", index=-1, wait=1.5)
+    else:
+        choisir("GÉNÉRALISTES", wait=1.5) if not TV else (key("left", "left", wait=0.6), go("GÉNÉRALISTES", ok=True, wait=1.5))
+    menu_categorie()
+    shot("ch_menu_categorie", 0)
+    choisir("Trier les chaînes")
+    shot("ch_tri", 0)
+    choisir("De A à Z", wait=2)
+    noms = [t for t in textes() if t.startswith("FR - ") or t == "Ma chaine a moi"]
+    print("ordre A-Z :", noms[:6], flush=True)
+    dit("tri de A à Z", True, noms[:3] == sorted(noms[:3], key=str.lower) and len(noms) >= 3)
+    menu_categorie()
+    choisir("Organiser les chaînes", wait=2)
+    shot("ch_organiser", 0)
+    if not TV:
+        tap("Tout en bas", exact=True, wait=1)
+        tap("Terminé", exact=True, wait=1.5)
+        apres = [t for t in textes() if t.startswith("FR - ") or t == "Ma chaine a moi"]
+        print("mon ordre :", apres[:6], flush=True)
+        dit("première chaîne envoyée tout en bas", True, bool(noms and apres) and noms[0] != apres[0])
+    else:
+        where("organiser")
+        go("Terminé", ok=True, wait=1.5)
+    # Noms nettoyés, chaînes masquées réaffichées, deuxième guide et décalage général
+    reglages("Listes de lecture")
+    descendre_a("Nettoyer les noms")
+    choisir("Nettoyer les noms", wait=2)
+    descendre_a("Chaînes masquées (1)")
+    shot("ch_reglages_listes", 0)
+    choisir("Chaînes masquées (1)")
+    shot("ch_masquees", 0)
+    choisir("Deux FHD")
+    reglages("Guide TV (EPG)")
+    descendre_a("Deuxième guide TV")
+    if TV:
+        key("ok", wait=1.5)
+        type_text("http://10.0.2.2:8080/guide2.xml")
+        key("back", wait=1)
+    else:
+        tap("Deuxième guide TV")
+        type_text("http://10.0.2.2:8080/guide2.xml")
+        key("back", wait=1)
+    descendre_a("Enregistrer les sources")
+    choisir("Enregistrer les sources", wait=6)
+    descendre_a("Décaler tout le guide")
+    shot("ch_reglages_guide", 0)
+    ouvrir("TV en direct")
+    if PHONE:
+        tap("Choisir la catégorie")
+        tap("SPORT", index=-1, wait=2)
+    elif TV:
+        go("SPORT", ok=True, wait=2)
+        key("right")
+    else:
+        tap("SPORT", wait=2)
+    for _ in range(3):
+        if vu("Foot+ FHD"):
+            break
+        (key("down", "down", "down") if TV else scroll(0.35))
+    dit("noms nettoyés", True, any(t == "Foot+ FHD" for t in textes()))
+    dit("deuxième guide", True, vu("Vu dans le deuxième guide"))
+    shot("ch_sport", 0)
+    crashed()
+
+
+# ======================= Lecteur et confort =======================
+
+def essai_confort():
+    ouvrir("TV en direct")
+    if TV:
+        key("right")
+    lancer("Une FHD")
+    plus()
+    shot("co_plus", 0)
+    if TV:
+        where("plus de fonctions")
+    # Décalage du son
+    choisir("Décalage du son")
+    for k in range(3):
+        if TV:
+            key("right", "ok") if k == 0 else key("ok")
+        else:
+            tap("+", exact=True, wait=0.6)
+    shot("co_decalage_son", 0)
+    dit("décalage du son", True, vu("+ 150 ms"))
+    (fermer() if TV else tap("Fermer", exact=True))
+    time.sleep(3)
+    # Formats 16:9 et 4:3
+    if TV:
+        go("Format de l'image", steps=12)
+        for _ in range(4):
+            key("ok", wait=0.9)
+            t = [x for x in textes() if x.startswith("Format :")]
+            print("format :", t, flush=True)
+        shot("co_format_4_3", 0)
+        key("ok", wait=1)
+        key("back", wait=1)
+    else:
+        for k in range(5):
+            show_controls()
+            tap("Format de l'image", exact=True, wait=0.4)
+            t = [x for x in textes() if x.startswith("Format :")]
+            print("format :", t, flush=True)
+            if t and "4:3" in t[0]:
+                shot("co_format_4_3", 0)
+    # Chaîne précédente
+    if TV:
+        key("chup", wait=9)
+    else:
+        show_controls()
+        tap("Chaîne suivante", exact=True, wait=9)
+    plus()
+    dit("chaîne précédente proposée", True, vu("Chaîne précédente"))
+    choisir("Chaîne précédente", wait=6)
+    if TV:
+        key("down", wait=0.8)
+    else:
+        show_controls()
+    dit("retour à la première chaîne", True, vu("Une FHD"))
+    shot("co_chaine_precedente", 0)
+    if TV:
+        key("back", wait=1)
+    # Image dans l'image
+    if not TV or "android.software.picture_in_picture" in sh("pm list features"):
+        plus("Image dans l'image", wait=4)
+        ici = sh("dumpsys activity activities | grep -iE 'mode=pinned|windowingMode=2|pinned' | head -3")
+        dit("petite fenêtre", True, "pinned" in ici)
+        shot("co_petite_fenetre", 0)
+        sh(f"am start -n {PKG}/.MainActivity")
+        time.sleep(4)
+        dit("retour en grand", False, "mode=pinned" in sh("dumpsys activity activities | grep -A3 'topResumedActivity\\|mResumedActivity' | head"))
+        shot("co_petite_fenetre_retour", 0)
+        # Touche Accueil, réglage actif
+        quitter_lecteur()
+        reglages("Général")
+        descendre_a("Continuer dans une petite")
+        choisir("Continuer dans une petite", wait=1)
+        shot("co_reglages_general", 0)
+        ouvrir("TV en direct")
+        if TV:
+            key("right")
+        lancer("Une FHD")
+        key("home", wait=4)
+        dit("petite fenêtre avec Accueil", True, "pinned" in sh("dumpsys activity activities | grep -i pinned | head -3"))
+        shot("co_accueil_petite_fenetre", 0)
+        sh(f"am start -n {PKG}/.MainActivity")
+        time.sleep(4)
+    # Minuterie de veille (1 min, réservée à la version d'essai)
+    plus("Minuterie de veille")
+    shot("co_minuterie", 0)
+    choisir("1 min", exact=True, wait=3)
+    shot("co_minuterie_message", 0)
+    dit("message de la dernière minute", True, vu("Minuterie : Lunar TV"))
+    time.sleep(62)
+    dit("minuterie : appli fermée", False, premier_plan())
+    shot("co_minuterie_fin", 0)
+    sh(f"am start -n {PKG}/.MainActivity")
+    wait_for("Plus tard", 25)
+    choisir("Plus tard", wait=2)
+    # Horloge permanente
+    reglages("Lecteur")
+    descendre_a("Horloge", exact=True)
+    choisir("Horloge", exact=True)
+    shot("co_reglages_lecteur", 0)
+    ouvrir("TV en direct")
+    if TV:
+        key("right")
+    lancer("Une FHD", wait=14)
+    shot("co_horloge", 0)
+    quitter_lecteur()
+    # Dernières recherches
+    ouvrir("Recherche", wait=1.5)
+    if TV:
+        key("ok", wait=2)
+        field("le")
+    else:
+        tap("Chaîne, film" if PHONE else "Chercher une")
+        type_text("le")
+        sh("input keyevent 66")
+    time.sleep(2.5)
+    if not TV:
+        w, h = size()
+        f = find("Films (")
+        if f:
+            sh(f"input tap {int(w * 0.25)} {f[0][3] + 260}")
+            time.sleep(5)
+            key("back", wait=2)
+            tap("Effacer", exact=True, wait=1)
+            dit("dernières recherches", True, vu("Dernières recherches"))
+            shot("co_recherches", 0)
+    # Quitter en deux appuis
+    if not TV:
+        reglages("Général")
+        descendre_a("Deux appuis sur Retour")
+        choisir("Deux appuis sur Retour")
+    ouvrir("Accueil", wait=2)
+    if TV:
+        key("left", "left", wait=0.5)
+    key("back", wait=0.8)
+    dit("premier Retour : message", True, vu("Appuie encore sur Retour"))
+    shot("co_quitter", 0)
+    dit("premier Retour : toujours là", True, premier_plan())
+    time.sleep(3.5)
+    key("back", wait=0.5)
+    key("back", wait=2)
+    dit("deuxième Retour : appli quittée", False, premier_plan())
+    crashed()
+
+
+# ======================= Sauvegarde =======================
+
+def essai_sauvegarde():
+    recu = {}
+
+    class Boite(http.server.BaseHTTPRequestHandler):
+        def do_POST(self):
+            recu["chemin"] = self.path
+            recu["corps"] = self.rfile.read(int(self.headers.get("Content-Length", 0)))
+            self.send_response(200)
+            self.send_header("Content-Length", "0")
+            self.end_headers()
+
+        def log_message(self, *a):
+            pass
+
+    srv = http.server.HTTPServer(("0.0.0.0", 8977), Boite)
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    # Un favori, pour vérifier qu'il voyage
+    ouvrir("TV en direct")
+    if TV:
+        key("right")
+    appui_long("Six FHD")
+    choisir("Ajouter aux favoris")
+    reglages("Général")
+    descendre_a("Envoyer vers un autre")
+    shot("sa_reglages", 0)
+    choisir("Envoyer vers un autre")
+    shot("sa_envoyer", 0)
+    ecrire("0021234")
+    time.sleep(1)
+    if not vu("C'est envoyé"):
+        choisir("Envoyer", exact=True, wait=3)
+    shot("sa_envoye", 0)
+    dit("sauvegarde envoyée", True, vu("C'est envoyé"))
+    srv.shutdown()
+    srv.server_close()
+    d = json.loads(recu.get("corps", b"{}") or b"{}")
+    dit("chemin demandé", "/1234", recu.get("chemin"))
+    dit("contenu", ["Lunar TV", True, 1], [d.get("application"), "playlists" in d.get("reglages", {}), len(d.get("reglages", {}).get("favoris", ["e", []])[1])])
+    fermer()
+    # La même, modifiée, renvoyée à l'appareil : thème Miel et un favori de plus
+    d["reglages"]["favoris"][1].append("live:x:1001")
+    d["reglages"]["taille_texte"] = ["i", 2]
+    descendre_a("Recevoir d'un autre")
+    choisir("Recevoir d'un autre", wait=2)
+    shot("sa_recevoir", 0)
+    code = next((t for t in textes() if re.fullmatch(r"\d{3} \d{4}", t)), "")
+    print("code affiché :", code, flush=True)
+    dit("fin de l'adresse", "015", code[:3])
+    adb("forward", "tcp:8978", "tcp:8977")
+
+    def poster(pin):
+        q = urllib.request.Request(f"http://127.0.0.1:8978/{pin}", data=json.dumps(d).encode(), method="POST")
+        try:
+            return urllib.request.urlopen(q, timeout=10).status
+        except urllib.error.HTTPError as e:
+            return e.code
+        except Exception as e:  # noqa: BLE001
+            return type(e).__name__
+    dit("mauvais code refusé", 403, poster("0000" if code[4:] != "0000" else "1111"))
+    dit("bon code accepté", 200, poster(code[4:]))
+    time.sleep(2)
+    shot("sa_confirmer", 0)
+    dit("confirmation demandée", True, vu("Restaurer cette sauvegarde"))
+    choisir("Restaurer", exact=True, wait=6)
+    if vu("Plus tard"):
+        choisir("Plus tard", wait=2)
+    time.sleep(3)
+    shot("sa_apres", 0)
+    ouvrir("Favoris", wait=2)
+    dit("favoris restaurés", [True, True], [vu("Une FHD"), vu("Six FHD")])
+    shot("sa_favoris", 0)
+    # Premier écran : bouton pour tout récupérer
+    sh(f"am force-stop {PKG}")
+    sh(f"pm clear {PKG}")
+    sh(f"am start -n {PKG}/.MainActivity")
+    wait_for("Plus tard", 25)
+    choisir("Plus tard", wait=2)
+    dit("bouton du premier écran", True, vu("Tout récupérer depuis un autre"))
+    shot("sa_premier_ecran", 0)
+    choisir("Tout récupérer depuis un autre", wait=2)
+    code = next((t for t in textes() if re.fullmatch(r"\d{3} \d{4}", t)), "")
+    dit("premier écran : reçue", 200, poster(code[4:]))
+    time.sleep(2)
+    choisir("Restaurer", exact=True, wait=8)
+    if vu("Plus tard"):
+        choisir("Plus tard", wait=2)
+    dit("playlist récupérée sans rien taper", True, wait_for("Top 10", 60))
+    shot("sa_premier_ecran_apres", 1)
+    crashed()
+
+
+# ======================= Enregistrements et rappels =======================
+
+def fiches():
+    """Listes enregistrées par l'appli : (enregistrements, rappels)."""
+    x = sh(f"run-as {PKG} cat shared_prefs/enregistrements.xml")
+    try:
+        r = {e.get("name"): e.text for e in ET.fromstring(x[x.index("<map"):]).iter("string")}
+    except (ValueError, ET.ParseError):
+        return [], []
+    return json.loads(r.get("liste") or "[]"), json.loads(r.get("rappels") or "[]")
+
+
+def ecrire_fiches(liste, rappels):
+    """Remplace les listes de l'appli (fermée)."""
+    from xml.sax.saxutils import escape
+    x = "<?xml version='1.0' encoding='utf-8'?>\n<map>" + "".join(
+        f'<string name="{n}">{escape(json.dumps(v))}</string>' for n, v in (("liste", liste), ("rappels", rappels))) + "</map>"
+    open("/tmp/fiches.xml", "w").write(x)
+    adb("push", "/tmp/fiches.xml", "/data/local/tmp/fiches.xml")
+    sh("chmod 644 /data/local/tmp/fiches.xml")
+    sh(f"run-as {PKG} cp /data/local/tmp/fiches.xml shared_prefs/enregistrements.xml")
+
+
+def examiner(cas, r, mini):
+    """Récupère un fichier enregistré et le fait décoder entièrement par ffmpeg."""
+    adb("pull", r["fichier"], "/tmp/rec.ts", timeout=120)
+    if not os.path.exists("/tmp/rec.ts"):
+        dit(cas + " : fichier", "présent", "absent")
+        return
+    p = subprocess.run(["ffprobe", "-v", "error", "-show_entries", "format=duration,size:stream=codec_type", "-of", "json", "/tmp/rec.ts"], capture_output=True, text=True)
+    i = json.loads(p.stdout or "{}")
+    q = subprocess.run(["ffmpeg", "-v", "error", "-i", "/tmp/rec.ts", "-f", "null", "-"], capture_output=True, text=True)
+    err = [l for l in q.stderr.splitlines() if l.strip()]
+    n = subprocess.run("ffprobe -v error -count_packets -select_streams v:0 -show_entries stream=nb_read_packets -of csv=p=0 /tmp/rec.ts", shell=True, capture_output=True, text=True).stdout.strip().split("\n")[0]
+    s = int(n or 0) / 25
+    print(f"fichier {cas} : {i.get('format')} pistes={[x['codec_type'] for x in i.get('streams', [])]} images={n} ({s:.0f} s), erreurs de décodage : {len(err)}", err[:4], flush=True)
+    dit(f"{cas} : au moins {mini} s d'image et de son", True, s >= mini and {"video", "audio"} <= {x["codec_type"] for x in i.get("streams", [])})
+    os.remove("/tmp/rec.ts")
+
+
+def essai_enreg():
+    ouvrir("TV en direct")
+    if TV:
+        key("right")
+    lancer("Une FHD")
+    # Autorisation des notifications accordée d'avance : sa fenêtre est celle d'Android
+    sh(f"pm grant {PKG} android.permission.POST_NOTIFICATIONS")
+    plus("Enregistrer", wait=1.5)
+    shot("en_choix", 0)
+    choisir("30 min", exact=True, wait=2.5)
+    shot("en_lance", 0)
+    time.sleep(14)
+    if TV:
+        key("down", wait=0.8)
+    else:
+        show_controls()
+    dit("REC affiché", True, vu("REC", True))
+    shot("en_rec", 0)
+    if TV:
+        key("back", wait=1)
+    l, _ = fiches()
+    print("fiche :", {k: v for k, v in (l[0] if l else {}).items() if k != "url"}, flush=True)
+    dit("en cours", "RUNNING", l[0]["etat"] if l else None)
+    quitter_lecteur()
+    ouvrir("TV en direct")
+    if PHONE:
+        tap("Choisir la catégorie")
+    choisir("Enregistrements", exact=True, wait=2)
+    if TV:
+        key("right")
+    shot("en_liste_en_cours", 0)
+    dit("liste : en cours", True, vu("En cours", True) and vu("Mo"))
+    # Processus tué pendant l'enregistrement : il doit reprendre tout seul, dans le même fichier
+    a = l[0]["fichier"]
+    t0 = int(sh(f"stat -c %s '{a}'").strip() or 0)
+    sh(f"run-as {PKG} kill -9 $(pidof {PKG})")
+    time.sleep(3)
+    t1 = int(sh(f"stat -c %s '{a}'").strip() or 0)
+    for _ in range(12):
+        time.sleep(5)
+        t2 = int(sh(f"stat -c %s '{a}'").strip() or 0)
+        if t2 > t1 + 500_000:
+            break
+    print(f"appli tuée : {t0} -> {t1} -> {t2} octets", flush=True)
+    dit("appli tuée : l'enregistrement reprend", True, t2 > t1 + 500_000)
+    sh(f"am start -n {PKG}/.MainActivity")
+    wait_for("Plus tard", 25)
+    choisir("Plus tard", wait=2)
+    ouvrir("TV en direct")
+    if TV:
+        key("right")
+    if not vu("En cours", True):
+        if PHONE:
+            tap("Choisir la catégorie")
+        choisir("Enregistrements", exact=True, wait=2)
+        if TV:
+            key("right")
+    if TV:
+        go("Arrêter l'enregistrement", ok=True, wait=4)
+    else:
+        tap("Arrêter l'enregistrement", wait=4)
+    l, _ = fiches()
+    dit("arrêté à la main", "DONE", l[0]["etat"])
+    shot("en_liste_termines", 0)
+    examiner("direct", l[0], 40)
+    # Lecture de l'enregistrement
+    if TV:
+        key("up", "up", "left", wait=0.5)
+        go(l[0]["titre"], ok=True, wait=7)
+    else:
+        tap(l[0]["titre"][:18], wait=7)
+        show_controls()
+    if TV:
+        key("down", wait=0.8)
+    shot("en_lecture", 0)
+    p = bar()
+    dit("lecture de l'enregistrement", True, bool(p) and p[1] > 30)
+    print("barre :", p, flush=True)
+    quitter_lecteur()
+    # Enregistrements prévus et rappel, appli en arrière-plan : HLS, HLS chiffré, connexion coupée toutes les 20 s
+    base = dict(l[0], fichier="", taille=0, commence=0, termine=0, note="", rep="NEVER", etat="PLANNED")
+    key("home", wait=3)
+    sh(f"am force-stop {PKG}")
+    now = int(float(sh("date +%s").strip())) * 1000
+    ecrire_fiches(
+        [dict(base, id="hls", sid="1010", ch="live:x:1010", nom="Onze HD", titre="Essai HLS", debut=now + 40_000, fin=now + 100_000),
+         dict(base, id="aes", sid="1011", ch="live:x:1011", nom="Treize Rue HD", titre="Essai chiffré", debut=now + 40_000, fin=now + 100_000, rep="DAILY"),
+         dict(base, id="cut", sid="1012", ch="live:x:1012", nom="Quatorze 4K", titre="Essai coupures", debut=now + 40_000, fin=now + 100_000),
+         dict(base, id="non", sid="1008", ch="live:x:1008", nom="Neuf HD", titre="Chaîne en panne", debut=now + 40_000, fin=now + 100_000)],
+        [dict(id="rap", pl=base["pl"], ch="live:x:1005", nom="Six FHD", logo="", titre="Le grand rappel", debut=now + 130_000, fin=now + 3_600_000)])
+    sh(f"am start -n {PKG}/.MainActivity")
+    time.sleep(8)
+    print("alarmes :", sh(f"dumpsys alarm | grep -A2 '{PKG}' | grep -iE 'tag=|type=' | head -12").strip(), flush=True)
+    key("home", wait=1)
+    shot("en_arriere_plan", 40)
+    print("notifications :", sh(f"dumpsys notification --noredact | grep -E 'android.title|android.text' | grep -iE 'enregistrement|HD|rappel' | head -6").strip(), flush=True)
+    time.sleep(62)
+    dit("rappel en notification", True, "Le grand rappel" in sh("dumpsys notification --noredact"))
+    l, r = fiches()
+    par = {x["id"]: x for x in l}
+    print("après :", [(x["id"][:4], x["etat"], x["taille"], x["note"], x["rep"]) for x in l], flush=True)
+    for i, cas, mini in (("hls", "HLS", 40), ("aes", "HLS chiffré", 40), ("cut", "coupures", 40)):
+        dit(f"{cas} : terminé", "DONE", par.get(i, {}).get("etat"))
+        if par.get(i, {}).get("fichier"):
+            examiner(cas, par[i], mini)
+    dit("chaîne en panne : raté, avec la raison", ["FAILED", True], [par["non"]["etat"], bool(par["non"]["note"])])
+    suite = [x for x in l if x["titre"] == "Essai chiffré" and x["etat"] == "PLANNED"]
+    dit("répété tous les jours : le suivant est prévu", [1, 86_400_000], [len(suite), suite[0]["debut"] - par["aes"]["debut"] if suite else None])
+    # Le rappel s'affiche en rouvrant l'appli
+    sh(f"am start -n {PKG}/.MainActivity")
+    time.sleep(6)
+    shot("en_rappel", 0)
+    dit("fenêtre du rappel", True, vu("Le grand rappel"))
+    if vu("Le grand rappel"):
+        choisir("Regarder", exact=True, wait=9)
+        if vu("Plus tard"):
+            choisir("Plus tard", wait=3)
+        if TV:
+            key("down", wait=0.8)
+        else:
+            show_controls()
+        dit("le rappel ouvre la chaîne", True, vu("Six FHD"))
+        shot("en_rappel_ouvert", 0)
+        if TV:
+            key("back", wait=1)
+    # Guide : programme à venir
+    if TV:
+        key("ok", wait=2)
+        key("right", "right", wait=0.6)
+        key("ok", wait=1.5)
+    else:
+        player_button("Guide TV", "Retour à la chaîne")
+        time.sleep(1.5)
+        w, h = size()
+        sh(f"input swipe {int(w * 0.85)} {int(h * 0.75)} {int(w * 0.45)} {int(h * 0.75)} 500")
+        time.sleep(1)
+        sh(f"input swipe {int(w * 0.8)} {int(h * 0.75)} {int(w * 0.8)} {int(h * 0.75)} 900")
+        time.sleep(1.5)
+    shot("en_guide_menu", 0)
+    dit("guide : menu d'un programme à venir", True, vu("Me le rappeler"))
+    choisir("Me le rappeler", wait=1.5)
+    if TV:
+        key("ok", wait=1.5)
+    else:
+        sh(f"input swipe {int(w * 0.8)} {int(h * 0.75)} {int(w * 0.8)} {int(h * 0.75)} 900")
+        time.sleep(1.5)
+    dit("rappel posé", True, vu("Enlever le rappel"))
+    choisir("Enregistrer", exact=True, wait=1.5)
+    shot("en_guide_marques", 0)
+    l, r = fiches()
+    dit("prévu depuis le guide", [1, 1], [sum(x["etat"] == "PLANNED" and x["titre"] != "Essai chiffré" for x in l), len(r)])
+    fermer()
+    quitter_lecteur()
+    ouvrir("TV en direct")
+    if not vu("Prévus", True):
+        if PHONE:
+            tap("Choisir la catégorie")
+        choisir("Enregistrements", exact=True, wait=2)
+    shot("en_liste_complete", 0)
+    reglages("Enregistrements")
+    shot("en_reglages", 0)
+    crashed()
+
+
+# ======================= Multi-écrans =======================
+
+def essai_multi():
+    ouvrir("TV en direct")
+    if TV:
+        key("right")
+    lancer("Une FHD")
+    plus("Multi-écrans", wait=3)
+    shot("mu_choix", 0)
+    dit("liste des chaînes", True, vu("Ajouter une chaîne"))
+    if TV:
+        where("choix de la 2e chaîne")
+
+    def ajouter(nom, ouvrir_liste=True):
+        if ouvrir_liste:
+            if TV:
+                key("menu", wait=2)
+            else:
+                if not vu("Ajouter une chaîne"):
+                    w, h = size()
+                    sh(f"input tap {w // 4} {h // 2}")
+                    time.sleep(1)
+                    if vu("Plein écran"):
+                        fermer()
+                tap("Ajouter une chaîne", wait=2)
+        for _ in range(4):
+            if vu(nom):
+                break
+            (key("down", "down", "down") if TV else scroll(0.35, x=0.85))
+        choisir(nom, wait=7)
+
+    ajouter("Deux FHD", ouvrir_liste=False)
+    shot("mu_deux", 0)
+    ajouter("Cinq HD")
+    shot("mu_trois", 0)
+    ajouter("Six FHD")
+    shot("mu_quatre", 0)
+    noms = [n for n in ("Une FHD", "Deux FHD", "Cinq HD", "Six FHD") if vu(n)]
+    dit("quatre chaînes", 4, len(noms))
+    son = sh("dumpsys audio | grep -c 'state:started'").strip()
+    print("sorties audio actives :", son, flush=True)
+    time.sleep(5)
+    # Choisir un écran, l'agrandir
+    if TV:
+        key("up", wait=0.6)
+        shot("mu_choisi", 0)
+        key("ok", wait=1.5)
+    else:
+        w, h = size()
+        sh(f"input tap {int(w * 0.25)} {int(h * 0.3)}")
+        time.sleep(1.2)
+        shot("mu_choisi", 0)
+        sh(f"input tap {int(w * 0.25)} {int(h * 0.3)}")
+        time.sleep(1.5)
+    shot("mu_menu", 0)
+    choisir("Agrandir l'écran choisi", wait=2.5)
+    shot("mu_agrandi", 0)
+    if TV:
+        key("ok", wait=1.5)
+    else:
+        sh(f"input tap {int(w * 0.35)} {int(h * 0.5)}")
+        time.sleep(1.5)
+    choisir("Retirer cet écran", wait=2)
+    if TV:
+        key("up", wait=0.5)
+    shot("mu_retire", 0)
+    # Plein écran
+    if TV:
+        key("ok", wait=1.5)
+    else:
+        for _ in range(2):
+            sh(f"input tap {int(w * 0.35)} {int(h * 0.5)}")
+            time.sleep(1.3)
+            if vu("Plein écran"):
+                break
+    choisir("Plein écran", exact=True, wait=8)
+    if TV:
+        key("down", wait=0.8)
+    else:
+        show_controls()
+    dit("plein écran : lecteur normal", True, vu("Plus de fonctions") or vu("Infos techniques"))
+    shot("mu_plein_ecran", 0)
+    if TV:
+        key("back", wait=1)
+    quitter_lecteur()
+    dit("retour à la liste", True, premier_plan())
+    crashed()

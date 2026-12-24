@@ -66,6 +66,10 @@ jobs:
           pip install --quiet --break-system-packages pillow
           mkdir -p /tmp/media && cd /tmp/media
           ffmpeg -v error -f lavfi -i testsrc2=size=1280x720:rate=25 -f lavfi -i sine=440 -t 240 -c:v libx264 -preset ultrafast -b:v 900k -g 50 -c:a aac direct.ts
+          # La même chaîne en HLS, en clair puis chiffrée (enregistrements)
+          mkdir -p hls && (cd hls && openssl rand 16 > cle.key && printf 'http://10.0.2.2:8080/hls/cle.key\ncle.key\n' > cle.info
+            ffmpeg -v error -i ../direct.ts -c copy -f hls -hls_time 4 -hls_list_size 0 -hls_segment_filename 'clair%03d.ts' clair.m3u8
+            ffmpeg -v error -i ../direct.ts -c copy -f hls -hls_time 4 -hls_list_size 0 -hls_key_info_file cle.info -hls_segment_filename 'code%03d.ts' code.m3u8)
           # Film d'essai : 4 pistes audio et 24 pistes de sous-titres (fenêtre « Audio et sous-titres »)
           printf '1\n00:00:01,000 --> 00:20:00,000\nSous-titre d essai\n' > s.srt
           IN="-f lavfi -i testsrc2=size=640x360:rate=12 -f lavfi -i sine=440"; MAP="-map 0:v"; META=""
@@ -73,7 +77,7 @@ jobs:
           j=0; for l in fre eng ger spa ita por dut pol rus ara tur gre swe nor dan fin cze hun rum bul hrv slv jpn kor; do
             IN="$IN -i s.srt"; MAP="$MAP -map $((j+2)):s"; META="$META -metadata:s:s:$j language=$l"; j=$((j+1)); done
           ffmpeg -v error $IN $MAP $META -t 1420 -c:v libx264 -preset ultrafast -b:v 200k -g 24 -c:a aac -c:s srt film.mkv
-          ls -la /tmp/media
+          ls -la /tmp/media; ls /tmp/media/hls | head -5
           cd "$GITHUB_WORKSPACE"
           nohup python3 .github/captures/serveur.py > /tmp/serveur.log 2>&1 &
           for k in $(seq 1 60); do curl -s -o /dev/null "http://localhost:8080/player_api.php" && break; sleep 2; done
