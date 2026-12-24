@@ -55,20 +55,23 @@ import java.util.Calendar
 
 /**
  * Rubrique Sport : les matchs et courses repérés dans le guide TV de tes chaînes, en direct et à venir
- * (aujourd'hui, demain), filtrables par discipline. Un appui lance la chaîne qui diffuse.
+ * (aujourd'hui, demain), filtrables par discipline. Un appui lance la chaîne qui diffuse, ou propose un rappel et
+ * l'enregistrement si ça n'a pas commencé.
  */
 @Composable
 fun SportScreen(vm: AppViewModel) {
     // Recalcul quand le guide ou les verrous changent, et chaque minute pour « en direct »
-    val events by produceState<List<SportEvent>?>(null, vm.epg, vm.catalog, vm.catLocked, vm.parentalUnlocked, vm.parentalPin, vm.now / 60_000) {
+    val events by produceState<List<SportEvent>?>(null, vm.epg, vm.catalog, vm.catLocked, vm.parentalUnlocked, vm.parentalPin, vm.channelPrefs, vm.now / 60_000) {
         value = withContext(Dispatchers.Default) { vm.sportEvents() }
     }
     var filter by rememberSaveable { mutableStateOf<String?>(null) }
     var choose by remember { mutableStateOf<SportEvent?>(null) }
+    var plan by remember { mutableStateOf<Pair<SportEvent, Int>?>(null) } // match à venir, et la chaîne choisie
+    plan?.let { (e, i) -> ProgrammeDialog(vm, e.channels[i], e.programme, onWatch = { vm.playChannel(e.channels, i, sportFrom(e)) }) { plan = null } }
     choose?.let { e ->
         NxDialog(
             onDismissRequest = { choose = null },
-            title = { Text("Regarder sur…") },
+            title = { Text(if (e.live) "Regarder sur…" else "Sur quelle chaîne ?") },
             text = {
                 // La liste défile : un grand match peut passer sur plus de chaînes que la fenêtre ne peut en montrer
                 LazyColumn(Modifier.heightIn(max = 420.dp)) {
@@ -79,7 +82,7 @@ fun SportScreen(vm: AppViewModel) {
                                 .fillMaxWidth()
                                 .initialFocus(i == 0)
                                 .clip(RoundedCornerShape(12.dp))
-                                .clickable { choose = null; vm.playChannel(e.channels, i, sportFrom(e)) }
+                                .clickable { choose = null; if (e.live) vm.playChannel(e.channels, i, sportFrom(e)) else plan = e to i }
                                 .padding(horizontal = 10.dp, vertical = 10.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
@@ -119,7 +122,7 @@ fun SportScreen(vm: AppViewModel) {
         }.timeInMillis
     }
     val phone = LocalIsPhone.current
-    val open: (SportEvent) -> Unit = { e -> if (e.channels.size == 1) vm.playChannel(e.channels, 0, sportFrom(e)) else choose = e }
+    val open: (SportEvent) -> Unit = { e -> if (e.channels.size > 1) choose = e else if (e.live) vm.playChannel(e.channels, 0, sportFrom(e)) else plan = e to 0 }
     val firstFocus = remember { androidx.compose.ui.focus.FocusRequester() }
     FocusContentOnOk(vm, firstFocus)
 

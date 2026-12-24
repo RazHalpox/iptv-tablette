@@ -99,14 +99,18 @@ object Sports {
      * Événements en cours et à venir (jusqu'à [horizonMs]), regroupés quand plusieurs chaînes diffusent
      * le même programme à la même heure (FHD / UHD…), triés par heure de début.
      */
-    fun events(epg: Map<String, List<Programme>>, channelOf: (String) -> Channel?, now: Long, horizonMs: Long): List<SportEvent> {
+    fun events(
+        guides: Sequence<Pair<String, List<Programme>>>, channelOf: (String) -> Channel?, shiftOf: (String) -> Long, now: Long, horizonMs: Long,
+    ): List<SportEvent> {
         val found = LinkedHashMap<String, Triple<Sport, Programme, MutableList<Channel>>>()
-        for ((key, list) in epg) {
+        for ((key, list) in guides) {
             val ch = channelOf(key) ?: continue
-            for (p in list) {
-                if (p.stop <= now || p.start > now + horizonMs) continue
+            val shift = shiftOf(key)
+            for (raw in list) {
+                if (raw.stop + shift <= now || raw.start + shift > now + horizonMs) continue
+                val p = if (shift == 0L) raw else raw.copy(start = raw.start + shift, stop = raw.stop + shift)
                 if (p.stop - p.start < 20 * 60_000L) continue // flashs et brèves : pas des épreuves
-                val sport = classify(p.title, p.desc, ch.name) ?: continue
+                val sport = classify(p.title, p.desc, ch.rawName) ?: continue
                 val id = norm(p.title).trim() + "@" + p.start
                 val e = found[id]
                 if (e == null) found[id] = Triple(sport, p, mutableListOf(ch)) else if (ch !in e.third) e.third.add(ch)

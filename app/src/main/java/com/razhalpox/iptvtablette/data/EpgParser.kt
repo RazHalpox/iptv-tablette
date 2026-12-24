@@ -16,29 +16,36 @@ object EpgParser {
     class Result(
         val programmes: Map<String, List<Programme>>,   // clé = id de chaîne en minuscules
         val nameToId: Map<String, String>,              // nom affiché (minuscules) -> id
+        val keyToId: Map<String, String>,               // nom réduit (ChannelNames.guideKey) -> id
     )
 
     /**
      * [wantedIds] / [wantedNames] (en minuscules) : seules les chaînes demandées sont gardées, les autres
-     * programmes sont sautés sans être décodés. Null = tout garder.
+     * programmes sont sautés sans être décodés. Null = tout garder. [wantedKeys] : noms réduits des chaînes
+     * à retrouver même si leur nom ne s'écrit pas tout à fait pareil dans le guide.
      */
-    fun parse(file: File, from: Long, to: Long, wantedIds: Set<String>? = null, wantedNames: Set<String>? = null): Result {
+    fun parse(
+        file: File, from: Long, to: Long, wantedIds: Set<String>? = null, wantedNames: Set<String>? = null, wantedKeys: Set<String> = emptySet(),
+    ): Result {
         val raw = BufferedInputStream(FileInputStream(file), 128 * 1024)
         raw.mark(4)
         val b1 = raw.read()
         val b2 = raw.read()
         raw.reset()
         val input: InputStream = if (b1 == 0x1f && b2 == 0x8b) BufferedInputStream(GZIPInputStream(raw, 64 * 1024), 128 * 1024) else raw
-        return input.use { parseStream(it, from, to, wantedIds, wantedNames) }
+        return input.use { parseStream(it, from, to, wantedIds, wantedNames, wantedKeys) }
     }
 
-    private fun parseStream(input: InputStream, from: Long, to: Long, wantedIds: Set<String>?, wantedNames: Set<String>?): Result {
+    private fun parseStream(
+        input: InputStream, from: Long, to: Long, wantedIds: Set<String>?, wantedNames: Set<String>?, wantedKeys: Set<String>,
+    ): Result {
         val parser = Xml.newPullParser()
         parser.setFeature(XmlPullParser.FEATURE_PROCESS_NAMESPACES, false)
         parser.setInput(input, null)
 
         val progs = HashMap<String, ArrayList<Programme>>()
         val names = HashMap<String, String>()
+        val keys = HashMap<String, String>()
         // Identifiants retenus grâce au nom de la chaîne (quand le fournisseur ne donne pas l'identifiant du guide)
         val byName = HashSet<String>()
 
@@ -64,6 +71,13 @@ object EpgParser {
                             val n = parser.nextText().trim().lowercase()
                             if (n.isNotEmpty() && n !in names) names[n] = channelId.lowercase()
                             if (wantedNames != null && n in wantedNames) byName.add(channelId.lowercase())
+                            if (wantedKeys.isNotEmpty()) {
+                                val k = ChannelNames.guideKey(n)
+                                if (k != null && k in wantedKeys && k !in keys) {
+                                    keys[k] = channelId.lowercase()
+                                    byName.add(channelId.lowercase())
+                                }
+                            }
                         }
                         "programme" -> {
                             pChannel = (parser.getAttributeValue(null, "channel") ?: "").lowercase()
@@ -104,7 +118,7 @@ object EpgParser {
             v.sortBy { it.start }
             sorted[k] = v
         }
-        return Result(sorted, names)
+        return Result(sorted, names, keys)
     }
 
     /** Saute la balise ouverte et tout son contenu (le curseur finit sur sa balise de fin). */

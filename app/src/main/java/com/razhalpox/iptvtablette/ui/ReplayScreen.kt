@@ -67,6 +67,9 @@ fun ReplayScreen(vm: AppViewModel, ch: Channel) {
     val todayFocus = remember { androidx.compose.ui.focus.FocusRequester() }
     ScreenFocus(vm, todayFocus)
 
+    var plan by remember { mutableStateOf<com.razhalpox.iptvtablette.data.Programme?>(null) } // programme à venir : rappel, enregistrement
+    plan?.let { p -> ProgrammeDialog(vm, ch, p, onWatch = { vm.playChannel(listOf(ch), 0) }) { plan = null } }
+
     Column(Modifier.fillMaxSize()) {
         Row(
             Modifier
@@ -131,8 +134,9 @@ fun ReplayScreen(vm: AppViewModel, ch: Channel) {
                     Modifier
                         .fillMaxWidth()
                         .returnFocus(vm, rowId)
-                        .clickable(enabled = playable || isNow) {
-                            if (isNow) vm.playChannel(listOf(ch), 0, rowId) else vm.playCatchup(ch, p, rowId)
+                        .clickable(enabled = playable || isNow || !past) {
+                            // En cours ou à venir : on choisit (direct, depuis le début, rappel, enregistrement)
+                            if (!past) plan = p else vm.playCatchup(ch, p, rowId)
                         }
                         .padding(horizontal = 20.dp, vertical = 12.dp),
                     verticalAlignment = Alignment.CenterVertically,

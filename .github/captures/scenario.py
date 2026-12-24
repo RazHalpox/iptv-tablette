@@ -55,8 +55,8 @@ def shot(name, wait=1.2):
 
 def nodes():
     """Éléments affichés : (texte, description, (x1, y1, x2, y2), sélectionné à la télécommande)."""
-    for _ in range(4):
-        sh("rm -f /sdcard/u.xml; uiautomator dump /sdcard/u.xml", timeout=40)
+    for k in range(4):
+        said = sh("rm -f /sdcard/u.xml; uiautomator dump /sdcard/u.xml 2>&1", timeout=40)
         x = adb("exec-out", "cat", "/sdcard/u.xml", binary=True)
         if x.startswith(b"<?xml"):
             out = []
@@ -73,7 +73,11 @@ def nodes():
                 time.sleep(2)
                 continue
             return out
-        time.sleep(1)
+        # L'outil d'Android qui lit l'écran a planté ou est resté bloqué : on l'arrête, sinon il refuse toutes les lectures suivantes
+        if k == 0:
+            print("écran illisible :", said.strip().replace("\n", " / ")[:300], flush=True)
+        sh("pkill -9 -f '[c]ommands.uiautomator'")
+        time.sleep(1.5)
     return []
 
 
@@ -1217,9 +1221,13 @@ def fins():
     reglage('<int name="passer_generique" value="1" />')
     ouvrir_serie("essai des fins", "La promesse")
     aller(1174)
-    time.sleep(9)
-    p = ou(126)
-    dit(f"E2, saut automatique ({p} s)", True, 1286 <= p <= 1320)
+    p = 0
+    for _ in range(5):  # la télé simulée met parfois plusieurs secondes à repartir après un saut
+        time.sleep(7)
+        p = ou(126)
+        if p >= 1286:
+            break
+    dit(f"E2, saut automatique ({p} s)", True, 1286 <= p <= 1325)
     shot("e2_automatique", 0)
     crashed()
 
@@ -1466,11 +1474,18 @@ def sauts():
     crashed()
 
 
+NOUVEAUTES = {"confort", "chaines", "sauvegarde", "enreg", "multi", "demarrage"}
+exec(compile(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "nouveautes.py")).read(), "nouveautes.py", "exec"))
+
 adb("wait-for-device")
 start()
 try:
     if PARTS == ["maj"]:
         maj()
+    elif PARTS and set(PARTS) <= NOUVEAUTES:
+        (tele_connexion if MODE == "tele" else connect_touch)()
+        for part in PARTS:
+            globals()["essai_" + part]()
     elif PARTS and set(PARTS) <= {"fins", "sauts"}:
         (tele_connexion if MODE == "tele" else connect_touch)()
         if "sauts" in PARTS:

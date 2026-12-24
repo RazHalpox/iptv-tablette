@@ -12,6 +12,9 @@ import com.razhalpox.iptvtablette.data.AccountInfo
 import com.razhalpox.iptvtablette.data.Catalog
 import com.razhalpox.iptvtablette.data.Category
 import com.razhalpox.iptvtablette.data.Channel
+import com.razhalpox.iptvtablette.data.ChannelNames
+import com.razhalpox.iptvtablette.data.ChannelPrefs
+import com.razhalpox.iptvtablette.data.ChannelSort
 import com.razhalpox.iptvtablette.data.Episode
 import com.razhalpox.iptvtablette.data.ContinueItem
 import com.razhalpox.iptvtablette.data.Movie
@@ -20,6 +23,8 @@ import com.razhalpox.iptvtablette.data.PlayRequest
 import com.razhalpox.iptvtablette.data.PlaylistConfig
 import com.razhalpox.iptvtablette.data.Prefs
 import com.razhalpox.iptvtablette.data.Programme
+import com.razhalpox.iptvtablette.data.Recording
+import com.razhalpox.iptvtablette.data.Recordings
 import com.razhalpox.iptvtablette.data.Repository
 import com.razhalpox.iptvtablette.data.Series
 import com.razhalpox.iptvtablette.data.isFinished
@@ -37,6 +42,21 @@ import java.text.Normalizer
 /** Sauts proposés pour ◀ ▶ dans les films, séries et replays (secondes). */
 val SEEK_STEPS = listOf(10, 20, 30, 60)
 fun seekStepLabel(seconds: Int): String = if (seconds == 60) "1\u00A0min" else "$seconds\u00A0s"
+
+/** Masquage automatique des commandes du lecteur (secondes). */
+val PANEL_SECONDS = listOf(3, 5, 10, 15)
+
+/** Actions du lecteur qu'on peut mettre sur une touche de la télécommande (le nom est enregistré). */
+enum class RemoteAction(val label: String) {
+    LAST_CHANNEL("Chaîne précédente"),
+    CHANNEL_LIST("Liste des chaînes ou des épisodes"),
+    MORE("Plus de fonctions"),
+    TRACKS("Audio et sous-titres"),
+    FORMAT("Format de l'image"),
+    SLEEP("Minuterie de veille"),
+    RECORD("Enregistrer la chaîne"),
+    MULTI("Multi-écrans"),
+}
 
 /** Retour dans l'appli : pas de nouvelle vérification si la dernière a moins de 10 minutes. */
 private const val UPDATE_RECHECK_MS = 10 * 60_000L
@@ -68,6 +88,8 @@ sealed class Screen {
     data class Replay(val channel: Channel) : Screen()
     data class Actor(val person: com.razhalpox.iptvtablette.data.CastMember) : Screen()
     data class Similar(val movie: Movie? = null, val series: Series? = null) : Screen()
+    /** Plusieurs chaînes à la fois. */
+    data class Multi(val channel: Channel) : Screen()
 }
 
 enum class Tab(val label: String) {
@@ -78,6 +100,8 @@ enum class Tab(val label: String) {
 const val CAT_ALL = "__all"
 const val CAT_FAV = "__fav"
 const val CAT_RECENT = "__recent"
+/** Enregistrements et rappels, en tête de TV en direct dès qu'il y en a. */
+const val CAT_REC = "__rec"
 /** Préfixe des éléments « chaîne de la liste » pour le retour de la sélection (voir returnFocus). */
 const val FROM_LIVE = "live/"
 /** Même chose pour un épisode de la fiche série. */
@@ -137,6 +161,19 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         private set
     var recents by mutableStateOf(prefs.recents)
         private set
+    var recordingDir by mutableStateOf(prefs.recordingDir)
+        private set
+    fun setRecordingDirPref(v: String) { recordingDir = v; prefs.recordingDir = v }
+    var recordBefore by mutableStateOf(prefs.recordBefore)
+        private set
+    fun setRecordBeforePref(v: Int) { recordBefore = v; prefs.recordBefore = v }
+    var recordAfter by mutableStateOf(prefs.recordAfter)
+        private set
+    fun setRecordAfterPref(v: Int) { recordAfter = v; prefs.recordAfter = v }
+    var reminderMinutes by mutableStateOf(prefs.reminderMinutes)
+        private set
+    fun setReminderMinutesPref(v: Int) { reminderMinutes = v; prefs.reminderMinutes = v; Recordings.sync() }
+
     var liveFormat by mutableStateOf(prefs.liveFormat)
         private set
     var now by mutableLongStateOf(System.currentTimeMillis())
@@ -265,6 +302,21 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     fun isGuideKey(code: Int) = code == android.view.KeyEvent.KEYCODE_GUIDE || (guideKeyCode != 0 && code == guideKeyCode)
     fun isFavKey(code: Int) = code == android.view.KeyEvent.KEYCODE_BOOKMARK || (favKeyCode != 0 && code == favKeyCode)
 
+    /** Touches apprises pour les autres actions (0 ou absente : aucune). */
+    var otherKeys by mutableStateOf(prefs.otherKeys)
+        private set
+    fun setOtherKey(a: RemoteAction, code: Int) {
+        // Une touche ne fait qu'une chose : on la retire de l'action qui l'utilisait
+        val rest = otherKeys.filterValues { it != code } - a.name
+        otherKeys = if (code == 0) rest else rest + (a.name to code)
+        prefs.otherKeys = otherKeys
+    }
+    fun remoteAction(code: Int): RemoteAction? {
+        if (code == android.view.KeyEvent.KEYCODE_LAST_CHANNEL) return RemoteAction.LAST_CHANNEL
+        val name = otherKeys.entries.firstOrNull { it.value == code }?.key ?: return null
+        return RemoteAction.entries.firstOrNull { it.name == name }
+    }
+
     // Un ancien choix qui n'est plus proposé (15 s) passe au saut juste au-dessus
     var seekStepSeconds by mutableStateOf(SEEK_STEPS.firstOrNull { it >= prefs.seekStepSeconds } ?: SEEK_STEPS.last())
         private set
@@ -274,6 +326,50 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         private set
 
     fun setStartOnLastChannelPref(v: Boolean) { startOnLastChannel = v; prefs.startOnLastChannel = v }
+    var confirmExit by mutableStateOf(prefs.confirmExit)
+        private set
+    fun setConfirmExitPref(v: Boolean) { confirmExit = v; prefs.confirmExit = v }
+    var startOnBoot by mutableStateOf(prefs.startOnBoot)
+        private set
+    fun setStartOnBootPref(v: Boolean) { startOnBoot = v; prefs.startOnBoot = v }
+    var startOnWake by mutableStateOf(prefs.startOnWake)
+        private set
+    fun setStartOnWakePref(v: Boolean) {
+        startOnWake = v
+        prefs.startOnWake = v
+        com.razhalpox.iptvtablette.Autostart.updateWakeWatch(getApplication())
+    }
+    var pipOnHome by mutableStateOf(prefs.pipOnHome)
+        private set
+    fun setPipOnHomePref(v: Boolean) { pipOnHome = v; prefs.pipOnHome = v }
+    /** La vidéo tourne dans une petite fenêtre, par-dessus les autres applis. */
+    var inPip by mutableStateOf(false)
+    /** On sort de l'appli pour en ouvrir une autre (autre lecteur, fichier…) : pas de petite fenêtre. */
+    var leaving = false
+    var panelSeconds by mutableStateOf(prefs.panelSeconds)
+        private set
+    fun setPanelSecondsPref(v: Int) { panelSeconds = v; prefs.panelSeconds = v }
+    var playerClock by mutableStateOf(prefs.playerClock)
+        private set
+    fun setPlayerClockPref(v: Boolean) { playerClock = v; prefs.playerClock = v }
+    var audioDelayMs by mutableStateOf(prefs.audioDelayMs)
+        private set
+    fun setAudioDelayPref(v: Int) { audioDelayMs = v.coerceIn(-2000, 2000); prefs.audioDelayMs = audioDelayMs }
+    var preferSurround by mutableStateOf(prefs.preferSurround)
+        private set
+    fun setPreferSurroundPref(v: Boolean) { preferSurround = v; prefs.preferSurround = v }
+    var soundOutput by mutableStateOf(prefs.soundOutput)
+        private set
+    fun setSoundOutputPref(v: Int) { soundOutput = v; prefs.soundOutput = v }
+    var otherPlayer by mutableStateOf(prefs.otherPlayer)
+        private set
+    fun setOtherPlayerPref(v: Int) { otherPlayer = v; prefs.otherPlayer = v }
+    var softAudio by mutableStateOf(prefs.softAudio)
+        private set
+    fun setSoftAudioPref(v: Boolean) { softAudio = v; prefs.softAudio = v }
+    var softVideo by mutableStateOf(prefs.softVideo)
+        private set
+    fun setSoftVideoPref(v: Boolean) { softVideo = v; prefs.softVideo = v }
     fun setPlaylistUpdateHoursPref(v: Int) { playlistUpdateHours = v; prefs.playlistUpdateHours = v; applyRepoSettings() }
     fun setEpgUpdateHoursPref(v: Int) { epgUpdateHours = v; prefs.epgUpdateHours = v; applyRepoSettings() }
     fun setEpgPastDaysPref(v: Int) { epgPastDays = v; prefs.epgPastDays = v; applyRepoSettings() }
@@ -299,8 +395,9 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     fun setDefaultResizePref(v: Int) { defaultResize = v; prefs.resizeMode = v }
 
     private fun applyRepoSettings() {
-        repo.catalogMaxAgeMs = playlistUpdateHours * 3600_000L
-        repo.epgMaxAgeMs = epgUpdateHours * 3600_000L
+        // 0 = à chaque lancement : le lancement affiche ce qui est enregistré, puis met à jour (voir refresh)
+        repo.catalogMaxAgeMs = if (playlistUpdateHours == 0) Long.MAX_VALUE else playlistUpdateHours * 3600_000L
+        repo.epgMaxAgeMs = if (epgUpdateHours == 0) Long.MAX_VALUE else epgUpdateHours * 3600_000L
         repo.epgPastDays = epgPastDays
     }
 
@@ -519,9 +616,23 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     /** Ouvre un écran. [from] : identifiant de l'élément sur lequel on a appuyé (voir returnFocus). */
     fun navigate(s: Screen, from: String? = null) {
+        if (s is Screen.Player && openedElsewhere(s.request)) return
         returnTo = null
         if (from != null) openedFrom[s] = from
         stack.add(s)
+    }
+
+    /** Réglage « Toujours ouvrir dans une autre appli » : vrai si la vidéo y est partie. */
+    private fun openedElsewhere(r: PlayRequest): Boolean {
+        val (url, title) = when (r) {
+            is PlayRequest.Vod -> if (otherPlayer == 0 || r.url.startsWith("file:")) return false else r.url to r.title
+            is PlayRequest.Live -> {
+                val ch = r.channels.getOrNull(r.index)
+                if (otherPlayer != 2 || r.guide || ch == null) return false
+                liveUrl(ch, prefersAltFormat(ch)) to ch.name
+            }
+        }
+        return com.razhalpox.iptvtablette.player.openInOtherPlayer(getApplication<Application>(), url, title) == null
     }
 
     /** Revient à l'écran précédent. */
@@ -668,6 +779,18 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         setActivePlaylist(0)
     }
 
+    /** Remonte ou descend une playlist dans la liste (celle en cours le reste). */
+    fun movePlaylist(i: Int, delta: Int) {
+        val j = i + delta
+        if (i !in playlists.indices || j !in playlists.indices) return
+        val list = playlists.toMutableList()
+        list.add(j, list.removeAt(i))
+        playlists = list
+        prefs.playlists = list
+        activeIndex = when (activeIndex) { i -> j; j -> i; else -> activeIndex }
+        prefs.activePlaylist = activeIndex
+    }
+
     fun clearEpgCache() {
         val c = config ?: return
         repo.clearEpg(c)
@@ -681,6 +804,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     private var startedOnLastChannel = false
+    /** Mise à jour « à chaque lancement » déjà faite depuis l'ouverture de l'appli. */
+    private var launchUpdateDone = false
 
     /** Numéro du dernier chargement lancé : un chargement plus ancien qui finit après ne doit rien écraser. */
     private var loadGeneration = 0
@@ -718,8 +843,33 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             } finally {
                 if (gen == loadGeneration) loadingMessage = null
             }
-            if (gen == loadGeneration) loadEpg(force)
+            if (gen != loadGeneration) return@launch
+            val atLaunch = !launchUpdateDone && !force && catalog != null
+            launchUpdateDone = true
+            loadEpg(force)
+            if (atLaunch) updateAtLaunch(c, gen)
         }
+    }
+
+    /**
+     * Réglage « À chaque lancement » : ce qui est enregistré est déjà à l'écran, la nouvelle version le remplace
+     * quand elle est prête. Rien si la dernière mise à jour a moins de 10 minutes (appli fermée puis rouverte).
+     */
+    private suspend fun updateAtLaunch(c: PlaylistConfig, gen: Int) {
+        fun old(time: Long) = System.currentTimeMillis() - time > 600_000L
+        val playlist = playlistUpdateHours == 0 && old(repo.catalogFileTime(c))
+        if (playlist) {
+            try {
+                val cat = repo.loadCatalog(c, force = true) { }
+                if (gen == loadGeneration && config === c) setCatalog(cat)
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                // Pas de réseau : la playlist enregistrée reste affichée
+            }
+        }
+        val guide = epgUpdateHours == 0 && old(repo.epgFileTime(c))
+        if (gen == loadGeneration && (guide || playlist)) loadEpg(force = guide)
     }
 
     fun refreshEpg() {
@@ -734,10 +884,12 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         try {
             // Seulement les chaînes des catégories affichées (les catégories masquées n'ont pas besoin du guide)
             val hiddenLive = catHidden[TYPE_LIVE].orEmpty()
+            // Chaînes dont une autre emprunte le guide : gardées même si leur catégorie est masquée
+            val lenders = channelPrefs.guideFrom.values.toSet()
             val wanted = withContext(Dispatchers.Default) {
-                if (hiddenLive.isEmpty()) cat.channels else cat.channels.filter { it.categoryId !in hiddenLive }
+                if (hiddenLive.isEmpty()) cat.channels else cat.channels.filter { it.categoryId !in hiddenLive || it.key in lenders }
             }
-            val sig = (hiddenLive.sorted().joinToString("|") + "#" + cat.channels.size).hashCode()
+            val sig = (hiddenLive.sorted().joinToString("|") + "#" + cat.channels.size + lenders.sorted().joinToString("|")).hashCode()
             val r = repo.loadEpg(c, cat.m3uEpgUrl, force, wanted, sig)
             if (r != null && gen == loadGeneration && config === c) {
                 epg = r
@@ -764,6 +916,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         catHidden = types.associateWith { prefs.hiddenCategories(catScope(), it) }
         catLocked = types.associateWith { prefs.lockedCategories(catScope(), it) }
         catNames = prefs.categoryNames(catScope(), TYPE_LIVE)
+        channelPrefs = prefs.channelPrefs(catScope())
+        watchTimes = prefs.watchTimes(catScope())
         customGroups = try {
             val a = org.json.JSONArray(prefs.customGroupsJson(catScope(), TYPE_LIVE))
             (0 until a.length()).mapNotNull { i ->
@@ -827,12 +981,155 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         saveGroups()
     }
 
+    // ---------- Chaînes : noms, masquées, verrouillées, ordre ----------
+
+    /** Ce qu'on a changé sur les chaînes de la playlist active. */
+    var channelPrefs by mutableStateOf(ChannelPrefs())
+        private set
+    var cleanNames by mutableStateOf(prefs.cleanNames)
+        private set
+    /** Minutes passées sur chaque chaîne. */
+    private var watchTimes: Map<String, Int> = emptyMap()
+    /** Le catalogue tel que le fournisseur l'envoie, avant les noms choisis dans l'appli. */
+    private var rawCatalog: Catalog? = null
+
+    private fun saveChannels(p: ChannelPrefs) {
+        channelPrefs = p
+        prefs.setChannelPrefs(catScope(), p)
+    }
+
+    /** Le catalogue avec les noms de chaînes choisis (ou nettoyés). Les films et séries restent les mêmes objets. */
+    private fun named(raw: Catalog, names: Map<String, String>, clean: Boolean): Catalog {
+        if (names.isEmpty() && !clean) return raw
+        val channels = raw.channels.map { ch ->
+            val n = names[ch.key] ?: if (clean) ChannelNames.clean(ch.name) else ch.name
+            if (n == ch.name) ch else ch.copy(name = n)
+        }
+        return Catalog(raw.liveCategories, channels, raw.movieCategories, raw.movies, raw.seriesCategories, raw.series, raw.m3uEpgUrl)
+    }
+
+    /** Un nom a changé : seule la liste des chaînes est refaite (pas les films, ni les recommandations). */
+    private fun rebuildNames() {
+        val raw = rawCatalog ?: return
+        val names = channelPrefs.names
+        val clean = cleanNames
+        viewModelScope.launch {
+            val cat = withContext(Dispatchers.Default) { named(raw, names, clean) }
+            if (rawCatalog !== raw || channelPrefs.names !== names || cleanNames != clean) return@launch
+            channelsByCat = withContext(Dispatchers.Default) { cat.channels.groupBy { it.categoryId } }
+            channelByKey = withContext(Dispatchers.Default) { cat.channels.associateBy { it.key } }
+            catalog = cat
+        }
+    }
+
+    /** Même playlist chargée, aux noms des chaînes près. */
+    private fun sameCatalog(a: Catalog?, b: Catalog) = a != null && a.movies === b.movies && a.series === b.series
+
+    fun setCleanNamesPref(v: Boolean) { cleanNames = v; prefs.cleanNames = v; rebuildNames() }
+
+    /** Renomme une chaîne ; un nom vide remet celui du fournisseur. */
+    fun renameChannel(ch: Channel, name: String) {
+        val n = name.trim()
+        val names = channelPrefs.names
+        saveChannels(channelPrefs.copy(names = if (n.isEmpty() || n == ch.rawName) names - ch.key else names + (ch.key to n)))
+        rebuildNames()
+    }
+
+    fun setChannelHidden(key: String, hidden: Boolean) {
+        val p = channelPrefs
+        saveChannels(p.copy(hidden = if (hidden) p.hidden + key else p.hidden - key))
+    }
+
+    /** Pour les chaînes [keys] : masquées si elles sont dans [hidden], affichées sinon. */
+    fun setChannelsHidden(keys: List<String>, hidden: Set<String>) {
+        val p = channelPrefs
+        val n = (p.hidden - keys.toSet()) + keys.filter { it in hidden }
+        if (n != p.hidden) saveChannels(p.copy(hidden = n))
+    }
+
+    fun setChannelLocked(key: String, locked: Boolean) {
+        val p = channelPrefs
+        saveChannels(p.copy(locked = if (locked) p.locked + key else p.locked - key))
+    }
+
+    /** Chaînes masquées une par une, pour pouvoir les réafficher. */
+    fun hiddenChannels(): List<Channel> = channelPrefs.hidden.mapNotNull { channelByKey[it] }
+
+    fun showAllChannels() = saveChannels(channelPrefs.copy(hidden = emptySet()))
+
+    fun channelSort(catId: String): ChannelSort = ChannelSort.entries.getOrElse(channelPrefs.sorts[catId] ?: 0) { ChannelSort.PROVIDER }
+
+    fun setChannelSort(catId: String, sort: ChannelSort) {
+        val p = channelPrefs
+        saveChannels(p.copy(sorts = if (sort == ChannelSort.PROVIDER) p.sorts - catId else p.sorts + (catId to sort.ordinal)))
+    }
+
+    /** Ordre fait à la main ([order] vide : on revient à celui du fournisseur). */
+    fun saveChannelOrder(catId: String, order: List<String>) {
+        val p = channelPrefs
+        saveChannels(
+            if (order.isEmpty()) p.copy(orders = p.orders - catId, sorts = p.sorts - catId)
+            else p.copy(orders = p.orders + (catId to order), sorts = p.sorts + (catId to ChannelSort.MANUAL.ordinal))
+        )
+    }
+
+    /** Chaînes d'une catégorie pour « Organiser » : dans l'ordre affiché, masquées comprises. */
+    fun channelsToArrange(catId: String): List<Channel> {
+        val cat = catalog ?: return emptyList()
+        val source = when {
+            catId == CAT_FAV -> cat.channels.filter { it.key in favorites }
+            catId.startsWith(GRP_PREFIX) -> customGroups.firstOrNull { it.id == catId }?.keys?.mapNotNull { channelByKey[it] }.orEmpty()
+            else -> channelsByCat[catId].orEmpty()
+        }
+        val locked = lockedChannels()
+        val cats = lockedNow(TYPE_LIVE)
+        return sorted(catId, source.filter { it.key !in locked && it.categoryId !in cats })
+    }
+
+    private fun lockedChannels(): Set<String> = if (parentalPin.isNotEmpty() && !parentalUnlocked) channelPrefs.locked else emptySet()
+
+    private fun sorted(catId: String, list: List<Channel>): List<Channel> = when (channelSort(catId)) {
+        ChannelSort.PROVIDER -> list
+        ChannelSort.AZ -> list.map { it to normalize(it.name) }.sortedBy { it.second }.map { it.first }
+        ChannelSort.WATCHED -> { val t = watchTimes; list.sortedByDescending { t[it.key] ?: 0 } }
+        ChannelSort.MANUAL -> {
+            val pos = HashMap<String, Int>()
+            channelPrefs.orders[catId].orEmpty().forEachIndexed { i, k -> pos[k] = i }
+            list.sortedBy { pos[it.key] ?: Int.MAX_VALUE }
+        }
+    }
+
+    private class Arranged(val source: List<Channel>, val prefs: ChannelPrefs, val locked: Set<String>, val times: Map<String, Int>, val result: List<Channel>)
+    private val arranged = HashMap<String, Arranged>()
+
+    /** Une liste de chaînes telle qu'elle s'affiche : sans les masquées ni les verrouillées, dans l'ordre choisi. */
+    private fun arrange(catId: String, source: List<Channel>): List<Channel> {
+        val p = channelPrefs
+        val locked = lockedChannels()
+        if (p.hidden.isEmpty() && locked.isEmpty() && channelSort(catId) == ChannelSort.PROVIDER) return source
+        arranged[catId]?.let { if (it.source === source && it.prefs === p && it.locked == locked && it.times === watchTimes) return it.result }
+        val shown = if (p.hidden.isEmpty() && locked.isEmpty()) source else source.filter { it.key !in p.hidden && it.key !in locked }
+        val r = sorted(catId, shown)
+        arranged[catId] = Arranged(source, p, locked, watchTimes, r)
+        return r
+    }
+
+    private var watchTicks = 0
+
+    /** Une minute de plus passée sur cette chaîne. */
+    fun addWatchMinute(ch: Channel) {
+        watchTimes = watchTimes + (ch.key to (watchTimes[ch.key] ?: 0) + 1)
+        if (++watchTicks % 3 == 0) prefs.setWatchTimes(catScope(), watchTimes)
+    }
+
     // ---------- Assistant de tri après l'ajout d'une playlist ----------
     /** 0 : rien ; 1 : bilan de la playlist ; 2, 3, 4 : tri des catégories TV, films, séries. */
     var sortWizard by mutableStateOf(0)
 
-    private suspend fun setCatalog(cat: Catalog) {
+    private suspend fun setCatalog(raw: Catalog) {
         reloadCategoryPrefs()
+        rawCatalog = raw
+        val cat = withContext(Dispatchers.Default) { named(raw, channelPrefs.names, cleanNames) }
         withContext(Dispatchers.Default) {
             // Construites en parallèle ; les index des tendances TMDB viennent plus tard (loadTrending),
             // pour afficher le catalogue sans attendre
@@ -845,6 +1142,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         }
         catalog = cat
         loadTrending()
+        openPendingChannel()
     }
 
     // ---------- Listes affichées ----------
@@ -884,6 +1182,9 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    fun hideLiveCategory(id: String) =
+        saveCategoryLayout(TYPE_LIVE, orderedCategories(TYPE_LIVE, true).map { it.id }, catHidden[TYPE_LIVE].orEmpty() + id)
+
     /** Catégories masquées prises en compte lors de la dernière préparation du guide. */
     private var epgHiddenUsed: Set<String>? = null
     private var epgReloadJob: kotlinx.coroutines.Job? = null
@@ -918,13 +1219,13 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     fun channelsFor(catId: String): List<Channel> {
         val cat = catalog ?: return emptyList()
         return when (catId) {
-            CAT_ALL -> visible(TYPE_LIVE, cat.channels) { it.categoryId }
-            CAT_FAV -> cachedFavorites(TYPE_LIVE, cat.channels, { it.key }, { it.categoryId })
-            CAT_RECENT -> lockedNow(TYPE_LIVE).let { l -> recents.mapNotNull { channelByKey[it] }.filter { it.categoryId !in l } }
+            CAT_ALL -> arrange(catId, visible(TYPE_LIVE, cat.channels) { it.categoryId })
+            CAT_FAV -> arrange(catId, cachedFavorites(TYPE_LIVE, cat.channels, { it.key }, { it.categoryId }))
+            CAT_RECENT -> lockedNow(TYPE_LIVE).let { l -> arrange(catId, recents.mapNotNull { channelByKey[it] }.filter { it.categoryId !in l }) }
             else -> if (catId.startsWith(GRP_PREFIX)) {
                 val l = lockedNow(TYPE_LIVE)
-                customGroups.firstOrNull { it.id == catId }?.keys?.mapNotNull { channelByKey[it] }?.filter { it.categoryId !in l }.orEmpty()
-            } else channelsByCat[catId] ?: emptyList()
+                arrange(catId, customGroups.firstOrNull { it.id == catId }?.keys?.mapNotNull { channelByKey[it] }?.filter { it.categoryId !in l }.orEmpty())
+            } else arrange(catId, channelsByCat[catId] ?: emptyList())
         }
     }
 
@@ -1002,21 +1303,66 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     /** Événements sportifs en cours et des 36 prochaines heures, repérés dans le guide TV. */
     fun sportEvents(): List<com.razhalpox.iptvtablette.data.SportEvent> {
         val locked = lockedNow(TYPE_LIVE)
+        val lockedCh = lockedChannels()
         val byKey = channelByKey
+        val p = channelPrefs
+        val guide = epg
+        val guides = guide.asSequence().filter { it.key !in p.guideFrom }.map { it.key to it.value } +
+            p.guideFrom.asSequence().mapNotNull { (key, from) -> guide[from]?.let { key to it } }
         return com.razhalpox.iptvtablette.data.Sports.events(
-            epg, { k -> byKey[k]?.takeIf { it.categoryId !in locked } }, System.currentTimeMillis(), 36 * 3600_000L,
+            guides, { k -> byKey[k]?.takeIf { it.categoryId !in locked && it.key !in p.hidden && it.key !in lockedCh } },
+            { k -> (p.guideShift + (p.shifts[k] ?: 0)) * 60_000L }, System.currentTimeMillis(), 36 * 3600_000L,
         )
     }
 
     // ---------- Guide TV ----------
 
-    fun programmes(ch: Channel): List<Programme> = epg[ch.key] ?: emptyList()
+    private class Shifted(val base: List<Programme>, val minutes: Int, val result: List<Programme>)
+    private val shifted = java.util.concurrent.ConcurrentHashMap<String, Shifted>()
 
-    fun nowProgramme(ch: Channel, at: Long = now): Programme? =
-        epg[ch.key]?.firstOrNull { it.start <= at && it.stop > at }
+    /** Programmes d'une chaîne, avec le guide d'une autre chaîne ou le décalage choisis pour elle. */
+    fun programmes(ch: Channel): List<Programme> {
+        val p = channelPrefs
+        val base = epg[p.guideFrom[ch.key] ?: ch.key] ?: return emptyList()
+        val minutes = p.guideShift + (p.shifts[ch.key] ?: 0)
+        if (minutes == 0) return base
+        shifted[ch.key]?.let { if (it.base === base && it.minutes == minutes) return it.result }
+        val d = minutes * 60_000L
+        return base.map { it.copy(start = it.start + d, stop = it.stop + d) }.also { shifted[ch.key] = Shifted(base, minutes, it) }
+    }
 
-    fun nextProgramme(ch: Channel, at: Long = now): Programme? =
-        epg[ch.key]?.firstOrNull { it.start > at }
+    fun nowProgramme(ch: Channel, at: Long = now): Programme? = programmes(ch).firstOrNull { it.start <= at && it.stop > at }
+
+    fun nextProgramme(ch: Channel, at: Long = now): Programme? = programmes(ch).firstOrNull { it.start > at }
+
+    /** Décalage de tout le guide de la playlist, en minutes. */
+    fun setGuideShift(minutes: Int) = saveChannels(channelPrefs.copy(guideShift = minutes.coerceIn(-720, 720)))
+
+    /** Décalage du guide d'une seule chaîne, en minutes. */
+    fun setChannelShift(key: String, minutes: Int) {
+        val m = minutes.coerceIn(-720, 720)
+        val p = channelPrefs
+        saveChannels(p.copy(shifts = if (m == 0) p.shifts - key else p.shifts + (key to m)))
+    }
+
+    /** Fait suivre à une chaîne le guide d'une autre ([from] null : le sien). */
+    fun setGuideFrom(key: String, from: String?) {
+        val p = channelPrefs
+        saveChannels(p.copy(guideFrom = if (from == null || from == key) p.guideFrom - key else p.guideFrom + (key to from)))
+    }
+
+    /** Chaînes qui ont un guide TV et dont le nom contient [query], pour « Guide d'une autre chaîne ». */
+    fun channelsWithGuide(query: String): List<Channel> {
+        val cat = catalog ?: return emptyList()
+        val q = normalize(query.trim())
+        val hidden = effectiveHidden(TYPE_LIVE)
+        val seen = HashSet<String>()
+        return cat.channels.asSequence()
+            .filter { it.key in epg && it.categoryId !in hidden && (q.isEmpty() || normalize(it.name).contains(q)) }
+            .filter { seen.add(it.name) }.take(60).toList()
+    }
+
+    fun channelOf(key: String): Channel? = channelByKey[key]
 
     /** Dernier replay ouvert : il se réaffiche aussitôt en revenant d'un programme (gardé 10 minutes). */
     private var archiveCache: Triple<String, Long, List<Programme>>? = null
@@ -1038,6 +1384,12 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         val t = System.currentTimeMillis()
         val days = if (ch.archiveDays > 0) ch.archiveDays else 7
         return p.stop < t && p.start > t - days * 24 * 3600 * 1000L
+    }
+
+    /** Le programme en cours peut-il être repris depuis le début ? */
+    fun canStartOver(ch: Channel, p: Programme): Boolean {
+        val t = System.currentTimeMillis()
+        return canReplay(ch) && p.start < t - 60_000 && p.stop > t
     }
 
     // ---------- Favoris ----------
@@ -1095,6 +1447,135 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     fun markRecent(ch: Channel) {
         recents = (listOf(ch.key) + recents.filter { it != ch.key }).take(30)
         prefs.recents = recents
+    }
+
+    /** Chaîne regardée juste avant [current] (touche ou bouton « Chaîne précédente »). */
+    fun previousChannel(current: Channel?): Channel? {
+        val hidden = channelPrefs.hidden + lockedChannels()
+        val cats = lockedNow(TYPE_LIVE)
+        return recents.asSequence().filter { it != current?.key && it !in hidden }.mapNotNull { channelByKey[it] }.firstOrNull { it.categoryId !in cats }
+    }
+
+    /** Depuis le lecteur : passe à une chaîne d'une autre liste (la lecture en cours est remplacée). */
+    fun switchToChannel(ch: Channel) = replacePlayer {
+        val list = channelsFor(ch.categoryId).ifEmpty { listOf(ch) }
+        val i = list.indexOfFirst { it.key == ch.key }
+        if (i >= 0) playChannel(list, i) else playChannel(listOf(ch), 0)
+    }
+
+    /** Un écran du multi-écrans passe en plein écran. */
+    fun fullScreenFromMulti(ch: Channel) {
+        if (current is Screen.Multi) back()
+        switchToChannel(ch)
+    }
+
+    /** Chaînes visibles dont le nom contient [query] (choix d'une chaîne dans le multi-écrans). */
+    fun findChannels(query: String): List<Channel> {
+        val q = normalize(query.trim())
+        return channelsFor(CAT_ALL).asSequence().filter { normalize(it.name).contains(q) }.take(80).toList()
+    }
+
+    // ---------- Enregistrements et rappels ----------
+
+    /** Le fournisseur n'autorise qu'une lecture à la fois : enregistrer empêche alors de regarder une autre chaîne. */
+    val singleConnection: Boolean get() = account?.maxConnections?.trim() == "1"
+
+    /** Enregistre une chaîne de [start] à [stop] (dates en millisecondes). */
+    fun record(ch: Channel, title: String, start: Long, stop: Long, repeat: Recording.Repeat = Recording.Repeat.NEVER): Recording? {
+        val c = config ?: return null
+        return Recordings.plan(c, ch, title, start, stop, repeat)
+    }
+
+    /** Enregistre un programme du guide, avec les marges réglées avant et après. */
+    fun record(ch: Channel, p: Programme, repeat: Recording.Repeat = Recording.Repeat.NEVER): Recording? =
+        record(ch, p.title, maxOf(p.start - prefs.recordBefore * 60_000L, System.currentTimeMillis()), p.stop + prefs.recordAfter * 60_000L, repeat)
+
+    fun remind(ch: Channel, p: Programme) {
+        config?.let { Recordings.addReminder(it.cacheId(), ch, p) }
+    }
+
+    fun playRecording(r: Recording, from: String? = null) {
+        val day = formatDay(r.began).replaceFirstChar { it.uppercase() }
+        navigate(
+            Screen.Player(
+                PlayRequest.Vod(
+                    r.title, "${r.channelName} · $day, ${formatTime(r.began)}", android.net.Uri.fromFile(java.io.File(r.path)).toString(), "rec:${r.id}", r.logo,
+                )
+            ),
+            from,
+        )
+    }
+
+    fun deleteRecording(id: String) {
+        Recordings.delete(id)
+        removeContinue("rec:$id")
+    }
+
+    /** Chaîne à ouvrir dès que sa playlist est chargée (rappel). */
+    private var pendingChannel: String? = null
+
+    /** Ouvre une chaîne d'une playlist donnée, en changeant de playlist s'il le faut. */
+    fun watch(playlistId: String, channelKey: String) {
+        val i = playlists.indexOfFirst { it.cacheId() == playlistId }
+        if (i < 0) return
+        pendingChannel = channelKey
+        if (i != activeIndex) setActivePlaylist(i) else openPendingChannel()
+    }
+
+    private fun openPendingChannel() {
+        val ch = pendingChannel?.let { channelByKey[it] } ?: return
+        pendingChannel = null
+        while (stack.size > 1) back()
+        returnTo = null
+        val list = channelsFor(ch.categoryId).ifEmpty { listOf(ch) }
+        val at = list.indexOfFirst { it.key == ch.key }
+        if (at >= 0) playChannel(list, at) else playChannel(listOf(ch), 0)
+    }
+
+    // ---------- Minuterie de veille ----------
+
+    /** Heure à laquelle l'appli s'arrête toute seule (0 : minuterie éteinte). */
+    var sleepAt by mutableLongStateOf(0L)
+        private set
+    /** S'arrêter à la fin de l'épisode ou du film en cours. */
+    var sleepAtEnd by mutableStateOf(false)
+        private set
+    /** Dernière minute : un message propose de continuer. */
+    var sleepSoon by mutableStateOf(false)
+        private set
+    /** Passe à vrai quand il est l'heure de fermer l'appli. */
+    var sleepNow by mutableStateOf(false)
+    private var sleepJob: kotlinx.coroutines.Job? = null
+
+    /** [minutes] = 0 : éteint la minuterie. */
+    fun setSleep(minutes: Int) = sleepUntil(if (minutes <= 0) 0L else System.currentTimeMillis() + minutes * 60_000L)
+
+    fun sleepUntil(time: Long) {
+        sleepJob?.cancel()
+        sleepAtEnd = false
+        sleepSoon = false
+        sleepAt = time
+        if (time <= 0) return
+        sleepJob = viewModelScope.launch {
+            // Par petites attentes : l'heure reste juste même si l'appareil a dormi entre-temps
+            while (System.currentTimeMillis() < time) {
+                val left = time - System.currentTimeMillis()
+                sleepSoon = left <= 60_000
+                delay(minOf(left, 1000L).coerceAtLeast(50))
+            }
+            goToSleep()
+        }
+    }
+
+    fun sleepAfterEnd() {
+        sleepUntil(0L)
+        sleepAtEnd = true
+    }
+
+    fun goToSleep() {
+        sleepJob?.cancel()
+        sleepAt = 0L; sleepAtEnd = false; sleepSoon = false
+        sleepNow = true
     }
 
     fun playMovie(m: Movie, from: String? = null) {
@@ -1350,7 +1831,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     /** Index pour retrouver les films et séries tendance dans le catalogue (calculés une fois par catalogue). */
     private suspend fun ensureTitleIndexes(cat: Catalog) = coroutineScope {
-        if (indexedCatalog === cat) return@coroutineScope
+        if (sameCatalog(indexedCatalog, cat)) return@coroutineScope
         val m = async { cat.movies.groupBy { Tmdb.norm(it.name) } }
         val s = async { cat.series.groupBy { Tmdb.norm(it.name) } }
         val mt = async { cat.movies.filter { it.tmdbId > 0 }.groupBy { it.tmdbId } }
@@ -1387,7 +1868,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         trendJob?.cancel()
         trendJob = viewModelScope.launch {
             // Lancement : l'accueil du dernier lancement s'affiche tout de suite, la mise à jour se fait derrière
-            val restored = indexedCatalog !== cat && restoreHomeSnapshot(cat)
+            val restored = !sameCatalog(indexedCatalog, cat) && restoreHomeSnapshot(cat)
             if (restored) trendLoading = false
             else launch { delay(1500); trendLoading = false } // jamais plus d'1,5 s d'attente à l'écran
             try {
@@ -1414,7 +1895,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                     val s = raw.second.mapNotNull { t -> matchSeries(t)?.let { t to it } }.distinctBy { it.second.key }
                     m to s
                 }
-                if (catalog !== cat) return@launch
+                if (!sameCatalog(catalog, cat)) return@launch
                 mv.forEach { (t, m) -> t.backdrop?.let { trendBackdrops[m.key] = it } }
                 trendMovies = mv
                 trendSeries = tv
@@ -1434,7 +1915,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 throw e
             } catch (_: Exception) {
             }
-            if (catalog === cat) saveHomeSnapshot()
+            if (sameCatalog(catalog, cat)) saveHomeSnapshot()
         }
     }
 
@@ -1443,7 +1924,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     /** Remet à l'écran l'accueil du dernier lancement (vrai si quelque chose a pu être affiché). */
     private suspend fun restoreHomeSnapshot(cat: Catalog): Boolean {
         val snap = withContext(Dispatchers.IO) { com.razhalpox.iptvtablette.data.HomeSnapshotStore.load(homeSnapshotFile) } ?: return false
-        if (catalog !== cat) return false
+        if (!sameCatalog(catalog, cat)) return false
         val hm = effectiveHidden(TYPE_MOVIE)
         val hs = effectiveHidden(TYPE_SERIES)
         fun entries(l: List<Pair<TrendItem, String>>) = l.mapNotNull { (t, k) ->
@@ -1557,7 +2038,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 if (e.size >= 4) RecRow(sp.id, sp.title, e.take(24)) else null
             }
         }
-        if (catalog !== cat) return
+        if (!sameCatalog(catalog, cat)) return
         recRows = rows
         becauseRows = loadBecause(key, cat)
     }
@@ -1844,9 +2325,9 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         prefs.lastLiveCategory = id
     }
 
-    fun updateUserAgentAndEpg(userAgent: String, epgUrl: String) {
+    fun updateUserAgentAndEpg(userAgent: String, epgUrl: String, epgUrl2: String) {
         val c = config ?: return
-        val n = c.copy(userAgent = userAgent.trim(), epgUrl = epgUrl.trim())
+        val n = c.copy(userAgent = userAgent.trim(), epgUrl = epgUrl.trim(), epgUrl2 = epgUrl2.trim())
         val list = playlists.toMutableList()
         if (activeIndex in list.indices) list[activeIndex] = n
         playlists = list
@@ -1874,12 +2355,26 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         val hc = effectiveHidden(TYPE_LIVE)
         val hm = effectiveHidden(TYPE_MOVIE)
         val hs = effectiveHidden(TYPE_SERIES)
+        val hiddenCh = channelPrefs.hidden + lockedChannels()
         SearchResults(
-            cat.channels.indices.asSequence().filter { cat.channels[it].categoryId !in hc && idx.channels[it].contains(q) }.map { cat.channels[it] }.take(100).toList(),
+            cat.channels.indices.asSequence().filter { cat.channels[it].let { c -> c.categoryId !in hc && c.key !in hiddenCh } && idx.channels[it].contains(q) }.map { cat.channels[it] }.take(100).toList(),
             cat.movies.indices.asSequence().filter { cat.movies[it].categoryId !in hm && idx.movies[it].contains(q) }.map { cat.movies[it] }.take(100).toList(),
             cat.series.indices.asSequence().filter { cat.series[it].categoryId !in hs && idx.series[it].contains(q) }.map { cat.series[it] }.take(100).toList(),
         )
     }
+
+    var searches by mutableStateOf(prefs.searches)
+        private set
+
+    /** Retient une recherche qui a servi (les 10 dernières). « bat » disparaît quand on a fini de taper « batman ». */
+    fun rememberSearch(query: String) {
+        val q = query.trim()
+        if (q.length < 2) return
+        searches = (listOf(q) + searches.filter { !it.equals(q, true) && !q.startsWith(it, true) }).take(10)
+        prefs.searches = searches
+    }
+
+    fun clearSearches() { searches = emptyList(); prefs.searches = searches }
 
     private val accents = Regex("\\p{Mn}+")
 

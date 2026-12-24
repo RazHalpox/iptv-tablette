@@ -77,6 +77,15 @@ import androidx.compose.material.icons.filled.AspectRatio
 import androidx.compose.material.icons.filled.FastForward
 import androidx.compose.material.icons.filled.FastRewind
 import androidx.compose.material.icons.filled.Info
+import androidx.compose.material.icons.filled.Bedtime
+import androidx.compose.material.icons.filled.GraphicEq
+import androidx.compose.material.icons.filled.GridView
+import androidx.compose.material.icons.filled.FiberManualRecord
+import androidx.compose.material.icons.filled.Stop
+import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material.icons.filled.PictureInPictureAlt
+import androidx.compose.material.icons.filled.SwapHoriz
+import androidx.compose.material.icons.automirrored.filled.OpenInNew
 import androidx.compose.material.icons.filled.VideoLibrary
 import androidx.compose.material.icons.filled.History
 import com.razhalpox.iptvtablette.ui.Screen
@@ -105,6 +114,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
@@ -132,7 +142,6 @@ import androidx.core.view.WindowInsetsControllerCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.media3.common.C
-import androidx.media3.ui.AspectRatioFrameLayout
 import com.razhalpox.iptvtablette.data.Channel
 import com.razhalpox.iptvtablette.data.PlayRequest
 import com.razhalpox.iptvtablette.ui.Accent
@@ -146,14 +155,13 @@ import com.razhalpox.iptvtablette.ui.TextDim
 import com.razhalpox.iptvtablette.ui.formatDuration
 import com.razhalpox.iptvtablette.ui.formatTime
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 
-private val RESIZE_MODES = listOf(
-    AspectRatioFrameLayout.RESIZE_MODE_FIT to "Adapter",
-    AspectRatioFrameLayout.RESIZE_MODE_FILL to "Étirer",
-    AspectRatioFrameLayout.RESIZE_MODE_ZOOM to "Zoom",
-)
+/** Formats de l'image : nom, et proportions imposées (null : l'image remplit l'écran à sa façon). */
+private val RESIZE_MODES = listOf<Pair<String, Float?>>("Adapter" to null, "Étirer" to null, "Zoom" to null, "16:9" to 16f / 9f, "4:3" to 4f / 3f)
 
 private fun Context.findActivity(): Activity? {
     var c: Context? = this
@@ -162,6 +170,30 @@ private fun Context.findActivity(): Activity? {
         c = c.baseContext
     }
     return null
+}
+
+/**
+ * Lecteur et multi-écrans : écran plein, sans barres système, et qui ne s'éteint pas. Un téléphone passe en paysage ;
+ * l'appli revient à la verticale en sortant.
+ */
+@Composable
+fun ImmersiveVideo() {
+    val context = LocalContext.current
+    val isPhone = com.razhalpox.iptvtablette.ui.LocalIsPhone.current
+    DisposableEffect(Unit) {
+        val act = context.findActivity()
+        val window = act?.window
+        val ctl = window?.let { WindowCompat.getInsetsController(it, it.decorView) }
+        if (isPhone) act?.requestedOrientation = android.content.pm.ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+        ctl?.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+        ctl?.hide(WindowInsetsCompat.Type.systemBars())
+        window?.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        onDispose {
+            if (isPhone) act?.requestedOrientation = android.content.pm.ActivityInfo.SCREEN_ORIENTATION_USER_PORTRAIT
+            ctl?.show(WindowInsetsCompat.Type.systemBars())
+            window?.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        }
+    }
 }
 
 @Composable
@@ -191,6 +223,11 @@ fun PlayerScreen(vm: AppViewModel, request: PlayRequest) {
     var showList by remember { mutableStateOf(false) }
     var showSubStyle by remember { mutableStateOf(false) }
     var showPicture by remember { mutableStateOf(false) }
+    var showMore by remember { mutableStateOf(false) } // « Plus de fonctions »
+    var showSleep by remember { mutableStateOf(false) } // minuterie de veille
+    var showDelay by remember { mutableStateOf(false) } // décalage du son
+    var showRecord by remember { mutableStateOf(false) } // enregistrer la chaîne
+    val dialogOpen by remember { androidx.compose.runtime.derivedStateOf { showTracks || showSubStyle || showPicture || showMore || showSleep || showDelay || showRecord } }
     // Jauge affichée pendant le geste : 1 = volume, 2 = luminosité
     var gaugeType by remember { mutableIntStateOf(0) }
     var gaugeValue by remember { mutableFloatStateOf(0f) }
@@ -198,15 +235,7 @@ fun PlayerScreen(vm: AppViewModel, request: PlayRequest) {
     val audio = remember { context.getSystemService(Context.AUDIO_SERVICE) as AudioManager }
     val maxVolume = remember { audio.getStreamMaxVolume(AudioManager.STREAM_MUSIC).coerceAtLeast(1) }
     val window = remember { context.findActivity()?.window }
-    // Téléphone : le lecteur passe en paysage, et l'appli revient à la verticale en le quittant
-    val isPhone = com.razhalpox.iptvtablette.ui.LocalIsPhone.current
-    DisposableEffect(Unit) {
-        val act = context.findActivity()
-        if (isPhone) act?.requestedOrientation = android.content.pm.ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
-        onDispose {
-            if (isPhone) act?.requestedOrientation = android.content.pm.ActivityInfo.SCREEN_ORIENTATION_USER_PORTRAIT
-        }
-    }
+    ImmersiveVideo()
 
     fun currentBrightness(): Float {
         val w = window ?: return 0.5f
@@ -258,11 +287,11 @@ fun PlayerScreen(vm: AppViewModel, request: PlayRequest) {
     var infoToast by remember { mutableStateOf<String?>(null) }
     // Les films et séries ne sont jamais entrelacés : pas de désentrelacement pour eux
     // Les chaînes UHD / 4K / HDR ne sont jamais entrelacées : pas de filtre (trop lourd en 4K, et source de plantage)
-    val uhd = channel != null && UHD_NAME.containsMatchIn(channel.name)
+    val uhd = channel != null && UHD_NAME.containsMatchIn(channel.rawName)
     val deinterlace = if (live == null || vlcPerf || uhd) 0 else vm.deinterlaceMode
     val engine: Engine = remember(useVlc, deinterlace) {
-        if (useVlc) VlcEngine(context, vm.userAgent(), vm.subtitleStyle, vm.bufferSize, vm.vlcHardware, deinterlace, 0)
-        else ExoEngine(context, vm.userAgent(), vm.bufferSize)
+        if (useVlc) VlcEngine(context, vm.userAgent(), vm.subtitleStyle, vm.bufferSize, vm.vlcHardware, deinterlace, vm.soundOutput == 1, vm.audioDelayMs)
+        else ExoEngine(context, vm.userAgent(), PlayerOptions(vm.bufferSize, vm.softAudio, vm.softVideo, vm.soundOutput != 2, vm.audioDelayMs))
     }
     var tracksVersion by remember { mutableIntStateOf(0) }
     // Langue audio / sous-titres préférés : appliqués une fois par lecture
@@ -275,7 +304,7 @@ fun PlayerScreen(vm: AppViewModel, request: PlayRequest) {
     var nextLeftMs by remember(vod) { mutableLongStateOf(NEXT_COUNTDOWN_MS) }
     var nextCancelled by remember(vod) { mutableStateOf(false) }
     var nextLaunched by remember(vod) { mutableStateOf(false) }
-    val nextVisible = vm.autoNextEpisode && nextEp != null && nextZone && !nextCancelled && !nextLaunched
+    val nextVisible = vm.autoNextEpisode && nextEp != null && nextZone && !nextCancelled && !nextLaunched && !vm.sleepAtEnd
     // Film ou épisode : dernière position sûre, et reprises automatiques après une coupure
     var lastPos by remember(vod) { mutableLongStateOf(0L) }
     var cuts by remember(vod) { mutableIntStateOf(0) }
@@ -296,6 +325,13 @@ fun PlayerScreen(vm: AppViewModel, request: PlayRequest) {
     var showInfo by remember { mutableStateOf(false) }
     var techInfo by remember { mutableStateOf("") }
     var stoppedInBackground by remember { mutableStateOf(false) }
+
+    // Enregistrement en cours de cette chaîne (son identifiant)
+    val recordingId by remember(channel?.key) {
+        com.razhalpox.iptvtablette.data.Recordings.list
+            .map { l -> l.firstOrNull { it.channelKey == channel?.key && it.state == com.razhalpox.iptvtablette.data.Recording.State.RUNNING }?.id }
+            .distinctUntilChanged()
+    }.collectAsState(null)
 
     fun poke() {
         controlsVisible = true
@@ -340,6 +376,57 @@ fun PlayerScreen(vm: AppViewModel, request: PlayRequest) {
         liveIndex = (liveIndex + delta + channels.size) % channels.size
         vm.liveIndexMemory[request] = liveIndex
         poke()
+    }
+
+    /** Revient à la chaîne regardée juste avant (un second appui ramène à celle-ci). */
+    fun lastChannel() {
+        if (live == null) return
+        val ch = vm.previousChannel(channel)
+        if (ch == null) { infoToast = "Aucune autre chaîne regardée pour l'instant"; return }
+        channel?.let { vm.markRecent(it) }
+        val i = channels.indexOfFirst { it.key == ch.key }
+        if (i < 0) { vm.switchToChannel(ch); return }
+        liveIndex = i
+        vm.liveIndexMemory[request] = i
+        poke()
+    }
+
+    fun nextFormat() {
+        resizeIdx = (resizeIdx + 1) % RESIZE_MODES.size
+        vm.setDefaultResizePref(resizeIdx)
+        resizeToast = RESIZE_MODES[resizeIdx].first
+        poke()
+    }
+
+    /** Adresse de ce qui est en train d'être lu, pour l'ouvrir dans une autre appli. */
+    fun openElsewhere() {
+        val url = vod?.url ?: channel?.let { vm.liveUrl(it, useAlt) } ?: return
+        vm.leaving = true // pas de petite fenêtre : la lecture continue dans l'autre appli
+        engine.pause()
+        openInOtherPlayer(context, url, vod?.title ?: channel?.name.orEmpty())?.let { infoToast = it; vm.leaving = false; engine.play() }
+    }
+
+    fun smallWindow() {
+        if ((context.findActivity() as? com.razhalpox.iptvtablette.MainActivity)?.enterPip() != true) {
+            infoToast = "Android refuse la petite fenêtre : vérifie que « Image dans l'image » est autorisé pour Lunar TV"
+        }
+    }
+
+    /** Touches apprises dans Réglages → Commandes. */
+    fun doAction(a: com.razhalpox.iptvtablette.ui.RemoteAction) {
+        when (a) {
+            com.razhalpox.iptvtablette.ui.RemoteAction.LAST_CHANNEL -> lastChannel()
+            com.razhalpox.iptvtablette.ui.RemoteAction.CHANNEL_LIST -> if (live != null || episodeList != null) showList = !showList
+            com.razhalpox.iptvtablette.ui.RemoteAction.MORE -> showMore = true
+            com.razhalpox.iptvtablette.ui.RemoteAction.TRACKS -> showTracks = true
+            com.razhalpox.iptvtablette.ui.RemoteAction.FORMAT -> nextFormat()
+            com.razhalpox.iptvtablette.ui.RemoteAction.SLEEP -> showSleep = true
+            com.razhalpox.iptvtablette.ui.RemoteAction.MULTI -> channel?.let { vm.navigate(Screen.Multi(it)) }
+            com.razhalpox.iptvtablette.ui.RemoteAction.RECORD -> {
+                val id = recordingId
+                if (id != null) { com.razhalpox.iptvtablette.data.Recordings.stop(id); infoToast = "Enregistrement arrêté" } else if (live != null) showRecord = true
+            }
+        }
     }
 
     /** Où en est la lecture, sauts en attente compris. */
@@ -392,6 +479,9 @@ fun PlayerScreen(vm: AppViewModel, request: PlayRequest) {
         if (engine.isPlaying) engine.pause() else engine.play()
         poke()
     }
+
+    /** Direct en pause : ce qui arrive pendant ce temps est gardé tant que la mémoire tampon n'est pas pleine. */
+    val livePaused = live != null && readySeen && !isPlaying && engine.paused
 
     fun enterNav() {
         poke()
@@ -446,6 +536,10 @@ fun PlayerScreen(vm: AppViewModel, request: PlayRequest) {
             }
             return true
         }
+        vm.remoteAction(code)?.let { a ->
+            if (down && e.nativeKeyEvent.repeatCount == 0) doAction(a)
+            return true
+        }
         // Toute action à la télécommande repousse le masquage automatique des commandes
         if (down && controlsVisible) interaction = System.currentTimeMillis()
         val held = e.nativeKeyEvent.repeatCount > 0
@@ -483,7 +577,7 @@ fun PlayerScreen(vm: AppViewModel, request: PlayRequest) {
             return true
         }
         // Une fenêtre est ouverte (liste des chaînes, pistes…) : la télécommande y navigue normalement
-        if (showList || showTracks || showSubStyle || showPicture) return false
+        if (showList || dialogOpen) return false
         // Panneau d'erreur : ◀ ▶ et OK vont sur ses boutons
         if (errorPanel && !navMode && (code in ERROR_PANEL_KEYS || (live == null && code in UP_DOWN))) return false
         // Choix du saut ouvert : Retour le referme, la sélection revient sur sa pastille
@@ -510,7 +604,8 @@ fun PlayerScreen(vm: AppViewModel, request: PlayRequest) {
             AndroidKey.KEYCODE_DPAD_RIGHT -> { if (down) { if (live == null) seekKey(+1, held) else enterNav() }; return true }
             AndroidKey.KEYCODE_DPAD_CENTER, AndroidKey.KEYCODE_ENTER, AndroidKey.KEYCODE_NUMPAD_ENTER -> {
                 if (down) {
-                    if (live != null) { controlsVisible = false; showEpgInfo = false; guideMode = true; swallowKey = code } else togglePlay()
+                    if (livePaused) { togglePlay(); swallowKey = code }
+                    else if (live != null) { controlsVisible = false; showEpgInfo = false; guideMode = true; swallowKey = code } else togglePlay()
                 }
                 return true
             }
@@ -564,19 +659,6 @@ fun PlayerScreen(vm: AppViewModel, request: PlayRequest) {
         }
     }
 
-    // Écran plein, sans barres système, et qui ne s'éteint pas
-    DisposableEffect(Unit) {
-        val window = context.findActivity()?.window
-        val ctl = window?.let { WindowCompat.getInsetsController(it, it.decorView) }
-        ctl?.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
-        ctl?.hide(WindowInsetsCompat.Type.systemBars())
-        window?.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
-        onDispose {
-            ctl?.show(WindowInsetsCompat.Type.systemBars())
-            window?.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
-        }
-    }
-
     // Écoute du moteur + libération à la sortie (ou au changement de moteur)
     DisposableEffect(engine) {
         val cb = engine.callbacks
@@ -622,6 +704,7 @@ fun PlayerScreen(vm: AppViewModel, request: PlayRequest) {
                     errorText = "La lecture s'est arrêtée avant la fin : la connexion avec le serveur a été coupée."
                     buffering = false
                 }
+                vm.sleepAtEnd -> vm.goToSleep() // minuterie « à la fin de l'épisode »
                 nextEp != null && !nextCancelled && vm.autoNextEpisode -> playNext()
                 // Vidéo vide : le serveur a répondu, mais sans rien envoyer
                 duration <= 0 && lastPos < 5_000 -> {
@@ -702,7 +785,6 @@ fun PlayerScreen(vm: AppViewModel, request: PlayRequest) {
         readySeen = false
         videoInfo = ""
         if (live != null && channel != null) {
-            vm.markRecent(channel)
             if (useVlc) CrashGuard.vlcStart(context, channel.key, channel.name) else CrashGuard.vlcStop(context)
             engine.load(vm.liveUrl(channel, useAlt), 0L)
             // Pas d'image au bout de 10 s : autre format (TS <-> HLS), puis VLC en automatique
@@ -736,6 +818,17 @@ fun PlayerScreen(vm: AppViewModel, request: PlayRequest) {
             }
             engine.load(vod.url, start)
             if (pausedAtCut) { pausedAtCut = false; engine.pause() }
+        }
+    }
+
+    // « Récentes » après quelques secondes : les chaînes traversées en zappant n'y entrent plus
+    LaunchedEffect(channel?.key) {
+        val ch = channel ?: return@LaunchedEffect
+        delay(5_000)
+        vm.markRecent(ch)
+        while (true) {
+            delay(60_000)
+            if (isPlaying) vm.addWatchMinute(ch)
         }
     }
 
@@ -796,8 +889,8 @@ fun PlayerScreen(vm: AppViewModel, request: PlayRequest) {
     LaunchedEffect(controlsVisible) { if (!controlsVisible) { navMode = false; stepMenu = false } }
     // Hors mode navigation, la sélection reste sur le lecteur : les flèches zappent ou avancent
     // (panneau d'erreur : elle va sur « Réessayer »)
-    LaunchedEffect(navMode, showList, showTracks, showSubStyle, showPicture, guideMode, errorPanel) {
-        if (!guideMode && !navMode && !showList && !showTracks && !showSubStyle && !showPicture) {
+    LaunchedEffect(navMode, showList, dialogOpen, guideMode, errorPanel) {
+        if (!guideMode && !navMode && !showList && !dialogOpen) {
             if (isTv && errorPanel) retryFocus.requestWhenReady()
             else try { rootFocus.requestFocus() } catch (_: IllegalStateException) { }
         }
@@ -836,10 +929,15 @@ fun PlayerScreen(vm: AppViewModel, request: PlayRequest) {
         delay(400) // laisse le temps aux pistes d'arriver toutes
         val audio = engine.audioTracks()
         if (!audioPrefDone && audio.isNotEmpty()) {
-            if (vm.audioLang != 0) {
-                val target = audio.firstOrNull { trackIsLang(it.label, vm.audioLang) }
-                if (target != null && !target.selected) engine.select(target)
+            val inLang = if (vm.audioLang == 0) emptyList() else audio.filter { trackIsLang(it.label, vm.audioLang) }
+            var target = inLang.firstOrNull()
+            if (vm.preferSurround) {
+                // La piste 5.1 ou 7.1 de la même langue, s'il y en a une
+                val base = target ?: audio.firstOrNull { it.selected }
+                val same = inLang.ifEmpty { audio.filter { it.label.substringBefore(" · ") == base?.label?.substringBefore(" · ") } }
+                same.maxByOrNull { it.channels }?.let { if (it.channels > (base?.channels ?: 0)) target = it }
             }
+            target?.let { if (!it.selected) engine.select(it) }
             audioPrefDone = true
             return@LaunchedEffect // la sélection relance l'effet avec les pistes à jour
         }
@@ -1016,9 +1114,9 @@ fun PlayerScreen(vm: AppViewModel, request: PlayRequest) {
     }
 
     // Masquage automatique des commandes (le temps de choisir, si le menu des sauts est ouvert)
-    LaunchedEffect(controlsVisible, interaction, showTracks, showList, showSubStyle, showPicture, isPlaying, stepMenu) {
-        if (controlsVisible && !showTracks && !showList && !showSubStyle && !showPicture && isPlaying) {
-            delay(if (stepMenu) 10_000 else 5000)
+    LaunchedEffect(controlsVisible, interaction, showList, dialogOpen, isPlaying, stepMenu, vm.panelSeconds) {
+        if (controlsVisible && !showList && !dialogOpen && isPlaying) {
+            delay(if (stepMenu) 10_000L else vm.panelSeconds * 1000L)
             controlsVisible = false
         }
     }
@@ -1026,6 +1124,14 @@ fun PlayerScreen(vm: AppViewModel, request: PlayRequest) {
         if (resizeToast != null) {
             delay(1500)
             resizeToast = null
+        }
+    }
+
+    // Petite fenêtre : la vidéo seule, sans commandes ni panneaux
+    LaunchedEffect(vm.inPip) {
+        if (vm.inPip) {
+            controlsVisible = false; showList = false; showTracks = false; showSubStyle = false; showPicture = false
+            showMore = false; showSleep = false; showDelay = false; showRecord = false; showEpgInfo = false; guideMode = false; stepMenu = false
         }
     }
 
@@ -1042,6 +1148,11 @@ fun PlayerScreen(vm: AppViewModel, request: PlayRequest) {
             engine.restart()
         }
     }
+    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
+        // Choix d'un autre lecteur annulé : la chaîne reprend
+        if (vm.leaving && live != null) engine.play()
+        vm.leaving = false
+    }
 
     Box(
         Modifier
@@ -1055,18 +1166,23 @@ fun PlayerScreen(vm: AppViewModel, request: PlayRequest) {
         val screenH = androidx.compose.ui.platform.LocalWindowInfo.current.containerSize.height
         val barH = with(androidx.compose.ui.platform.LocalDensity.current) { (if (vod != null) 122.dp else 82.dp).toPx() }
         val lift = if (controlsVisible && !guideMode && screenH > 0) barH / screenH else 0f
+        val ratio = RESIZE_MODES[resizeIdx].second.takeIf { !guideMode && !vm.inPip }
         key(engine) {
             AndroidView(
                 factory = { ctx -> engine.createView(ctx) },
-                update = { engine.configureView(it, resizeIdx, vm.subtitleStyle, lift) },
+                update = { engine.configureView(it, if (vm.inPip) 0 else if (ratio != null) 1 else resizeIdx, vm.subtitleStyle, lift) },
                 onRelease = { engine.releaseView(it) },
                 modifier = if (guideMode && vm.guideOpacity >= 100) {
                     Modifier
                         .padding(start = GUIDE_VIDEO_PAD, top = GUIDE_VIDEO_PAD)
                         .size(GUIDE_VIDEO_W, GUIDE_VIDEO_H)
+                } else if (ratio != null) {
+                    // 16:9 ou 4:3 imposés : la plus grande image de cette forme, au milieu de l'écran
+                    Modifier.align(Alignment.Center).aspectRatio(ratio)
                 } else Modifier.fillMaxSize(),
             )
         }
+        if (vm.inPip) return@Box
 
         // Couche des gestes : appui = afficher/masquer, double appui = reculer ou avancer, glisser = changer de chaîne
         Box(
@@ -1284,6 +1400,10 @@ fun PlayerScreen(vm: AppViewModel, request: PlayRequest) {
                             if (vod.subtitle.isNotBlank()) Text(vod.subtitle, color = Color(0xFFDDE3EA), fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         }
                     }
+                    if (recordingId != null) {
+                        Icon(Icons.Filled.FiberManualRecord, contentDescription = "Enregistrement en cours", tint = LiveRed, modifier = Modifier.size(20.dp))
+                        Text("REC", color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(start = 4.dp, end = 14.dp))
+                    }
                     if (videoInfo.isNotEmpty()) {
                         Text(
                             videoInfo, color = Color.Black, fontSize = 12.sp, fontWeight = FontWeight.Bold,
@@ -1297,6 +1417,9 @@ fun PlayerScreen(vm: AppViewModel, request: PlayRequest) {
                     Text(formatTime(vm.now), color = Color.White, fontSize = 18.sp)
                 }
 
+                if (livePaused && errorText == null) {
+                    RoundButton(Icons.Filled.PlayArrow, "Reprendre le direct", 84, Modifier.align(Alignment.Center)) { togglePlay() }
+                }
                 // ---- Boutons centraux (films / séries), sauf pendant un message d'erreur : ils passaient par-dessus ----
                 if (vod != null && errorText == null) {
                     Row(
@@ -1363,6 +1486,7 @@ fun PlayerScreen(vm: AppViewModel, request: PlayRequest) {
                         }
                         Text(
                             when {
+                                isTv && livePaused -> "OK : reprendre"
                                 isTv && live != null -> if (navMode) "Retour : quitter les commandes" else "OK : guide · ▲▼ : menu · Ch/Pg : zapper · ◀ : liste · Info"
                                 isTv && stepMenu -> "◀ ▶ : choisir · OK : valider · Retour : fermer"
                                 isTv -> if (navMode) "Retour : quitter les commandes" else "OK : pause · ◀ ▶ : ${seekStepLabel(vm.seekStepSeconds)} · ▲▼ : commandes"
@@ -1408,16 +1532,14 @@ fun PlayerScreen(vm: AppViewModel, request: PlayRequest) {
                         if (useVlc) BarButton(Icons.Filled.Tune, "Réglages de l'image") { showPicture = true; poke() }
                         BarButton(Icons.Filled.Info, "Infos techniques") { showInfo = !showInfo; techInfo = engine.techInfo() + if (skipStatus.isNotEmpty()) "\nGénériques : $skipStatus" else ""; poke() }
                         BarButton(Icons.Filled.Subtitles, "Audio et sous-titres") { showTracks = true; poke() }
-                        BarButton(Icons.Filled.AspectRatio, "Format de l'image") {
-                            resizeIdx = (resizeIdx + 1) % RESIZE_MODES.size
-                            vm.setDefaultResizePref(resizeIdx)
-                            resizeToast = RESIZE_MODES[resizeIdx].second
-                            poke()
-                        }
+                        BarButton(Icons.Filled.AspectRatio, "Format de l'image") { nextFormat() }
+                        BarButton(Icons.Filled.MoreVert, "Plus de fonctions") { showMore = true; poke() }
                     }
                 }
             }
         }
+
+        if (vm.playerClock && !controlsVisible && !guideMode) PlayerClock(vm.now, Modifier.align(Alignment.TopEnd).avoidCutout())
 
         if (showInfo && techInfo.isNotEmpty()) {
             Text(
@@ -1509,6 +1631,34 @@ fun PlayerScreen(vm: AppViewModel, request: PlayRequest) {
     if (showTracks) {
         TracksDialog(engine, tracksVersion, onStyle = { showTracks = false; showSubStyle = true }) { showTracks = false; poke() }
     }
+    val episode = vod?.resumeKey?.startsWith("ep:") == true
+    if (showMore) {
+        val p = channel?.let { vm.nowProgramme(it) }
+        fun item(icon: ImageVector, label: String, state: String? = null, action: () -> Unit) = MoreItem(icon, label, state) { showMore = false; action() }
+        MoreMenu(
+            listOfNotNull(
+                if (channel != null && p != null && vm.canStartOver(channel, p)) item(Icons.Filled.Replay, "Revoir depuis le début") { vm.playCatchup(channel, p) } else null,
+                if (channel != null) {
+                    if (recordingId != null) item(Icons.Filled.Stop, "Arrêter l'enregistrement") { doAction(com.razhalpox.iptvtablette.ui.RemoteAction.RECORD) }
+                    else item(Icons.Filled.FiberManualRecord, "Enregistrer") { showRecord = true }
+                } else null,
+                if (channel != null) item(Icons.Filled.GridView, "Multi-écrans") { vm.navigate(Screen.Multi(channel)) } else null,
+                if (live != null) vm.previousChannel(channel)?.let { prev -> item(Icons.Filled.SwapHoriz, "Chaîne précédente", prev.name) { lastChannel() } } else null,
+                if (live != null && readySeen) item(if (livePaused) Icons.Filled.PlayArrow else Icons.Filled.Pause, if (livePaused) "Reprendre le direct" else "Mettre en pause") { togglePlay() } else null,
+                item(Icons.Filled.Bedtime, "Minuterie de veille", sleepLabel(vm, episode)) { showSleep = true },
+                item(Icons.Filled.GraphicEq, "Décalage du son", delayLabel(vm.audioDelayMs).takeIf { vm.audioDelayMs != 0 }) { showDelay = true },
+                if (remember { pipSupported(context) }) item(Icons.Filled.PictureInPictureAlt, "Image dans l'image") { smallWindow() } else null,
+                item(Icons.AutoMirrored.Filled.OpenInNew, "Ouvrir dans un autre lecteur") { openElsewhere() },
+            ),
+        ) { showMore = false; poke() }
+    }
+    if (showRecord && channel != null) {
+        com.razhalpox.iptvtablette.ui.RecordDialog(vm, channel, { infoToast = "$it · à retrouver dans TV en direct → Enregistrements" }) { showRecord = false; poke() }
+    }
+    if (showDelay) {
+        SoundDelayDialog(vm.audioDelayMs, { vm.setAudioDelayPref(it); engine.setAudioDelay(vm.audioDelayMs) }) { showDelay = false; poke() }
+    }
+    if (showSleep) SleepDialog(vm, channel?.let { vm.nowProgramme(it)?.stop }, vod != null, episode) { showSleep = false; poke() }
     if (showPicture) {
         val first = remember { FocusRequester() }
         LaunchedEffect(Unit) { if (isTv) first.requestWhenReady() }

@@ -164,8 +164,26 @@ def xmltv():
             de = f"{ti}. Un programme d'essai avec un résumé assez long pour vérifier l'affichage sur plusieurs lignes. " * rnd.choice([1, 2, 6])
             out.append(f'<programme start="{fmt(t)}" stop="{fmt(t + d)}" channel="{c["epg_channel_id"]}"><title>{escape(ti)}</title><desc>{escape(de)}</desc></programme>')
             t += d
+    # Chaîne « Dix HD » : le fournisseur ne dit pas quel guide est le sien, il faut le retrouver par le nom
+    out += extra("dix.public", "Dix", "Retrouvé par le nom", start0, now)
     out.append("</tv>")
     return "\n".join(out).encode()
+
+
+def extra(cid, name, title, start0, now):
+    fmt = lambda t: time.strftime("%Y%m%d%H%M%S +0000", time.gmtime(t))
+    out = [f'<channel id="{cid}"><display-name>{name}</display-name></channel>']
+    t = start0
+    while t < now + 3 * 86400:
+        out.append(f'<programme start="{fmt(t)}" stop="{fmt(t + 3600)}" channel="{cid}"><title>{title}</title><desc>Essai</desc></programme>')
+        t += 3600
+    return out
+
+
+def guide2():
+    """Deuxième guide TV : seulement la chaîne « Foot+ », absente du premier."""
+    now = int(time.time())
+    return ("<?xml version=\"1.0\" encoding=\"UTF-8\"?><tv>" + "\n".join(extra("foot.x", "Foot+", "Vu dans le deuxième guide", (now - 86400) // 1800 * 1800, now)) + "</tv>").encode()
 
 
 def logo(i):
@@ -247,17 +265,36 @@ class H(BaseHTTPRequestHandler):
                 self.wfile.write(d)
                 left -= len(d)
 
-    def live(self):
+    def hls(self, name):
+        """Liste HLS « en direct » : une fenêtre de 5 morceaux de 4 s qui avance avec le temps."""
+        t0 = HLS_START.setdefault(name, time.time())
+        lines = open(os.path.join(MEDIA, "hls", name + ".m3u8")).read().splitlines()
+        key = next((l for l in lines if l.startswith("#EXT-X-KEY")), None)
+        seg = [(lines[i], lines[i + 1]) for i in range(len(lines) - 1) if lines[i].startswith("#EXTINF")]
+        last = min(len(seg), int((time.time() - t0) / 4) + 5)
+        first = max(0, last - 5)
+        out = ["#EXTM3U", "#EXT-X-VERSION:3", "#EXT-X-TARGETDURATION:5", f"#EXT-X-MEDIA-SEQUENCE:{first}"] + ([key] if key else [])
+        for a, b in seg[first:last]:
+            out += [a, "/hls/" + b]
+        return self.send("\n".join(out).encode() + b"\n", "application/vnd.apple.mpegurl")
+
+    def live(self, limit=None):
         self.send_response(200)
         self.send_header("Content-Type", "video/mp2t")
         self.send_header("Connection", "close")
         self.end_headers()
         self.close_connection = True
+        sent = 0
         with open(os.path.join(MEDIA, "direct.ts"), "rb") as f:
-            while True:
+            if limit:  # reprise après une coupure : la chaîne a continué entre-temps
+                f.seek(int((time.time() % 200) * 125_000) // 188 * 188)
+            while limit is None or sent < limit:
                 d = f.read(188 * 200)
                 if not d:
                     break
+                if limit and sent + len(d) >= limit:
+                    d = d[:len(d) - 77]  # coupée au milieu d'un paquet
+                sent += len(d)
                 self.wfile.write(d)
                 time.sleep(0.05)
 
@@ -305,13 +342,24 @@ class H(BaseHTTPRequestHandler):
                 return self.send(r or {}, code=200 if r else 404)
             if u.path == "/xmltv.php":
                 return self.send(XML, "application/xml")
+            if u.path == "/guide2.xml":
+                return self.send(guide2(), "application/xml")
             if u.path.startswith("/logo/"):
                 return self.send(logo(int(re.search(r"(\d+)", u.path).group(1))), "image/png")
             if u.path.startswith("/live/"):
                 # La chaîne 1008 est volontairement en panne (écran d'erreur du lecteur)
                 if "/1008." in u.path:
                     return self.send(b"", "text/plain", 404)
+                # 1010 : seulement en HLS ; 1011 : HLS chiffré ; 1012 : la connexion est coupée toutes les 20 s environ
+                for sid, name in (("1010", "clair"), ("1011", "code")):
+                    if f"/{sid}." in u.path:
+                        return self.hls(name) if u.path.endswith(".m3u8") else self.send(b"", "text/plain", 404)
+                if "/1012." in u.path:
+                    return self.live(limit=2_500_000)
                 return self.live()
+            if u.path.startswith("/hls/"):
+                with open(os.path.join(MEDIA, "hls", os.path.basename(u.path)), "rb") as f:
+                    return self.send(f.read(), "video/mp2t")
             if u.path.startswith(("/movie/", "/series/", "/timeshift/")):
                 return self.file(os.path.join(MEDIA, "film.mkv"), "video/x-matroska")
             return self.send(b"", "text/plain", 404)
@@ -320,6 +368,7 @@ class H(BaseHTTPRequestHandler):
 
 
 XML = xmltv()
+HLS_START = {}
 if __name__ == "__main__":
     print(f"{len(CHANNELS)} chaînes, {len(MOVIES)} films, {len(SERIES)} séries, guide {len(XML) // 1024} Ko", flush=True)
     ThreadingHTTPServer(("0.0.0.0", PORT), H).serve_forever()

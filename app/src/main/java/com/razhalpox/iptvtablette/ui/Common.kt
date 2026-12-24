@@ -367,6 +367,9 @@ fun ChoiceBar(
     }
 }
 
+/** Écran peu haut : téléphone couché. */
+const val SHORT_SCREEN_DP = 480
+
 /**
  * Fenêtre de dialogue de l'appli : mêmes réglages que celle de Material, mais elle suit la taille du texte choisie
  * dans les réglages (Android remet la taille de l'appareil dans chaque fenêtre qui s'ouvre).
@@ -384,6 +387,8 @@ fun NxDialog(
     properties: androidx.compose.ui.window.DialogProperties = androidx.compose.ui.window.DialogProperties(),
 ) {
     val fontScale = androidx.compose.ui.platform.LocalDensity.current.fontScale
+    // Téléphone couché (lecteur) : une fenêtre étroite y cachait la moitié de son contenu
+    val wide = properties.usePlatformDefaultWidth && androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp < SHORT_SCREEN_DP
     fun scaled(c: @Composable () -> Unit): @Composable () -> Unit = {
         val d = androidx.compose.ui.platform.LocalDensity.current
         androidx.compose.runtime.CompositionLocalProvider(
@@ -391,9 +396,13 @@ fun NxDialog(
         )
     }
     androidx.compose.material3.AlertDialog(
-        onDismissRequest = onDismissRequest, confirmButton = scaled(confirmButton), modifier = modifier,
+        onDismissRequest = onDismissRequest, confirmButton = scaled(confirmButton),
+        modifier = if (wide) Modifier.padding(horizontal = 16.dp, vertical = 8.dp).then(modifier) else modifier,
         dismissButton = dismissButton?.let { scaled(it) }, icon = icon, title = title?.let { scaled(it) }, text = text?.let { scaled(it) },
-        containerColor = containerColor, properties = properties,
+        containerColor = containerColor,
+        properties = if (!wide) properties else androidx.compose.ui.window.DialogProperties(
+            dismissOnBackPress = properties.dismissOnBackPress, dismissOnClickOutside = properties.dismissOnClickOutside, usePlatformDefaultWidth = false,
+        ),
     )
 }
 
@@ -408,6 +417,33 @@ fun CapTextScale(max: Float = 1.1f, content: @Composable () -> Unit) {
     else androidx.compose.runtime.CompositionLocalProvider(
         androidx.compose.ui.platform.LocalDensity provides androidx.compose.ui.unit.Density(d.density, max), content = content,
     )
+}
+
+/** « − valeur + » : un réglage qu'on change pas à pas, au doigt comme à la télécommande (OK maintenu : répète). */
+@Composable
+fun Stepper(value: String, onMinus: () -> Unit, onPlus: () -> Unit, modifier: Modifier = Modifier, width: Dp = 110.dp, firstFocus: Boolean = false) {
+    Row(modifier, verticalAlignment = Alignment.CenterVertically) {
+        StepButton("−", onMinus, Modifier.initialFocus(firstFocus))
+        Text(
+            value, color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, maxLines = 1,
+            textAlign = androidx.compose.ui.text.style.TextAlign.Center, modifier = Modifier.width(width),
+        )
+        StepButton("+", onPlus)
+    }
+}
+
+@Composable
+private fun StepButton(sign: String, onClick: () -> Unit, modifier: Modifier = Modifier) {
+    Box(
+        modifier
+            .size(44.dp)
+            .focusRing(22.dp)
+            .clip(androidx.compose.foundation.shape.CircleShape)
+            .background(Color.White.copy(alpha = 0.10f))
+            .border(1.dp, P.mutedBorder, androidx.compose.foundation.shape.CircleShape)
+            .pillClickable(onClick),
+        contentAlignment = Alignment.Center,
+    ) { Text(sign, color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.SemiBold) }
 }
 
 /** « Saison 2 » ; la saison 0 contient les épisodes spéciaux. */
