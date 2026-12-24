@@ -159,9 +159,11 @@ fun AppRoot(vm: AppViewModel) {
         // Nouvelle version. Dessinée ici, dans l'adaptation TV : sinon la fenêtre ne sait pas qu'elle est sur un
         // boîtier et n'affiche aucun contour de sélection.
         // Aussi sur l'écran d'ajout de playlist : un nouvel utilisateur bloqué là reçoit quand même les correctifs
-        if ((screen is Screen.Main || screen is Screen.Setup) && vm.sortWizard == 0) UpdateDialog(vm)
+        // Un rappel passe avant : la fenêtre de mise à jour, arrivée quelques secondes après, le cachait
         val due by com.razhalpox.iptvtablette.data.Recordings.due.collectAsState()
-        due?.takeIf { !vm.inPip && it.stop > System.currentTimeMillis() }?.let { ReminderDialog(vm, it) { com.razhalpox.iptvtablette.data.Recordings.due.value = null } }
+        val reminder = due?.takeIf { !vm.inPip && it.stop > System.currentTimeMillis() }
+        if ((screen is Screen.Main || screen is Screen.Setup) && vm.sortWizard == 0 && reminder == null) UpdateDialog(vm)
+        if (reminder != null) ReminderDialog(vm, reminder) { com.razhalpox.iptvtablette.data.Recordings.due.value = null }
         if (leaveAsked) BottomNotice("Appuie encore sur Retour pour quitter")
         if (vm.sleepSoon && !vm.inPip) {
             BottomNotice(
