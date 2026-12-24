@@ -44,6 +44,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -126,7 +127,22 @@ fun CategoryActionsDialog(vm: AppViewModel, cat: Category, onArrange: (Category)
     var renaming by remember { mutableStateOf(false) }
     var confirmDelete by remember { mutableStateOf(false) }
     var sorting by remember { mutableStateOf(false) }
+    var pin by remember { mutableIntStateOf(0) } // 1 : créer un code, 2 : le demander, avant de verrouiller
     val isGroup = cat.id.startsWith(GRP_PREFIX)
+    /** La catégorie disparaît tout de suite. */
+    fun lock() {
+        vm.setCategoryLocked(TYPE_LIVE, cat.id, true)
+        vm.relockParental()
+        onDismiss()
+    }
+    if (pin == 1) {
+        PinDialog("Créer un code parental", { pin = 0 }, { code -> vm.setPin(code); lock(); true }, "Choisis un code à 4 chiffres. Il faudra l'entrer pour revoir ce qui est verrouillé.")
+        return
+    }
+    if (pin == 2) {
+        PinDialog("Verrouiller « ${cat.name} »", { pin = 0 }, { code -> vm.checkPin(code).also { if (it) lock() } }, "Entre le code parental.")
+        return
+    }
     if (renaming) {
         NameDialog(if (isGroup) "Renommer le groupe" else "Renommer la catégorie", cat.name, "Renommer", onDismiss) {
             vm.renameLiveCategory(cat.id, it)
@@ -181,6 +197,14 @@ fun CategoryActionsDialog(vm: AppViewModel, cat: Category, onArrange: (Category)
                     ActionRow(Icons.Filled.SortByAlpha, "Trier les chaînes…", state = vm.channelSort(cat.id).label) { sorting = true }
                     // Toutes les chaînes ensemble : bien trop long pour être rangé à la main
                     if (cat.id != CAT_ALL) ActionRow(Icons.Filled.SwapVert, "Organiser les chaînes…") { onDismiss(); onArrange(cat) }
+                }
+                // Catégories du fournisseur : « Organiser les catégories » et le contrôle parental permettent de revenir en arrière
+                if (!isGroup && !cat.id.startsWith("__")) {
+                    ActionRow(Icons.Filled.VisibilityOff, "Masquer cette catégorie") { vm.hideLiveCategory(cat.id); onDismiss() }
+                    if (cat.id in vm.catLocked[TYPE_LIVE].orEmpty()) ActionRow(Icons.Filled.LockOpen, "Enlever le verrou parental") { vm.setCategoryLocked(TYPE_LIVE, cat.id, false); onDismiss() }
+                    else ActionRow(Icons.Filled.Lock, "Verrouiller avec le code parental") {
+                        if (vm.parentalPin.isEmpty()) pin = 1 else if (vm.parentalUnlocked) lock() else pin = 2
+                    }
                 }
                 if (isGroup) ActionRow(Icons.Filled.Delete, "Supprimer le groupe", LiveRed) { confirmDelete = true }
             }

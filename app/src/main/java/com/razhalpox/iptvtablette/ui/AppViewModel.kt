@@ -361,6 +361,9 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     var soundOutput by mutableStateOf(prefs.soundOutput)
         private set
     fun setSoundOutputPref(v: Int) { soundOutput = v; prefs.soundOutput = v }
+    var otherPlayer by mutableStateOf(prefs.otherPlayer)
+        private set
+    fun setOtherPlayerPref(v: Int) { otherPlayer = v; prefs.otherPlayer = v }
     var softAudio by mutableStateOf(prefs.softAudio)
         private set
     fun setSoftAudioPref(v: Boolean) { softAudio = v; prefs.softAudio = v }
@@ -613,9 +616,23 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     /** Ouvre un écran. [from] : identifiant de l'élément sur lequel on a appuyé (voir returnFocus). */
     fun navigate(s: Screen, from: String? = null) {
+        if (s is Screen.Player && openedElsewhere(s.request)) return
         returnTo = null
         if (from != null) openedFrom[s] = from
         stack.add(s)
+    }
+
+    /** Réglage « Toujours ouvrir dans une autre appli » : vrai si la vidéo y est partie. */
+    private fun openedElsewhere(r: PlayRequest): Boolean {
+        val (url, title) = when (r) {
+            is PlayRequest.Vod -> if (otherPlayer == 0 || r.url.startsWith("file:")) return false else r.url to r.title
+            is PlayRequest.Live -> {
+                val ch = r.channels.getOrNull(r.index)
+                if (otherPlayer != 2 || r.guide || ch == null) return false
+                liveUrl(ch, prefersAltFormat(ch)) to ch.name
+            }
+        }
+        return com.razhalpox.iptvtablette.player.openInOtherPlayer(getApplication<Application>(), url, title) == null
     }
 
     /** Revient à l'écran précédent. */
@@ -1164,6 +1181,9 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             epgReloadJob = viewModelScope.launch { delay(1500); loadEpg(force = false) }
         }
     }
+
+    fun hideLiveCategory(id: String) =
+        saveCategoryLayout(TYPE_LIVE, orderedCategories(TYPE_LIVE, true).map { it.id }, catHidden[TYPE_LIVE].orEmpty() + id)
 
     /** Catégories masquées prises en compte lors de la dernière préparation du guide. */
     private var epgHiddenUsed: Set<String>? = null

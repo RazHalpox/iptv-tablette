@@ -731,6 +731,11 @@ private fun PlayerSection(vm: AppViewModel) {
         "Image décodée par l'appli avec ExoPlayer", "À essayer si l'image reste noire ou verte. Demande plus de puissance : à éviter en 4K.", vm.softVideo,
     ) { vm.setSoftVideoPref(it) }
 
+    SetChoice(
+        "Ouvrir dans une autre appli", "VLC, MX Player… Lunar TV ne peut alors plus retenir où tu en étais.",
+        listOf("Jamais", "Films et séries", "Tout"), vm.otherPlayer.coerceIn(0, 2),
+    ) { vm.setOtherPlayerPref(it) }
+
     Group("Flux")
     SetChoice(
         "Format des chaînes (Xtream)", "Si une chaîne ne démarre pas, l'appli essaie aussi l'autre format.",

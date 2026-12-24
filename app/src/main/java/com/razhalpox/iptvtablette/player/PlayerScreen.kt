@@ -480,6 +480,9 @@ fun PlayerScreen(vm: AppViewModel, request: PlayRequest) {
         poke()
     }
 
+    /** Direct en pause : ce qui arrive pendant ce temps est gardé tant que la mémoire tampon n'est pas pleine. */
+    val livePaused = live != null && readySeen && !isPlaying && engine.paused
+
     fun enterNav() {
         poke()
         navMode = true
@@ -601,7 +604,8 @@ fun PlayerScreen(vm: AppViewModel, request: PlayRequest) {
             AndroidKey.KEYCODE_DPAD_RIGHT -> { if (down) { if (live == null) seekKey(+1, held) else enterNav() }; return true }
             AndroidKey.KEYCODE_DPAD_CENTER, AndroidKey.KEYCODE_ENTER, AndroidKey.KEYCODE_NUMPAD_ENTER -> {
                 if (down) {
-                    if (live != null) { controlsVisible = false; showEpgInfo = false; guideMode = true; swallowKey = code } else togglePlay()
+                    if (livePaused) { togglePlay(); swallowKey = code }
+                    else if (live != null) { controlsVisible = false; showEpgInfo = false; guideMode = true; swallowKey = code } else togglePlay()
                 }
                 return true
             }
@@ -1413,6 +1417,9 @@ fun PlayerScreen(vm: AppViewModel, request: PlayRequest) {
                     Text(formatTime(vm.now), color = Color.White, fontSize = 18.sp)
                 }
 
+                if (livePaused && errorText == null) {
+                    RoundButton(Icons.Filled.PlayArrow, "Reprendre le direct", 84, Modifier.align(Alignment.Center)) { togglePlay() }
+                }
                 // ---- Boutons centraux (films / séries), sauf pendant un message d'erreur : ils passaient par-dessus ----
                 if (vod != null && errorText == null) {
                     Row(
@@ -1479,6 +1486,7 @@ fun PlayerScreen(vm: AppViewModel, request: PlayRequest) {
                         }
                         Text(
                             when {
+                                isTv && livePaused -> "OK : reprendre"
                                 isTv && live != null -> if (navMode) "Retour : quitter les commandes" else "OK : guide · ▲▼ : menu · Ch/Pg : zapper · ◀ : liste · Info"
                                 isTv && stepMenu -> "◀ ▶ : choisir · OK : valider · Retour : fermer"
                                 isTv -> if (navMode) "Retour : quitter les commandes" else "OK : pause · ◀ ▶ : ${seekStepLabel(vm.seekStepSeconds)} · ▲▼ : commandes"
@@ -1636,6 +1644,7 @@ fun PlayerScreen(vm: AppViewModel, request: PlayRequest) {
                 } else null,
                 if (channel != null) item(Icons.Filled.GridView, "Multi-écrans") { vm.navigate(Screen.Multi(channel)) } else null,
                 if (live != null) vm.previousChannel(channel)?.let { prev -> item(Icons.Filled.SwapHoriz, "Chaîne précédente", prev.name) { lastChannel() } } else null,
+                if (live != null && readySeen) item(if (livePaused) Icons.Filled.PlayArrow else Icons.Filled.Pause, if (livePaused) "Reprendre le direct" else "Mettre en pause") { togglePlay() } else null,
                 item(Icons.Filled.Bedtime, "Minuterie de veille", sleepLabel(vm, episode)) { showSleep = true },
                 item(Icons.Filled.GraphicEq, "Décalage du son", delayLabel(vm.audioDelayMs).takeIf { vm.audioDelayMs != 0 }) { showDelay = true },
                 if (remember { pipSupported(context) }) item(Icons.Filled.PictureInPictureAlt, "Image dans l'image") { smallWindow() } else null,

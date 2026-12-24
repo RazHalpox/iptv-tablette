@@ -163,6 +163,11 @@ class Prefs(context: Context) {
         get() = sp.getInt("sortie_son", 0)
         set(value) = sp.edit().putInt("sortie_son", value).apply()
 
+    /** Ouvrir dans une autre appli : 0 jamais, 1 films et séries, 2 tout. */
+    var otherPlayer: Int
+        get() = sp.getInt("autre_lecteur", 0)
+        set(value) = sp.edit().putInt("autre_lecteur", value).apply()
+
     /** ExoPlayer : son décodé par l'appli (FFmpeg) plutôt que par l'appareil. */
     var softAudio: Boolean
         get() = sp.getBoolean("son_logiciel", false)

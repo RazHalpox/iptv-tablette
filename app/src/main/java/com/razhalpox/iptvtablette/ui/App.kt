@@ -46,7 +46,10 @@ import androidx.compose.material.icons.filled.LockOpen
 import androidx.compose.material.icons.filled.Movie
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.filled.RadioButtonChecked
+import androidx.compose.material.icons.filled.RadioButtonUnchecked
 import androidx.compose.material.icons.filled.Star
+import androidx.compose.material.icons.filled.SwapHoriz
 import androidx.compose.material.icons.filled.Tv
 import androidx.compose.material.icons.filled.DateRange
 import androidx.compose.material3.Icon
@@ -454,6 +457,23 @@ private fun SideRail(vm: AppViewModel) {
                 }
             }
             }
+            if (vm.playlists.size > 1) {
+                var choosing by remember { mutableStateOf(false) }
+                Row(
+                    Modifier
+                        .padding(horizontal = 10.dp)
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(12.dp))
+                        .clickable { choosing = true }
+                        .padding(horizontal = 12.dp, vertical = 9.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Icon(Icons.Filled.SwapHoriz, contentDescription = "Changer de playlist", tint = TextDim, modifier = Modifier.size(20.dp))
+                    Spacer(Modifier.width(8.dp))
+                    Text(vm.config?.displayName().orEmpty(), color = TextDim, fontSize = 13.sp, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+                }
+                if (choosing) PlaylistDialog(vm) { choosing = false }
+            }
             if (vm.parentalPin.isNotEmpty()) {
                 var askPin by remember { mutableStateOf(false) }
                 IconButton(modifier = Modifier.focusRing(100.dp), onClick = { if (vm.parentalUnlocked) vm.relockParental() else askPin = true }) {
@@ -473,6 +493,26 @@ private fun SideRail(vm: AppViewModel) {
             }
         }
     }
+}
+
+/** Changement rapide de playlist, sans passer par les réglages. */
+@Composable
+private fun PlaylistDialog(vm: AppViewModel, onDismiss: () -> Unit) {
+    NxDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Changer de playlist") },
+        text = {
+            Column(Modifier.verticalScroll(androidx.compose.foundation.rememberScrollState())) {
+                vm.playlists.forEachIndexed { i, p ->
+                    val on = i == vm.activeIndex
+                    ActionRow(
+                        if (on) Icons.Filled.RadioButtonChecked else Icons.Filled.RadioButtonUnchecked, p.displayName(), modifier = Modifier.initialFocus(on),
+                    ) { vm.setActivePlaylist(i); onDismiss() }
+                }
+            }
+        },
+        confirmButton = { androidx.compose.material3.TextButton(modifier = Modifier.focusRing(100.dp), onClick = onDismiss) { Text("Fermer") } },
+    )
 }
 
 /** Fond des thèmes Cosmos, Azur et Miel (dessiné par la carte graphique, sans image). */
