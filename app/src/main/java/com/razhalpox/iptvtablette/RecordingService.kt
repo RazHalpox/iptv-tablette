@@ -79,7 +79,7 @@ class RecordingService : Service() {
             }
         }
         // Tenus éveillés jusqu'à la fin du dernier enregistrement
-        val last = Recordings.list.value.filter { it.id in jobs }.maxOfOrNull { it.stop }
+        val last = Recordings.list.value.filter { jobs.containsKey(it.id) }.maxOfOrNull { it.stop }
         if (last != null) {
             wake?.acquire((last - now).coerceAtLeast(0L) + 600_000L)
             wifi?.acquire()
@@ -89,7 +89,7 @@ class RecordingService : Service() {
     }
 
     private fun show() {
-        val running = Recordings.list.value.filter { it.id in jobs || it.state == Recording.State.RUNNING }
+        val running = Recordings.list.value.filter { jobs.containsKey(it.id) || it.state == Recording.State.RUNNING }
         val text = running.joinToString(" · ") { "${it.channelName} jusqu'à ${formatTime(it.stop)}" }.ifEmpty { "Préparation…" }
         val n = Notifications.build(this, Notifications.QUIET, "Enregistrement en cours", text)
         ServiceCompat.startForeground(this, 12, n, if (Build.VERSION.SDK_INT >= 34) ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE else 0)

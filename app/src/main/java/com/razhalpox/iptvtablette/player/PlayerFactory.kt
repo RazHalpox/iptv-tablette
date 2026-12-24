@@ -37,6 +37,8 @@ class PlayerOptions(
     /** Dolby et DTS envoyés tels quels à l'ampli, s'il les accepte. */
     val passthrough: Boolean = true,
     val audioDelayMs: Int = 0,
+    /** Demander à Android de couper le son des autres applis (pas dans le multi-écrans, qui le fait une fois pour toutes). */
+    val audioFocus: Boolean = true,
 )
 
 /**
@@ -111,7 +113,7 @@ object PlayerFactory {
             .setLoadControl(loadControl)
             .setAudioAttributes(
                 AudioAttributes.Builder().setUsage(C.USAGE_MEDIA).setContentType(C.AUDIO_CONTENT_TYPE_MOVIE).build(),
-                true,
+                options.audioFocus,
             )
             .build()
             .apply {

@@ -55,6 +55,7 @@ enum class RemoteAction(val label: String) {
     FORMAT("Format de l'image"),
     SLEEP("Minuterie de veille"),
     RECORD("Enregistrer la chaîne"),
+    MULTI("Multi-écrans"),
 }
 
 /** Retour dans l'appli : pas de nouvelle vérification si la dernière a moins de 10 minutes. */
@@ -87,6 +88,8 @@ sealed class Screen {
     data class Replay(val channel: Channel) : Screen()
     data class Actor(val person: com.razhalpox.iptvtablette.data.CastMember) : Screen()
     data class Similar(val movie: Movie? = null, val series: Series? = null) : Screen()
+    /** Plusieurs chaînes à la fois. */
+    data class Multi(val channel: Channel) : Screen()
 }
 
 enum class Tab(val label: String) {
@@ -1438,6 +1441,18 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         val list = channelsFor(ch.categoryId).ifEmpty { listOf(ch) }
         val i = list.indexOfFirst { it.key == ch.key }
         if (i >= 0) playChannel(list, i) else playChannel(listOf(ch), 0)
+    }
+
+    /** Un écran du multi-écrans passe en plein écran. */
+    fun fullScreenFromMulti(ch: Channel) {
+        if (current is Screen.Multi) back()
+        switchToChannel(ch)
+    }
+
+    /** Chaînes visibles dont le nom contient [query] (choix d'une chaîne dans le multi-écrans). */
+    fun findChannels(query: String): List<Channel> {
+        val q = normalize(query.trim())
+        return channelsFor(CAT_ALL).asSequence().filter { normalize(it.name).contains(q) }.take(80).toList()
     }
 
     // ---------- Enregistrements et rappels ----------

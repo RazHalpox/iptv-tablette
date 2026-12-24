@@ -100,7 +100,8 @@ fun sleepLabel(vm: AppViewModel, episode: Boolean): String? = when {
     else -> null
 }
 
-private val SLEEP_MINUTES = listOf(15, 30, 45, 60, 90, 120)
+/** Version d'essai : une minute en plus, pour vérifier la fermeture sans attendre un quart d'heure. */
+private val SLEEP_MINUTES = (if (com.razhalpox.iptvtablette.BuildConfig.INTRO_TEST.isEmpty()) emptyList() else listOf(1)) + listOf(15, 30, 45, 60, 90, 120)
 
 /** Minuterie de veille. [programmeEnd] : fin du programme en cours (direct) ; [vod] : film ou épisode, qui a une fin. */
 @Composable

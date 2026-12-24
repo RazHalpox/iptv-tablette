@@ -79,6 +79,7 @@ import androidx.compose.material.icons.filled.FastRewind
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Bedtime
 import androidx.compose.material.icons.filled.GraphicEq
+import androidx.compose.material.icons.filled.GridView
 import androidx.compose.material.icons.filled.FiberManualRecord
 import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material.icons.filled.MoreVert
@@ -171,6 +172,30 @@ private fun Context.findActivity(): Activity? {
     return null
 }
 
+/**
+ * Lecteur et multi-écrans : écran plein, sans barres système, et qui ne s'éteint pas. Un téléphone passe en paysage ;
+ * l'appli revient à la verticale en sortant.
+ */
+@Composable
+fun ImmersiveVideo() {
+    val context = LocalContext.current
+    val isPhone = com.razhalpox.iptvtablette.ui.LocalIsPhone.current
+    DisposableEffect(Unit) {
+        val act = context.findActivity()
+        val window = act?.window
+        val ctl = window?.let { WindowCompat.getInsetsController(it, it.decorView) }
+        if (isPhone) act?.requestedOrientation = android.content.pm.ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+        ctl?.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+        ctl?.hide(WindowInsetsCompat.Type.systemBars())
+        window?.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        onDispose {
+            if (isPhone) act?.requestedOrientation = android.content.pm.ActivityInfo.SCREEN_ORIENTATION_USER_PORTRAIT
+            ctl?.show(WindowInsetsCompat.Type.systemBars())
+            window?.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        }
+    }
+}
+
 @Composable
 fun PlayerScreen(vm: AppViewModel, request: PlayRequest) {
     val context = LocalContext.current
@@ -210,15 +235,7 @@ fun PlayerScreen(vm: AppViewModel, request: PlayRequest) {
     val audio = remember { context.getSystemService(Context.AUDIO_SERVICE) as AudioManager }
     val maxVolume = remember { audio.getStreamMaxVolume(AudioManager.STREAM_MUSIC).coerceAtLeast(1) }
     val window = remember { context.findActivity()?.window }
-    // Téléphone : le lecteur passe en paysage, et l'appli revient à la verticale en le quittant
-    val isPhone = com.razhalpox.iptvtablette.ui.LocalIsPhone.current
-    DisposableEffect(Unit) {
-        val act = context.findActivity()
-        if (isPhone) act?.requestedOrientation = android.content.pm.ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
-        onDispose {
-            if (isPhone) act?.requestedOrientation = android.content.pm.ActivityInfo.SCREEN_ORIENTATION_USER_PORTRAIT
-        }
-    }
+    ImmersiveVideo()
 
     fun currentBrightness(): Float {
         val w = window ?: return 0.5f
@@ -404,6 +421,7 @@ fun PlayerScreen(vm: AppViewModel, request: PlayRequest) {
             com.razhalpox.iptvtablette.ui.RemoteAction.TRACKS -> showTracks = true
             com.razhalpox.iptvtablette.ui.RemoteAction.FORMAT -> nextFormat()
             com.razhalpox.iptvtablette.ui.RemoteAction.SLEEP -> showSleep = true
+            com.razhalpox.iptvtablette.ui.RemoteAction.MULTI -> channel?.let { vm.navigate(Screen.Multi(it)) }
             com.razhalpox.iptvtablette.ui.RemoteAction.RECORD -> {
                 val id = recordingId
                 if (id != null) { com.razhalpox.iptvtablette.data.Recordings.stop(id); infoToast = "Enregistrement arrêté" } else if (live != null) showRecord = true
@@ -634,19 +652,6 @@ fun PlayerScreen(vm: AppViewModel, request: PlayRequest) {
         if (gaugeType != 0) {
             delay(900)
             gaugeType = 0
-        }
-    }
-
-    // Écran plein, sans barres système, et qui ne s'éteint pas
-    DisposableEffect(Unit) {
-        val window = context.findActivity()?.window
-        val ctl = window?.let { WindowCompat.getInsetsController(it, it.decorView) }
-        ctl?.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
-        ctl?.hide(WindowInsetsCompat.Type.systemBars())
-        window?.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
-        onDispose {
-            ctl?.show(WindowInsetsCompat.Type.systemBars())
-            window?.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         }
     }
 
@@ -1629,6 +1634,7 @@ fun PlayerScreen(vm: AppViewModel, request: PlayRequest) {
                     if (recordingId != null) item(Icons.Filled.Stop, "Arrêter l'enregistrement") { doAction(com.razhalpox.iptvtablette.ui.RemoteAction.RECORD) }
                     else item(Icons.Filled.FiberManualRecord, "Enregistrer") { showRecord = true }
                 } else null,
+                if (channel != null) item(Icons.Filled.GridView, "Multi-écrans") { vm.navigate(Screen.Multi(channel)) } else null,
                 if (live != null) vm.previousChannel(channel)?.let { prev -> item(Icons.Filled.SwapHoriz, "Chaîne précédente", prev.name) { lastChannel() } } else null,
                 item(Icons.Filled.Bedtime, "Minuterie de veille", sleepLabel(vm, episode)) { showSleep = true },
                 item(Icons.Filled.GraphicEq, "Décalage du son", delayLabel(vm.audioDelayMs).takeIf { vm.audioDelayMs != 0 }) { showDelay = true },
