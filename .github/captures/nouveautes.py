@@ -1,5 +1,5 @@
 # Essais des fonctions ajoutées avec les versions 105 et suivantes (chargé par scenario.py, qui fournit les outils).
-# À demander : PARTIE=chaines, confort, sauvegarde, enreg ou multi (ou plusieurs, séparées par des virgules).
+# À demander : PARTIE=chaines, confort, sauvegarde, enreg, multi ou demarrage (ou plusieurs, séparées par des virgules).
 import http.server
 import json
 import threading
@@ -852,4 +852,116 @@ def essai_multi():
         key("back", wait=1)
     quitter_lecteur()
     dit("retour à la liste", True, premier_plan())
+    crashed()
+
+
+# ======================= Ouverture à l'allumage et au réveil, rappel par notification =======================
+
+def tuer():
+    """Arrête le processus de l'appli sans annuler ses alarmes (comme Android quand il manque de mémoire)."""
+    sh(f"run-as {PKG} kill -9 $(pidof {PKG})")
+    time.sleep(2)
+
+
+def essai_demarrage():
+    # Sans le droit exigé par Android, l'appli explique quoi faire et ouvre la bonne page
+    reglages("Général")
+    descendre_a("Ouvrir Lunar TV quand l'appareil")
+    choisir("Ouvrir Lunar TV quand l'appareil", wait=2)
+    dit("droit demandé", True, vu("Une autorisation à donner", essais=2))
+    shot("de_autorisation", 0)
+    choisir("Ouvrir la page", wait=4)
+    dit("page d'Android ouverte", False, premier_plan())
+    shot("de_page_android", 0)
+    sh(f"appops set {PKG} SYSTEM_ALERT_WINDOW allow")
+    for _ in range(4):
+        if premier_plan():
+            break
+        key("back", wait=2)
+    time.sleep(1)
+    dit("plus d'avertissement une fois le droit donné", False, vu("Autorisation manquante"))
+    if TV:
+        descendre_a("Ouvrir Lunar TV quand le boîtier")
+        choisir("Ouvrir Lunar TV quand le boîtier", wait=1.5)
+    shot("de_reglages", 0)
+    # Un enregistrement et un rappel prévus : leurs alarmes doivent survivre à l'extinction
+    sh(f"pm grant {PKG} android.permission.POST_NOTIFICATIONS")
+    sh(f"am force-stop {PKG}")
+    now = int(float(sh("date +%s").strip())) * 1000
+    base = dict(id="demain", pl="74a315c3", ch="live:x:1001", sid="1001", url="", nom="Une FHD", logo="", titre="Prévu demain", debut=now + 86_400_000, fin=now + 90_000_000,
+                rep="NEVER", etat="PLANNED", fichier="", taille=0, commence=0, termine=0, note="")
+    rappel = dict(id="rap", pl="74a315c3", ch="live:x:1005", nom="Six FHD", logo="", titre="Le grand rappel", debut=now + 7_200_000, fin=now + 9_000_000)
+    ecrire_fiches([base], [rappel])
+    sh(f"am start -n {PKG}/.MainActivity")
+    time.sleep(8)
+    key("home", wait=2)
+
+    def alarmes():
+        t = sh(f"dumpsys alarm | grep -oE 'iptvtablette\\.(ENREGISTRER|RAPPELER)' | sort -u")
+        return ["ENREGISTRER" in t, "RAPPELER" in t]
+    dit("alarmes avant l'extinction", [True, True], alarmes())
+    # L'appareil est éteint puis rallumé
+    adb("reboot")
+    time.sleep(20)
+    adb("wait-for-device", timeout=240)
+    t0 = time.time()
+    while time.time() - t0 < 240 and sh("getprop sys.boot_completed").strip() != "1":
+        time.sleep(3)
+    print(f"appareil rallumé en {time.time() - t0 + 20:.0f} s", flush=True)
+    ouverte = False
+    for _ in range(40):
+        time.sleep(3)
+        if premier_plan():
+            ouverte = True
+            break
+    dit("ouverte à l'allumage", True, ouverte)
+    time.sleep(12)
+    shot("de_allumage", 0)
+    dit("alarmes après l'extinction", [True, True], alarmes())
+    if vu("Plus tard"):
+        choisir("Plus tard", wait=2)
+    if TV:
+        # Mise en veille puis réveil
+        key("home", wait=3)
+        dit("sur l'accueil du boîtier", False, premier_plan())
+        sh("input keyevent 223")
+        time.sleep(8)
+        sh("input keyevent 224")
+        ouverte = False
+        for _ in range(10):
+            time.sleep(2)
+            if premier_plan():
+                ouverte = True
+                break
+        dit("ouverte au réveil", True, ouverte)
+        shot("de_reveil", 2)
+        crashed()
+        return
+    # Rappel : la notification rouvre l'appli sur la bonne fenêtre, même si Android l'a fermée entre-temps
+    sh(f"am force-stop {PKG}")
+    now = int(float(sh("date +%s").strip())) * 1000
+    ecrire_fiches([], [dict(rappel, debut=now + 110_000, fin=now + 3_600_000)])
+    sh(f"am start -n {PKG}/.MainActivity")
+    time.sleep(6)
+    key("home", wait=2)
+    tuer()
+    ici = False
+    for _ in range(30):
+        time.sleep(4)
+        if "Le grand rappel" in sh("dumpsys notification --noredact"):
+            ici = True
+            break
+    dit("rappel : notification, appli fermée", True, ici)
+    tuer()
+    sh("cmd statusbar expand-notifications")
+    time.sleep(2.5)
+    shot("de_notification", 0)
+    tap("Le grand rappel", wait=8)
+    dit("la notification ouvre la fenêtre du rappel", True, vu("Regarder", True, essais=3))
+    shot("de_rappel", 0)
+    if choisir("Regarder", exact=True, wait=9):
+        if vu("Plus tard"):
+            choisir("Plus tard", wait=3)
+        show_controls()
+        dit("le rappel ouvre la chaîne", True, vu("Six FHD", essais=2))
     crashed()

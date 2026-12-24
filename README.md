@@ -89,7 +89,7 @@ Une mise à jour s'installe par-dessus l'ancienne version sans perdre les régla
 - Mettre `[nettoyage]` dans le message d'un commit supprime les anciennes versions publiées.
 - Workflow « Vérification du code » (`verif.yml`), à lancer à la main : contrôle Android Lint.
 - Workflow « Captures d'écran » (`captures.yml`), à lancer à la main : fait tourner l'appli sur trois appareils simulés (tablette, télé avec télécommande, téléphone) avec un faux fournisseur, et photographie les écrans. Les images sont dans le journal du workflow.
-  - `partie` ne rejoue que certains morceaux : `accueil`, `tv`, `sport`, `films`, `series`, `reprendre`, `recherche`, `reglages`, `coupure`, `maj`, `fins`, `sauts`, `chaines`, `confort`, `sauvegarde`, `enreg`, `multi`.
+  - `partie` ne rejoue que certains morceaux : `accueil`, `tv`, `sport`, `films`, `series`, `reprendre`, `recherche`, `reglages`, `coupure`, `maj`, `fins`, `sauts`, `chaines`, `confort`, `sauvegarde`, `enreg`, `multi`, `demarrage`.
 - Workflow « menage » (`menage.yml`), à lancer à la main : supprime toutes les versions publiées sauf celle indiquée.
 
 ### Secrets GitHub nécessaires

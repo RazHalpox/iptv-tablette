@@ -1474,7 +1474,7 @@ def sauts():
     crashed()
 
 
-NOUVEAUTES = {"confort", "chaines", "sauvegarde", "enreg", "multi"}
+NOUVEAUTES = {"confort", "chaines", "sauvegarde", "enreg", "multi", "demarrage"}
 exec(compile(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "nouveautes.py")).read(), "nouveautes.py", "exec"))
 
 adb("wait-for-device")
