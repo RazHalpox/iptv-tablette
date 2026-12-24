@@ -154,14 +154,15 @@ fun SettingsScreen(vm: AppViewModel) {
                 }
                 items(Section.entries) { s ->
                     val sel = s == section
+                    // Les dix rubriques tiennent à l'écran sans défiler, « À propos » comprise
                     Row(
                         Modifier
-                            .padding(horizontal = 12.dp, vertical = 3.dp)
+                            .padding(horizontal = 12.dp, vertical = 2.dp)
                             .fillMaxWidth()
                             .then(if (sel) Modifier.focusRequester(sectionFocus) else Modifier)
                             .then(if (sel) Modifier.selection(14.dp, 12.dp) else Modifier.clip(RoundedCornerShape(14.dp)))
                             .clickable { section = s }
-                            .padding(horizontal = 16.dp, vertical = 13.dp),
+                            .padding(horizontal = 16.dp, vertical = 11.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Icon(s.icon, contentDescription = null, tint = if (sel) Color.White else Color(0xFFDCE3EC), modifier = Modifier.size(24.dp))
