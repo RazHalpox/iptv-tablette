@@ -567,6 +567,12 @@ def fiches():
     return json.loads(r.get("liste") or "[]"), json.loads(r.get("rappels") or "[]")
 
 
+def taille(f):
+    """Taille d'un enregistrement. Android 11 cache ce dossier au terminal : on y va alors en administrateur."""
+    t = sh(f"stat -c %s '{f}' 2>/dev/null").strip() or sh(f"su 0 stat -c %s '{f.replace('/storage/emulated/0/', '/data/media/0/')}' 2>/dev/null").strip()
+    return int(t) if t.isdigit() else 0
+
+
 def ecrire_fiches(liste, rappels):
     """Remplace les listes de l'appli (fermée)."""
     from xml.sax.saxutils import escape
@@ -580,7 +586,13 @@ def ecrire_fiches(liste, rappels):
 
 def examiner(cas, r, mini):
     """Récupère un fichier enregistré et le fait décoder entièrement par ffmpeg."""
+    if os.path.exists("/tmp/rec.ts"):
+        os.remove("/tmp/rec.ts")
     adb("pull", r["fichier"], "/tmp/rec.ts", timeout=120)
+    if not os.path.exists("/tmp/rec.ts"):
+        cache = r["fichier"].replace("/storage/emulated/0/", "/data/media/0/")
+        sh(f"su 0 cp '{cache}' /data/local/tmp/rec.ts; su 0 chmod 644 /data/local/tmp/rec.ts", timeout=120)
+        adb("pull", "/data/local/tmp/rec.ts", "/tmp/rec.ts", timeout=120)
     if not os.path.exists("/tmp/rec.ts"):
         dit(cas + " : fichier", "présent", "absent")
         return
@@ -629,13 +641,13 @@ def essai_enreg():
     dit("liste : en cours", True, vu("En cours", True) and vu("Mo"))
     # Processus tué pendant l'enregistrement : il doit reprendre tout seul, dans le même fichier
     a = l[0]["fichier"]
-    t0 = int(sh(f"stat -c %s '{a}'").strip() or 0)
+    t0 = taille(a)
     sh(f"run-as {PKG} kill -9 $(pidof {PKG})")
     time.sleep(3)
-    t1 = int(sh(f"stat -c %s '{a}'").strip() or 0)
+    t1 = taille(a)
     for _ in range(12):
         time.sleep(5)
-        t2 = int(sh(f"stat -c %s '{a}'").strip() or 0)
+        t2 = taille(a)
         if t2 > t1 + 500_000:
             break
     print(f"appli tuée : {t0} -> {t1} -> {t2} octets", flush=True)
@@ -692,6 +704,10 @@ def essai_enreg():
     shot("en_arriere_plan", 40)
     print("notifications :", sh(f"dumpsys notification --noredact | grep -E 'android.title|android.text' | grep -iE 'enregistrement|HD|rappel' | head -6").strip(), flush=True)
     time.sleep(62)
+    for _ in range(20):
+        if "Le grand rappel" in sh("dumpsys notification --noredact"):
+            break
+        time.sleep(3)
     dit("rappel en notification", True, "Le grand rappel" in sh("dumpsys notification --noredact"))
     l, r = fiches()
     par = {x["id"]: x for x in l}
@@ -760,6 +776,19 @@ def essai_enreg():
 
 # ======================= Multi-écrans =======================
 
+def bougent():
+    """Combien des quatre écrans ont une image qui bouge ?"""
+    from PIL import ImageChops, ImageStat
+    a, b = [(time.sleep(1.2), Image.open(BytesIO(adb("exec-out", "screencap", "-p", binary=True))).convert("L"))[1] for _ in range(2)]
+    w, h = a.size
+    n = 0
+    for x in (0, 1):
+        for y in (0, 1):
+            c = (w * x // 2 + 20, h * y // 2 + 20, w * (x + 1) // 2 - 20, h * (y + 1) // 2 - 20)
+            n += ImageStat.Stat(ImageChops.difference(a.crop(c), b.crop(c))).mean[0] > 0.5
+    return n
+
+
 def essai_multi():
     ouvrir("TV en direct")
     if TV:
@@ -804,7 +833,7 @@ def essai_multi():
         time.sleep(0.3)
     noms = [n for n in ("Une FHD", "Deux FHD", "Cinq HD", "Six FHD") if any(n in t for t in textes())]
     print("écrans :", noms, flush=True)
-    dit("quatre lectures en même temps", True, int(sh("dumpsys media.codec 2>/dev/null | grep -c 'video/avc'").strip() or 0) >= 4 or sh("dumpsys audio | grep -c 'state:started'").strip() == "4")
+    dit("quatre images qui bougent en même temps", 4, bougent())
     son = sh("dumpsys audio | grep -c 'state:started'").strip()
     print("sorties audio actives :", son, flush=True)
     time.sleep(5)
@@ -866,15 +895,17 @@ def tuer():
 def essai_demarrage():
     # Sans le droit exigé par Android, l'appli explique quoi faire et ouvre la bonne page
     # (l'installation d'essai donne tous les droits d'avance : on retire celui-là)
+    ancien = int(sh("getprop ro.build.version.sdk").strip() or 34) < 29
     sh(f"appops set {PKG} SYSTEM_ALERT_WINDOW deny")
     reglages("Général")
     descendre_a("Ouvrir Lunar TV quand l'appareil")
     choisir("Ouvrir Lunar TV quand l'appareil", wait=2)
-    dit("droit demandé", True, vu("Une autorisation à donner", essais=2))
+    dit("droit demandé", not ancien, vu("Une autorisation à donner", essais=2))
     shot("de_autorisation", 0)
-    choisir("Ouvrir la page", wait=4)
-    dit("page d'Android ouverte", False, premier_plan())
-    shot("de_page_android", 0)
+    if not ancien:
+        choisir("Ouvrir la page", wait=4)
+        dit("page d'Android ouverte", False, premier_plan())
+        shot("de_page_android", 0)
     sh(f"appops set {PKG} SYSTEM_ALERT_WINDOW allow")
     for _ in range(4):
         if premier_plan():
@@ -925,6 +956,10 @@ def essai_demarrage():
     if TV:
         # Mise en veille puis réveil
         key("home", wait=3)
+        for _ in range(8):  # l'accueil d'Android met du temps à s'afficher juste après l'allumage
+            if not premier_plan():
+                break
+            time.sleep(3)
         dit("sur l'accueil du boîtier", False, premier_plan())
         sh("input keyevent 223")
         time.sleep(8)
@@ -1031,9 +1066,8 @@ def essai_migration():
 
 # ======================= Le fichier publié sur un Android plus ancien =======================
 
-def essai_installation():
-    """Le fichier publié est-il lu et installé sur cette version d'Android ? Et que dit la box quand il est abîmé ?"""
-    # En français, pour comparer avec ce que voient les amis
+def en_francais():
+    """Met l'appareil en français et le redémarre, pour lire les mêmes messages que les amis."""
     adb("root")
     time.sleep(4)
     adb("wait-for-device")
@@ -1045,6 +1079,11 @@ def essai_installation():
     while time.time() - t0 < 240 and sh("getprop sys.boot_completed").strip() != "1":
         time.sleep(3)
     time.sleep(20)
+
+
+def essai_installation():
+    """Le fichier publié est-il lu et installé sur cette version d'Android ? Et que dit la box quand il est abîmé ?"""
+    en_francais()
     sdk = sh("getprop ro.build.version.sdk").strip()
     print("fichier : Android", sh("getprop ro.build.version.release").strip(), "API", sdk, "| processeurs", sh("getprop ro.product.cpu.abilist").strip(),
           "| langue", sh("getprop persist.sys.locale").strip(), flush=True)
@@ -1122,4 +1161,81 @@ def essai_champ():
     key("up", "up", wait=1)
     shot("champ_quitte", 0)
     mesure("champ quitté")
+    crashed()
+
+
+# ======================= Fichier abîmé, appareil plein =======================
+
+def libre():
+    return int(sh("df -k /data | tail -1").split()[3]) // 1024
+
+
+def remplir(reste):
+    """Remplit la mémoire de l'appareil en ne laissant que [reste] Mo."""
+    avant, k = libre(), 0
+    while libre() > reste + 5 and k < 40:
+        n = min(libre() - reste, 1000)
+        sh(f"fallocate -l {n * 1048576} /data/local/tmp/plein{k} || dd if=/dev/zero of=/data/local/tmp/plein{k} bs=1048576 count={n}", timeout=300)
+        k += 1
+    print("mémoire libre :", avant, "Mo →", libre(), "Mo", flush=True)
+
+
+def essai_message():
+    """Que dit Android quand le fichier est abîmé, ou l'appareil plein ? Et que dit l'appli quand elle ne peut pas se mettre à jour ?"""
+    en_francais()
+    sh(f"appops set {PKG} REQUEST_INSTALL_PACKAGES allow")
+    start()
+    (tele_connexion if TV else connect_touch)()
+
+    def installeur(secs):
+        """Attend que l'installateur d'Android passe devant l'appli."""
+        t = time.time()
+        while time.time() - t < secs and premier_plan():
+            time.sleep(2)
+        time.sleep(5)
+        return not premier_plan()
+
+    def montre(nom, secs=30):
+        ok = installeur(secs)
+        print("message |", nom, "|", "installateur d'Android" if ok else "toujours dans l'appli", "|", textes()[:12], flush=True)
+        shot("me_" + nom, 0)
+        for _ in range(5):
+            if premier_plan():
+                break
+            key("back", wait=2)
+
+    relance()
+    if not wait_for("Nouvelle version", 90):
+        return
+    choisir("Installer", exact=True, wait=3)
+    montre("fichier_bon", 300)
+    f = next((x for x in sh(f"run-as {PKG} ls cache/maj").split() if x.endswith(".apk")), "")
+    n = int(sh(f"run-as {PKG} stat -c %s cache/maj/{f}").strip() or 0)
+    print("fichier téléchargé par l'appli :", f, n, "octets", flush=True)
+    sh(f"run-as {PKG} cp cache/maj/{f} cache/bon.apk")
+    sh(f"run-as {PKG} truncate -s {n * 6 // 10} cache/maj/{f}")
+    choisir("Installer", exact=True, wait=3)
+    montre("fichier_abime")
+    sh(f"run-as {PKG} cp cache/bon.apk cache/maj/{f}")
+    sh(f"run-as {PKG} rm cache/bon.apk")
+    remplir(25)
+    choisir("Installer", exact=True, wait=3)
+    montre("appareil_plein")
+    # Appareil plein avant même le téléchargement : c'est à l'appli de le dire
+    sh(f"run-as {PKG} rm -r cache/maj")
+    relance()
+    if not wait_for("Nouvelle version", 90):
+        return
+    choisir("Installer", exact=True, wait=6)
+    dit("appareil plein : l'appli le dit", True, vu("plus assez de place", essais=3))
+    shot("me_appli_pleine", 0)
+    choisir("Plus tard", exact=True, wait=2)
+    dit("bandeau : raison et nouvel essai", [True, True], [vu("plus assez de place"), vu("Réessayer", True)])
+    shot("me_bandeau", 0)
+    sh("rm -f /data/local/tmp/plein*")
+    print("place faite :", libre(), "Mo", flush=True)
+    choisir("Réessayer", exact=True, wait=3)
+    shot("me_reessai", 0)
+    dit("« Réessayer » termine le téléchargement", True, wait_for("prête à installer", 300))
+    shot("me_pret", 0)
     crashed()

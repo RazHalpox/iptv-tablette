@@ -1512,6 +1512,8 @@ try:
         essai_installation()
     elif PARTS == ["champ"]:
         essai_champ()
+    elif PARTS == ["message"]:
+        essai_message()
     elif PARTS and set(PARTS) <= NOUVEAUTES:
         (tele_connexion if MODE == "tele" else connect_touch)()
         for part in PARTS:

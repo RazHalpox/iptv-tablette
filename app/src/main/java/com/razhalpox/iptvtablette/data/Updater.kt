@@ -95,28 +95,38 @@ object Updater {
     suspend fun download(info: UpdateInfo, dest: File, progress: (Float) -> Unit) = withContext(Dispatchers.IO) {
         dest.parentFile?.mkdirs()
         val tmp = File(dest.path + ".part")
-        Net.client.newCall(request(info.url)).execute().use { resp ->
-            if (!resp.isSuccessful) throw IOException("Téléchargement refusé (${resp.code}).")
-            val body = resp.body ?: throw IOException("Téléchargement vide.")
-            val total = if (body.contentLength() > 0) body.contentLength() else info.size
-            body.byteStream().use { input ->
-                tmp.outputStream().use { out ->
-                    val buf = ByteArray(64 * 1024)
-                    var done = 0L
-                    var last = 0L
-                    while (true) {
-                        ensureActive()
-                        val n = input.read(buf)
-                        if (n < 0) break
-                        out.write(buf, 0, n)
-                        done += n
-                        if (total > 0 && done - last > 256 * 1024) {
-                            last = done
-                            progress((done.toFloat() / total).coerceIn(0f, 1f))
+        tmp.delete()
+        try {
+            Net.client.newCall(request(info.url)).execute().use { resp ->
+                if (!resp.isSuccessful) throw IOException("Téléchargement refusé (${resp.code}).")
+                val body = resp.body ?: throw IOException("Téléchargement vide.")
+                val total = if (body.contentLength() > 0) body.contentLength() else info.size
+                // Android recopie le fichier avant de l'installer : il en faut deux fois la taille. Sinon, il affiche
+                // « erreur lors de l'analyse du package », sans dire que l'appareil est plein.
+                if ((dest.parentFile?.usableSpace ?: Long.MAX_VALUE) < total * 2) throw IOException(NO_SPACE)
+                var done = 0L
+                body.byteStream().use { input ->
+                    tmp.outputStream().use { out ->
+                        val buf = ByteArray(64 * 1024)
+                        var last = 0L
+                        while (true) {
+                            ensureActive()
+                            val n = input.read(buf)
+                            if (n < 0) break
+                            out.write(buf, 0, n)
+                            done += n
+                            if (total > 0 && done - last > 256 * 1024) {
+                                last = done
+                                progress((done.toFloat() / total).coerceIn(0f, 1f))
+                            }
                         }
                     }
                 }
+                if (total > 0 && done != total) throw IOException("Le fichier est arrivé incomplet.")
             }
+        } catch (e: Exception) {
+            tmp.delete() // rien d'inachevé ne reste sur un appareil peut-être déjà plein
+            throw e
         }
         if (!tmp.renameTo(dest)) {
             tmp.copyTo(dest, overwrite = true)
