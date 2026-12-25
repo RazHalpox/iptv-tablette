@@ -129,6 +129,27 @@ def key(*names, wait=0.45):
         time.sleep(wait)
 
 
+deja_dit = set()
+
+
+def dit_une_fois(t):
+    if t not in deja_dit:
+        deja_dit.add(t)
+        print(t, flush=True)
+
+
+def ok_long(tenu=0.9):
+    """Appui long sur OK. Avant Android 11, « input --longpress » relâche la touche aussitôt : on la tient avec l'appareil simulé."""
+    if int(sh("getprop ro.build.version.sdk").strip() or 34) >= 30:
+        sh("input keyevent --longpress 23")
+        return
+    dit_une_fois("touche OK : " + sh("grep -h DPAD_CENTER /system/usr/keylayout/*.kl | sort -u").replace("\n", " / ")[:200])
+    r = adb("emu", "event", "send", "EV_KEY:232:1")
+    dit_une_fois("appui tenu : " + r.strip()[:100])
+    time.sleep(tenu)
+    adb("emu", "event", "send", "EV_KEY:232:0")
+
+
 def size():
     # Taille réelle de l'écran dans son orientation actuelle
     im = Image.open(BytesIO(adb("exec-out", "screencap", "-p", binary=True)))
@@ -733,7 +754,7 @@ def tele_tv():
     shot("tv_liste")
     where("liste des chaînes")
     key("down", "down")
-    sh("input keyevent --longpress 23")
+    ok_long()
     shot("menu_chaine", 1.5)
     where("menu de la chaîne")
     key("back", wait=1)
@@ -883,7 +904,7 @@ def tele_reprendre():
         key("down")
     shot("accueil_reprendre")
     where("rangée Reprendre")
-    sh("input keyevent --longpress 23")
+    ok_long()
     shot("accueil_retirer", 1.5)
     where("fenêtre Retirer")
     key("ok")

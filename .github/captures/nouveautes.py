@@ -49,7 +49,7 @@ def trouver(label):
 def appui_long(label, wait=1.2):
     if TV:
         ok = trouver(label)
-        sh("input keyevent --longpress 23")
+        ok_long()
         time.sleep(wait)
         return ok
     return tap(label, long=True, wait=wait)
@@ -235,7 +235,7 @@ def essai_chaines():
         elif TV:
             key("left", "left", wait=0.6)
             go("GÉNÉRALISTES")
-            sh("input keyevent --longpress 23")
+            ok_long()
             time.sleep(1.2)
         else:
             tap("GÉNÉRALISTES", long=True)
