@@ -199,6 +199,7 @@ def start():
 # ======================= Tablette et téléphone (tactile) =======================
 
 def connect_touch():
+    wait_for("Plus tard", 45)
     shot("fenetre_mise_a_jour", 2)
     tap("Plus tard", required=False)
     shot("ajout_playlist")
@@ -665,6 +666,7 @@ def rail(label, wait=3):
 
 
 def tele_connexion():
+    wait_for("Plus tard", 45)  # la vérification peut prendre un moment juste après l'allumage
     shot("fenetre_mise_a_jour", 2)
     where("fenêtre de mise à jour")
     key("left")
