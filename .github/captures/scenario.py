@@ -1530,6 +1530,8 @@ try:
         essai_champ()
     elif PARTS == ["message"]:
         essai_message()
+    elif PARTS == ["clavier"]:
+        essai_clavier()
     elif PARTS == ["appui"]:
         tele_connexion()
         essai_appui()
