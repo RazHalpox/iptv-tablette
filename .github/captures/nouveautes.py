@@ -1282,7 +1282,9 @@ def essai_appui():
     rail("Films")
     key("right", wait=0.8)
     key("ok", wait=4)
-    go("Lecture", ok=True, wait=25)
+    go("Lecture", ok=True, wait=9)
+    key(*["right"] * 14, wait=0.35)  # assez loin pour que l'endroit soit retenu
+    time.sleep(8)
     for _ in range(4):
         if vu("Réglages", True) or vu("Catégories", True):
             break
