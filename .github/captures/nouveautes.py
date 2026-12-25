@@ -1084,3 +1084,42 @@ def essai_installation():
         if nom != "bon":
             key("back", wait=2)
 
+
+# ======================= Champ de texte au repos =======================
+
+def mesure(nom):
+    """Écran immobile : l'appli ne doit presque rien dessiner, et presque rien annoncer à Android."""
+    sh(f"dumpsys gfxinfo {PKG} reset")
+    time.sleep(6)
+    im = re.search(r"Total frames rendered: (\d+)", sh(f"dumpsys gfxinfo {PKG}"))
+    pid = sh(f"pidof {PKG}").strip()
+    top = [x for x in sh(f"top -b -n 2 -d 4 -p {pid}").splitlines() if x.split()[:1] == [pid]]
+    ev = sh("rm -f /sdcard/ev.txt; (uiautomator events > /sdcard/ev.txt 2>&1 &) ; sleep 8; pkill -9 -f '[c]ommands.uiautomator'; cat /sdcard/ev.txt", timeout=40)
+    compte = {}
+    for x in ev.splitlines():
+        m = re.search(r"EventType: (\w+).*?PackageName: ([\w.]+)", x)
+        if m:
+            c = re.search(r"ContentChangeTypes: \[?([\w, ]*)", x)
+            k = (m[2].split(".")[-1], m[1], c[1] if c else "")
+            compte[k] = compte.get(k, 0) + 1
+    print(f"repos, {nom} : {im[1] if im else '?'} images en 6 s | processeur :", top[-1].split()[8] if top else "?", "% | événements en 7 s :", compte or "aucun", flush=True)
+    if compte:
+        print("   exemple :", [x for x in ev.splitlines() if "EventType" in x][-1][:600], flush=True)
+
+
+def essai_champ():
+    go("Plus tard", ok=True, wait=2)
+    mesure("bouton sélectionné")
+    key("down", "down", wait=1)
+    shot("champ_selectionne", 0)
+    mesure("champ sélectionné, clavier fermé")
+    key("ok", wait=3)
+    shot("champ_clavier", 0)
+    mesure("clavier ouvert")
+    if keyboard():
+        key("back", wait=1.5)
+    mesure("clavier refermé")
+    key("up", "up", wait=1)
+    shot("champ_quitte", 0)
+    mesure("champ quitté")
+    crashed()

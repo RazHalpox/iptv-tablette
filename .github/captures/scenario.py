@@ -77,6 +77,8 @@ def nodes():
         if k == 0:
             print("écran illisible :", said.strip().replace("\n", " / ")[:300], flush=True)
         sh("pkill -9 -f '[c]ommands.uiautomator'")
+        if k and "idle state" in said:
+            break  # Android 9, champ de texte sélectionné : l'écran ne sera pas plus lisible au coup suivant
         time.sleep(1.5)
     return []
 
@@ -557,7 +559,7 @@ def touch_common(phone):
 
 def selected(ns=None):
     """Plus petit élément sélectionné : (texte, rectangle), ou None si on ne sait pas où est la télécommande."""
-    f = [(t or d, b) for t, d, b, foc in (ns or nodes()) if foc and len(b) == 4 and b[2] > b[0]]
+    f = [(t or d, b) for t, d, b, foc in (nodes() if ns is None else ns) if foc and len(b) == 4 and b[2] > b[0]]
     return min(f, key=lambda n: (n[1][2] - n[1][0]) * (n[1][3] - n[1][1])) if f else None
 
 
@@ -577,7 +579,8 @@ def go(label, exact=False, index=0, steps=26, ok=False, wait=0.8, quiet=False):
              and any((v.lower() == lab if exact else lab in v.lower()) for v in (tx, d) if v)]
         f = selected(ns)
         if f is None or not t:
-            key("down")
+            # Écran illisible (Android 9, champ de texte sélectionné) : on continue dans le même sens, sinon on fait des allers-retours
+            key(last[1] if last and not ns else "down")
             continue
         x1, y1, x2, y2 = f[1]
         b = t[index if -len(t) <= index < len(t) else 0]
@@ -1486,6 +1489,8 @@ try:
         essai_migration()
     elif PARTS == ["installation"]:
         essai_installation()
+    elif PARTS == ["champ"]:
+        essai_champ()
     elif PARTS and set(PARTS) <= NOUVEAUTES:
         (tele_connexion if MODE == "tele" else connect_touch)()
         for part in PARTS:
