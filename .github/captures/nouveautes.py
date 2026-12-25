@@ -654,7 +654,12 @@ def essai_enreg():
         if t2 > t1 + 500_000:
             break
     print(f"appli tuée : {t0} -> {t1} -> {t2} octets", flush=True)
-    dit("appli tuée : l'enregistrement reprend", True, t2 > t1 + 500_000)
+    if t0:
+        dit("appli tuée : l'enregistrement reprend", True, t2 > t1 + 500_000)
+    else:  # Android 11 : fichier illisible depuis le terminal, on regarde si le service d'enregistrement est reparti
+        s = sh(f"dumpsys activity services {PKG}/.RecordingService | grep -E 'ServiceRecord|isForeground|app=' | head -4").strip().replace("\n", " / ")
+        print("service après l'arrêt forcé :", s[:300], "| processus :", sh(f"pidof {PKG}").strip(), flush=True)
+        dit("appli tuée : le service d'enregistrement repart", True, "isForeground=true" in s)
     sh(f"am start -n {PKG}/.MainActivity")
     wait_for("Plus tard", 25)
     choisir("Plus tard", wait=2)
