@@ -129,22 +129,41 @@ def key(*names, wait=0.45):
         time.sleep(wait)
 
 
-deja_dit = set()
+clavier = None
 
 
-def dit_une_fois(t):
-    if t not in deja_dit:
-        deja_dit.add(t)
-        print(t, flush=True)
+def touche_ok(enfoncee):
+    """Enfonce ou relâche vraiment OK, sur un des claviers de l'appareil simulé."""
+    global clavier
+    if clavier is None:
+        clavier, dev, touches = ("", 0), "", {}
+        dans = False
+        for l in sh("getevent -p 2>/dev/null").splitlines():
+            m = re.match(r"add device \d+: (\S+)", l)
+            if m:
+                dev, dans = m[1], False
+            elif re.match(r"\s+[A-Z]+ +\([0-9a-f]{4}\):", l):
+                dans = "KEY" in l
+            if dans and dev:
+                touches.setdefault(dev, set()).update(int(x, 16) for x in re.findall(r"(?<![0-9a-f(])[0-9a-f]{4}(?![0-9a-f)])", l.split(":", 1)[-1]))
+        for code in (353, 232, 28):  # « select », « center », « entrée » : OK pour Android
+            d = next((k for k, v in touches.items() if code in v), None)
+            if d:
+                clavier = (d, code)
+                break
+        print("touche OK tenue sur", clavier, flush=True)
+    dev, code = clavier
+    if dev:
+        sh(f"sendevent {dev} 1 {code} {int(enfoncee)}; sendevent {dev} 0 0 0")
+    else:
+        adb("emu", "event", "send", f"EV_KEY:232:{int(enfoncee)}")
 
 
 def ok_long(tenu=0.9):
     """Appui long sur OK, la touche restant vraiment enfoncée. (« input --longpress » la relâche trop tôt : il cachait un défaut.)"""
-    dit_une_fois("touche OK : " + sh("grep -h DPAD_CENTER /system/usr/keylayout/*.kl | sort -u").replace("\n", " / ")[:200])
-    r = adb("emu", "event", "send", "EV_KEY:232:1")
-    dit_une_fois("appui tenu : " + r.strip()[:100])
+    touche_ok(True)
     time.sleep(tenu)
-    adb("emu", "event", "send", "EV_KEY:232:0")
+    touche_ok(False)
 
 
 def size():
