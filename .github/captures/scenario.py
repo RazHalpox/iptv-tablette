@@ -139,10 +139,7 @@ def dit_une_fois(t):
 
 
 def ok_long(tenu=0.9):
-    """Appui long sur OK. Avant Android 11, « input --longpress » relâche la touche aussitôt : on la tient avec l'appareil simulé."""
-    if int(sh("getprop ro.build.version.sdk").strip() or 34) >= 30:
-        sh("input keyevent --longpress 23")
-        return
+    """Appui long sur OK, la touche restant vraiment enfoncée. (« input --longpress » la relâche trop tôt : il cachait un défaut.)"""
     dit_une_fois("touche OK : " + sh("grep -h DPAD_CENTER /system/usr/keylayout/*.kl | sort -u").replace("\n", " / ")[:200])
     r = adb("emu", "event", "send", "EV_KEY:232:1")
     dit_une_fois("appui tenu : " + r.strip()[:100])
@@ -1514,6 +1511,9 @@ try:
         essai_champ()
     elif PARTS == ["message"]:
         essai_message()
+    elif PARTS == ["appui"]:
+        tele_connexion()
+        essai_appui()
     elif PARTS and set(PARTS) <= NOUVEAUTES:
         (tele_connexion if MODE == "tele" else connect_touch)()
         for part in PARTS:

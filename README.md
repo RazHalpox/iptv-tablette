@@ -78,7 +78,15 @@ L'interface s'adapte toute seule à l'appareil :
 
 ### Mises à jour
 L'appli vérifie les mises à jour à chaque lancement et propose de les installer, même sur l'écran d'ajout de playlist. Tu peux aussi vérifier à la main dans **Réglages → À propos → Vérifier maintenant**.
-Une mise à jour s'installe par-dessus l'ancienne version sans perdre les réglages.
+Une mise à jour s'installe par-dessus l'ancienne version sans perdre les réglages. Si l'appareil n'a plus assez de place ou si la connexion coupe, l'appli le dit et propose de réessayer.
+
+### « Un problème est survenu lors de l'analyse du package »
+Le fichier est arrivé incomplet, ou l'appareil est plein :
+1. dans Downloader, onglet **Files**, supprime `Nexora.apk` ;
+2. garde au moins 500 Mo libres sur l'appareil ;
+3. relance le téléchargement, et attends la fin avant d'installer.
+
+Si le message revient, vérifie la version d'Android (réglages de l'appareil → Système → À propos) : il faut Android 8.0 ou plus récent.
 
 ## Comment l'appli est fabriquée
 
@@ -88,8 +96,9 @@ Une mise à jour s'installe par-dessus l'ancienne version sans perdre les régla
 - Mettre `[skip ci]` dans le message d'un commit évite la compilation.
 - Mettre `[nettoyage]` dans le message d'un commit supprime les anciennes versions publiées.
 - Workflow « Vérification du code » (`verif.yml`), à lancer à la main : contrôle Android Lint.
-- Workflow « Captures d'écran » (`captures.yml`), à lancer à la main : fait tourner l'appli sur trois appareils simulés (tablette, télé avec télécommande, téléphone) avec un faux fournisseur, et photographie les écrans. Les images sont dans le journal du workflow.
-  - `partie` ne rejoue que certains morceaux : `accueil`, `tv`, `sport`, `films`, `series`, `reprendre`, `recherche`, `reglages`, `coupure`, `maj`, `fins`, `sauts`, `chaines`, `confort`, `sauvegarde`, `enreg`, `multi`, `demarrage`, `migration`.
+- Workflow « Captures d'écran » (`captures.yml`), à lancer à la main : fait tourner l'appli sur des appareils simulés (tablette, télé avec télécommande, téléphone) avec un faux fournisseur, et photographie les écrans. Les images sont dans le journal du workflow.
+  - `appareils` accepte aussi des boîtiers plus anciens : `tele11` (Android 11), `tele9` (Android 9) et `tele8` (Android 8.0).
+  - `partie` ne rejoue que certains morceaux : `accueil`, `tv`, `sport`, `films`, `series`, `reprendre`, `recherche`, `reglages`, `coupure`, `maj`, `fins`, `sauts`, `chaines`, `confort`, `sauvegarde`, `enreg`, `multi`, `demarrage`, `migration`, `message` (fichier d'installation abîmé, appareil plein), `installation` (le fichier publié est-il lu par cet Android ?).
 - Workflow « menage » (`menage.yml`), à lancer à la main : supprime toutes les versions publiées sauf celle indiquée.
 
 ### Secrets GitHub nécessaires

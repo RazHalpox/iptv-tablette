@@ -1239,3 +1239,62 @@ def essai_message():
     dit("« Réessayer » termine le téléchargement", True, wait_for("prête à installer", 300))
     shot("me_pret", 0)
     crashed()
+
+
+# ======================= Appui long d'une vraie télécommande =======================
+
+def favoris():
+    m = re.search(r'<set name="favoris">(.*?)</set>', sh(f"run-as {PKG} cat shared_prefs/reglages.xml"), re.S)
+    return re.findall(r"<string>(.*?)</string>", m[1]) if m else []
+
+
+def essai_appui():
+    """La touche OK reste enfoncée après l'ouverture du menu : la fin de l'appui ne doit rien y choisir."""
+    ouvrir("TV en direct")
+    key("right")
+    trouver("Cinq HD")
+    for tenu in (0.6, 0.9, 1.6):
+        ok_long(tenu)
+        time.sleep(1.5)
+        ouvert = vu("Options de la chaîne", essais=2)
+        dit(f"chaîne, OK tenu {tenu} s : menu ouvert, rien de choisi", [True, []], [ouvert, favoris()])
+        if ouvert:
+            key("back", wait=1.2)
+    shot("ap_chaine", 0)
+    # Après la fermeture du menu, un appui court doit tout de suite ouvrir la chaîne
+    key("ok", wait=6)
+    dit("appui court ensuite : la chaîne s'ouvre", False, vu("Catégories", True))
+    quitter_lecteur()
+    key("left", wait=0.8)
+    go("GÉNÉRALISTES")
+    ok_long(1.6)
+    time.sleep(1.5)
+    dit("catégorie, OK tenu : menu ouvert, pas la suite", [True, False], [vu("Trier les chaînes"), vu("Renommer la catégorie")])
+    shot("ap_categorie", 0)
+    for _ in range(3):
+        if vu("Réglages", True) or vu("Organiser", True):
+            break
+        key("back", wait=1.2)
+    # Reprendre la lecture : le même appui ne doit pas confirmer « Retirer »
+    rail("Films")
+    key("right", wait=0.8)
+    key("ok", wait=4)
+    go("Lecture", ok=True, wait=25)
+    for _ in range(4):
+        if vu("Réglages", True) or vu("Catégories", True):
+            break
+        key("back", wait=1.8)
+    rail("Accueil")
+    descendre_a("Reprendre la lecture")
+    for _ in range(12):
+        n = [x for x in nodes() if "Reprendre la lecture" in x[0]]
+        f = selected()
+        if n and f and f[1][1] > n[0][2][3] - 10:
+            break
+        key("down", wait=0.6)
+    where("rangée Reprendre")
+    ok_long(1.6)
+    time.sleep(1.5)
+    shot("ap_reprendre", 0)
+    dit("reprise, OK tenu : question posée, rien de retiré", True, vu("sera oublié", essais=2))
+    crashed()
