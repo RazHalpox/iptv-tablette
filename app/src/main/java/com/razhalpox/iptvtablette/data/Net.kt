@@ -20,12 +20,16 @@ fun httpMessage(code: Int): String = when (code) {
     else -> "Le serveur a répondu $code."
 }
 
+/** Mémoire de l'appareil pleine : courant sur les boîtiers de 8 Go. */
+const val NO_SPACE = "Il n'y a plus assez de place sur l'appareil. Supprime une appli ou des vidéos, puis réessaie."
+
 /** Message clair pour une erreur réseau (ceux d'Android sont techniques et en anglais). */
 fun friendlyNetError(e: Throwable, fallback: String = "Réessaie dans un moment."): String {
     val chain = generateSequence(e) { it.cause }.take(6).toList()
     val own = e.message?.takeIf { e.javaClass == IOException::class.java && it.firstOrNull()?.isUpperCase() == true && it != "Canceled" }
     return when {
         own != null -> own // nos propres messages sont déjà en français
+        chain.any { it.message?.contains("ENOSPC") == true } -> NO_SPACE
         chain.any { it is java.net.UnknownHostException } -> "Serveur introuvable : vérifie l'adresse et ta connexion internet."
         chain.any { it is java.net.SocketTimeoutException } -> "Le serveur met trop de temps à répondre."
         chain.any { it is javax.net.ssl.SSLException } -> "Connexion sécurisée refusée par le serveur (essaie l'adresse avec http:// au lieu de https://)."

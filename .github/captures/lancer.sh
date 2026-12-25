@@ -13,6 +13,12 @@ adb shell settings put global hide_error_dialogs 1
 adb shell settings put secure anr_show_background 0
 adb shell settings put system screen_off_timeout 1800000
 adb shell svc power stayon true
+# Boîtier simulé jamais configuré : sans ça, la touche Accueil ne fait rien (Android 8)
+if [ "$1" = "tele" ]; then
+  adb shell settings put global device_provisioned 1
+  adb shell settings put secure user_setup_complete 1
+  adb shell settings put secure tv_user_setup_complete 1
+fi
 adb install -r -g app-debug.apk
 sleep 20
 timeout 1900 python3 .github/captures/scenario.py "$1"

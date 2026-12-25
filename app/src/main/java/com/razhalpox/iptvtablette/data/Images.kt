@@ -45,7 +45,8 @@ object Images {
             .diskCache {
                 DiskCache.Builder()
                     .directory(context.cacheDir.resolve("images"))
-                    .maxSizeBytes(600L * 1024 * 1024)
+                    // Au plus 600 Mo, et 5 % de la mémoire : sur un boîtier de 8 Go, les affiches ne doivent pas prendre la place des mises à jour
+                    .maxSizeBytes(minOf(600L * 1024 * 1024, (context.cacheDir.totalSpace / 20).coerceAtLeast(50L * 1024 * 1024)))
                     .build()
             }
             .respectCacheHeaders(false)

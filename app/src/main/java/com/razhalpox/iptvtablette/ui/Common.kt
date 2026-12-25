@@ -256,6 +256,7 @@ fun CategoryColumn(
                         .fillMaxWidth()
                         .then(if (isSel && selectedFocus != null) Modifier.focusRequester(selectedFocus) else Modifier)
                         .then(if (isSel) Modifier.selection(14.dp, 12.dp) else Modifier.clip(RoundedCornerShape(14.dp)))
+                        .okPress({ onSelect(c.id) }, onLongPress?.let { f -> { f(c) } })
                         .combinedClickable(onClick = { onSelect(c.id) }, onLongClick = onLongPress?.let { f -> { f(c) } })
                         .padding(horizontal = 14.dp, vertical = 13.dp),
                     verticalAlignment = Alignment.CenterVertically,
@@ -397,7 +398,7 @@ fun NxDialog(
     }
     androidx.compose.material3.AlertDialog(
         onDismissRequest = onDismissRequest, confirmButton = scaled(confirmButton),
-        modifier = if (wide) Modifier.padding(horizontal = 16.dp, vertical = 8.dp).then(modifier) else modifier,
+        modifier = Modifier.ignoreHeldOk().then(if (wide) Modifier.padding(horizontal = 16.dp, vertical = 8.dp) else Modifier).then(modifier),
         dismissButton = dismissButton?.let { scaled(it) }, icon = icon, title = title?.let { scaled(it) }, text = text?.let { scaled(it) },
         containerColor = containerColor,
         properties = if (!wide) properties else androidx.compose.ui.window.DialogProperties(

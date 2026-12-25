@@ -16,7 +16,8 @@ android {
         applicationId = "com.razhalpox.iptvtablette"
         minSdk = 26
         targetSdk = 36
-        versionCode = runNumber
+        // Essais : toujours plus ancienne que la version publiée, pour que la mise à jour soit proposée
+        versionCode = if (captures) 1 else runNumber
         // Clé TMDB intégrée : fournie à la compilation par le secret GitHub TMDB_KEY (jamais dans le dépôt)
         buildConfigField("String", "TMDB_KEY", "\"${System.getenv("TMDB_KEY") ?: ""}\"")
         // Version d'essai : minutages de génériques fournis par le faux fournisseur (vide dans la version publiée)

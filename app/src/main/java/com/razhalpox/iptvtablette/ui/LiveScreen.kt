@@ -211,6 +211,7 @@ fun ChannelTile(vm: AppViewModel, ch: Channel, modifier: Modifier = Modifier, on
                     true
                 }
                 .then(modifier)
+                .okPress(onClick, onLongClick ?: { vm.toggleFavorite(ch.key) })
                 .combinedClickable(onClick = onClick, onLongClick = onLongClick ?: { vm.toggleFavorite(ch.key) })
                 .padding(horizontal = 10.dp, vertical = 12.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
@@ -271,6 +272,7 @@ fun ChannelRow(vm: AppViewModel, ch: Channel, modifier: Modifier = Modifier, onL
                 true
             }
             .then(modifier)
+            .okPress(onClick, onLongClick ?: { vm.toggleFavorite(ch.key) })
             .combinedClickable(onClick = onClick, onLongClick = onLongClick ?: { vm.toggleFavorite(ch.key) })
             .padding(start = 14.dp, top = 12.dp, bottom = 12.dp, end = 8.dp),
         verticalAlignment = Alignment.CenterVertically,

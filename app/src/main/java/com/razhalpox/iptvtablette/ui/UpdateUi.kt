@@ -64,7 +64,9 @@ fun UpdateBanner(vm: AppViewModel) {
     val s = vm.updateState
     val context = LocalContext.current
     if (vm.updateBannerHidden) return
-    if (s !is UpdateState.Available && s !is UpdateState.Downloading && s !is UpdateState.Ready) return
+    // Téléchargement lancé d'ici et raté : le bandeau dit pourquoi (il disparaissait sans un mot)
+    val cut = s is UpdateState.Failed && s.info != null
+    if (s !is UpdateState.Available && s !is UpdateState.Downloading && s !is UpdateState.Ready && !cut) return
     val phone = LocalIsPhone.current
     val message: @Composable (Modifier) -> Unit = { m ->
         Column(m) {
@@ -87,6 +89,10 @@ fun UpdateBanner(vm: AppViewModel) {
                     )
                 }
                 is UpdateState.Ready -> Text("Version ${s.info.versionName} prête à installer", fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
+                is UpdateState.Failed -> {
+                    Text("Mise à jour impossible", fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
+                    Text(s.message, color = TextDim, fontSize = 13.sp, maxLines = 3, overflow = TextOverflow.Ellipsis)
+                }
                 else -> Unit
             }
         }
@@ -98,6 +104,10 @@ fun UpdateBanner(vm: AppViewModel) {
                 TextButton(modifier = Modifier.focusRing(100.dp), onClick = { vm.updateBannerHidden = true }) { Text("Plus tard") }
             }
             is UpdateState.Ready -> Button(modifier = Modifier.focusRing(100.dp), onClick = { installApk(context, s.file) }) { Text("Installer maintenant") }
+            is UpdateState.Failed -> {
+                Button(modifier = Modifier.focusRing(100.dp), onClick = { vm.downloadUpdate() }) { Text("Réessayer") }
+                TextButton(modifier = Modifier.focusRing(100.dp), onClick = { vm.updateBannerHidden = true }) { Text("Plus tard") }
+            }
             else -> Unit
         }
     }
@@ -173,11 +183,18 @@ fun UpdateDialog(vm: AppViewModel) {
                 is UpdateState.Available -> Button(modifier = Modifier.initialFocus().focusRing(100.dp), onClick = { vm.downloadUpdate() }) { Text("Installer") }
                 is UpdateState.Ready -> Button(modifier = Modifier.initialFocus().focusRing(100.dp), onClick = { installApk(context, s.file) }) { Text("Installer") }
                 is UpdateState.Downloading -> Unit
-                else -> Button(modifier = Modifier.initialFocus().focusRing(100.dp), onClick = close) { Text("Fermer") }
+                else -> {
+                    val retry = s is UpdateState.Failed && s.info != null
+                    Button(modifier = Modifier.initialFocus().focusRing(100.dp), onClick = { if (retry) vm.downloadUpdate() else close() }) {
+                        Text(if (retry) "Réessayer" else "Fermer")
+                    }
+                }
             }
         },
         dismissButton = {
-            if (s is UpdateState.Available || s is UpdateState.Ready) TextButton(modifier = Modifier.focusRing(100.dp), onClick = close) { Text("Plus tard") }
+            if (s is UpdateState.Available || s is UpdateState.Ready || (s is UpdateState.Failed && s.info != null)) {
+                TextButton(modifier = Modifier.focusRing(100.dp), onClick = close) { Text("Plus tard") }
+            }
         },
     )
 }
@@ -216,6 +233,9 @@ fun UpdateSettings(vm: AppViewModel) {
                 Button(modifier = Modifier.focusRing(100.dp), onClick = { vm.downloadUpdate() }) { Text("Télécharger et installer${sizeMo(s.info.size)}") }
             }
             is UpdateState.Ready -> Button(modifier = Modifier.focusRing(100.dp), onClick = { installApk(context, s.file) }) { Text("Installer maintenant") }
+            is UpdateState.Failed -> if (s.info != null) {
+                Button(modifier = Modifier.focusRing(100.dp), onClick = { vm.downloadUpdate() }) { Text("Réessayer") }
+            }
             else -> Unit
         }
         Text(

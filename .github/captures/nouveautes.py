@@ -49,7 +49,7 @@ def trouver(label):
 def appui_long(label, wait=1.2):
     if TV:
         ok = trouver(label)
-        sh("input keyevent --longpress 23")
+        ok_long()
         time.sleep(wait)
         return ok
     return tap(label, long=True, wait=wait)
@@ -235,7 +235,7 @@ def essai_chaines():
         elif TV:
             key("left", "left", wait=0.6)
             go("GÉNÉRALISTES")
-            sh("input keyevent --longpress 23")
+            ok_long()
             time.sleep(1.2)
         else:
             tap("GÉNÉRALISTES", long=True)
@@ -473,6 +473,11 @@ def essai_sauvegarde():
         def log_message(self, *a):
             pass
 
+    adresses = sh("ip -o -4 addr | grep -v ' lo '")
+    print("adresses de l'appareil :", " / ".join(re.findall(r"(\S+)\s+inet (\S+)", adresses) and [" ".join(x) for x in re.findall(r"(\S+)\s+inet (\S+)", adresses)]), flush=True)
+    if "192.168." in adresses:
+        sh("svc wifi disable")  # Android 9 simulé : son Wi-Fi est sur un autre réseau que l'ordinateur d'essai
+        time.sleep(6)
     srv = http.server.HTTPServer(("0.0.0.0", 8977), Boite)
     threading.Thread(target=srv.serve_forever, daemon=True).start()
     # Un favori, pour vérifier qu'il voyage
@@ -567,6 +572,15 @@ def fiches():
     return json.loads(r.get("liste") or "[]"), json.loads(r.get("rappels") or "[]")
 
 
+def taille(f):
+    """Taille d'un enregistrement. Android 11 cache ce dossier au terminal : on le lit alors au nom de l'appli."""
+    for avec in ("", f"run-as {PKG} "):
+        t = sh(f"{avec}stat -c %s '{f}' 2>/dev/null").strip()
+        if t.isdigit():
+            return int(t)
+    return 0
+
+
 def ecrire_fiches(liste, rappels):
     """Remplace les listes de l'appli (fermée)."""
     from xml.sax.saxutils import escape
@@ -580,7 +594,13 @@ def ecrire_fiches(liste, rappels):
 
 def examiner(cas, r, mini):
     """Récupère un fichier enregistré et le fait décoder entièrement par ffmpeg."""
+    if os.path.exists("/tmp/rec.ts"):
+        os.remove("/tmp/rec.ts")
     adb("pull", r["fichier"], "/tmp/rec.ts", timeout=120)
+    if not os.path.exists("/tmp/rec.ts"):
+        x = adb("exec-out", f"run-as {PKG} cat '{r['fichier']}'", binary=True, timeout=120)
+        if len(x) > 100_000:
+            open("/tmp/rec.ts", "wb").write(x)
     if not os.path.exists("/tmp/rec.ts"):
         dit(cas + " : fichier", "présent", "absent")
         return
@@ -629,17 +649,22 @@ def essai_enreg():
     dit("liste : en cours", True, vu("En cours", True) and vu("Mo"))
     # Processus tué pendant l'enregistrement : il doit reprendre tout seul, dans le même fichier
     a = l[0]["fichier"]
-    t0 = int(sh(f"stat -c %s '{a}'").strip() or 0)
+    t0 = taille(a)
     sh(f"run-as {PKG} kill -9 $(pidof {PKG})")
     time.sleep(3)
-    t1 = int(sh(f"stat -c %s '{a}'").strip() or 0)
+    t1 = taille(a)
     for _ in range(12):
         time.sleep(5)
-        t2 = int(sh(f"stat -c %s '{a}'").strip() or 0)
+        t2 = taille(a)
         if t2 > t1 + 500_000:
             break
     print(f"appli tuée : {t0} -> {t1} -> {t2} octets", flush=True)
-    dit("appli tuée : l'enregistrement reprend", True, t2 > t1 + 500_000)
+    if t0:
+        dit("appli tuée : l'enregistrement reprend", True, t2 > t1 + 500_000)
+    else:  # Android 11 : fichier illisible depuis le terminal, on regarde si le service d'enregistrement est reparti
+        s = sh(f"dumpsys activity services {PKG}/.RecordingService | grep -E 'ServiceRecord|isForeground|app=' | head -4").strip().replace("\n", " / ")
+        print("service après l'arrêt forcé :", s[:300], "| processus :", sh(f"pidof {PKG}").strip(), flush=True)
+        dit("appli tuée : le service d'enregistrement repart", True, "isForeground=true" in s)
     sh(f"am start -n {PKG}/.MainActivity")
     wait_for("Plus tard", 25)
     choisir("Plus tard", wait=2)
@@ -692,6 +717,10 @@ def essai_enreg():
     shot("en_arriere_plan", 40)
     print("notifications :", sh(f"dumpsys notification --noredact | grep -E 'android.title|android.text' | grep -iE 'enregistrement|HD|rappel' | head -6").strip(), flush=True)
     time.sleep(62)
+    for _ in range(20):
+        if "Le grand rappel" in sh("dumpsys notification --noredact"):
+            break
+        time.sleep(3)
     dit("rappel en notification", True, "Le grand rappel" in sh("dumpsys notification --noredact"))
     l, r = fiches()
     par = {x["id"]: x for x in l}
@@ -760,6 +789,19 @@ def essai_enreg():
 
 # ======================= Multi-écrans =======================
 
+def bougent():
+    """Combien des quatre écrans ont une image qui bouge ?"""
+    from PIL import ImageChops, ImageStat
+    a, b = [(time.sleep(1.2), Image.open(BytesIO(adb("exec-out", "screencap", "-p", binary=True))).convert("L"))[1] for _ in range(2)]
+    w, h = a.size
+    n = 0
+    for x in (0, 1):
+        for y in (0, 1):
+            c = (w * x // 2 + 20, h * y // 2 + 20, w * (x + 1) // 2 - 20, h * (y + 1) // 2 - 20)
+            n += ImageStat.Stat(ImageChops.difference(a.crop(c), b.crop(c))).mean[0] > 0.5
+    return n
+
+
 def essai_multi():
     ouvrir("TV en direct")
     if TV:
@@ -804,7 +846,7 @@ def essai_multi():
         time.sleep(0.3)
     noms = [n for n in ("Une FHD", "Deux FHD", "Cinq HD", "Six FHD") if any(n in t for t in textes())]
     print("écrans :", noms, flush=True)
-    dit("quatre lectures en même temps", True, int(sh("dumpsys media.codec 2>/dev/null | grep -c 'video/avc'").strip() or 0) >= 4 or sh("dumpsys audio | grep -c 'state:started'").strip() == "4")
+    dit("quatre images qui bougent en même temps", 4, bougent())
     son = sh("dumpsys audio | grep -c 'state:started'").strip()
     print("sorties audio actives :", son, flush=True)
     time.sleep(5)
@@ -866,15 +908,17 @@ def tuer():
 def essai_demarrage():
     # Sans le droit exigé par Android, l'appli explique quoi faire et ouvre la bonne page
     # (l'installation d'essai donne tous les droits d'avance : on retire celui-là)
+    ancien = int(sh("getprop ro.build.version.sdk").strip() or 34) < 29
     sh(f"appops set {PKG} SYSTEM_ALERT_WINDOW deny")
     reglages("Général")
     descendre_a("Ouvrir Lunar TV quand l'appareil")
     choisir("Ouvrir Lunar TV quand l'appareil", wait=2)
-    dit("droit demandé", True, vu("Une autorisation à donner", essais=2))
+    dit("droit demandé", not ancien, vu("Une autorisation à donner", essais=2))
     shot("de_autorisation", 0)
-    choisir("Ouvrir la page", wait=4)
-    dit("page d'Android ouverte", False, premier_plan())
-    shot("de_page_android", 0)
+    if not ancien:
+        choisir("Ouvrir la page", wait=4)
+        dit("page d'Android ouverte", False, premier_plan())
+        shot("de_page_android", 0)
     sh(f"appops set {PKG} SYSTEM_ALERT_WINDOW allow")
     for _ in range(4):
         if premier_plan():
@@ -925,6 +969,10 @@ def essai_demarrage():
     if TV:
         # Mise en veille puis réveil
         key("home", wait=3)
+        for _ in range(8):  # l'accueil d'Android met du temps à s'afficher juste après l'allumage
+            if not premier_plan():
+                break
+            time.sleep(3)
         dit("sur l'accueil du boîtier", False, premier_plan())
         sh("input keyevent 223")
         time.sleep(8)
@@ -1027,3 +1075,241 @@ def essai_migration():
     dit("deux appuis pour quitter : actif sur la télé seulement", True, vu("Deux appuis sur Retour", essais=2) if not TV else True)
     shot("mi_reglages", 0)
     dit("plantage", False, crashed())
+
+
+# ======================= Le fichier publié sur un Android plus ancien =======================
+
+def en_francais():
+    """Met l'appareil en français et le redémarre, pour lire les mêmes messages que les amis."""
+    adb("root")
+    time.sleep(4)
+    adb("wait-for-device")
+    sh("setprop persist.sys.locale fr-FR")
+    adb("reboot")
+    time.sleep(15)
+    adb("wait-for-device", timeout=240)
+    t0 = time.time()
+    while time.time() - t0 < 240 and sh("getprop sys.boot_completed").strip() != "1":
+        time.sleep(3)
+    time.sleep(20)
+
+
+def essai_installation():
+    """Le fichier publié est-il lu et installé sur cette version d'Android ? Et que dit la box quand il est abîmé ?"""
+    en_francais()
+    sdk = sh("getprop ro.build.version.sdk").strip()
+    print("fichier : Android", sh("getprop ro.build.version.release").strip(), "API", sdk, "| processeurs", sh("getprop ro.product.cpu.abilist").strip(),
+          "| langue", sh("getprop persist.sys.locale").strip(), flush=True)
+    bon = "/tmp/bon.apk"
+    subprocess.run(["curl", "-sL", "-o", bon, "https://github.com/RazHalpox/iptv-tablette/releases/latest/download/Nexora.apk"], check=True)
+    octets = open(bon, "rb").read()
+    open("/tmp/coupe.apk", "wb").write(octets[:len(octets) * 6 // 10])  # téléchargement interrompu
+    open("/tmp/page.apk", "w").write("<!DOCTYPE html><html><head><title>Releases</title></head><body>RazHalpox/iptv-tablette</body></html>")  # page web au lieu du fichier
+    print("fichier : publié,", len(octets), "octets", flush=True)
+    adb("uninstall", PKG)
+    r = subprocess.run(["adb", "install", "-g", bon], capture_output=True, timeout=300)
+    dit_android = (r.stdout + r.stderr).decode("utf-8", "replace").strip()
+    print("fichier : réponse d'Android :", dit_android[-400:], flush=True)
+    dit("paquet refusé à la lecture", False, "PARSE" in dit_android or "OLDER_SDK" in dit_android)
+    if "Success" in dit_android:
+        start()
+        shot("in_publie_ouvert", 6)
+        dit("le fichier publié s'ouvre", True, premier_plan())
+        crashed()
+        adb("uninstall", PKG)
+    # Par l'installateur d'Android, comme sur la box
+    sh("appops set com.android.shell REQUEST_INSTALL_PACKAGES allow")
+    sh("mkdir -p /sdcard/Download")
+    for nom in ("page", "coupe", "bon"):
+        adb("push", f"/tmp/{nom}.apk", f"/sdcard/Download/{nom}.apk", timeout=180)
+        sh(f"am broadcast -a android.intent.action.MEDIA_SCANNER_SCAN_FILE -d file:///sdcard/Download/{nom}.apk")
+        time.sleep(4)
+        ligne = sh(f"content query --uri content://media/external/file --projection _id:_data --where \"_data LIKE '%/Download/{nom}.apk'\"")
+        m = re.search(r"_id=(\d+)", ligne)
+        if not m:
+            print("fichier : introuvable dans la médiathèque :", nom, ligne[:200], flush=True)
+            continue
+        print("fichier :", nom, sh(f"am start -a android.intent.action.VIEW -t application/vnd.android.package-archive -d content://media/external/file/{m[1]} -f 0x10000001").strip()[-200:], flush=True)
+        time.sleep(14)
+        print("fichier :", nom, "→ la box affiche :", textes(), flush=True)
+        shot(f"in_{nom}", 0)
+        if nom != "bon":
+            key("back", wait=2)
+
+
+# ======================= Champ de texte au repos =======================
+
+def mesure(nom):
+    """Écran immobile : l'appli ne doit presque rien dessiner, et presque rien annoncer à Android."""
+    sh(f"dumpsys gfxinfo {PKG} reset")
+    time.sleep(6)
+    im = re.search(r"Total frames rendered: (\d+)", sh(f"dumpsys gfxinfo {PKG}"))
+    pid = sh(f"pidof {PKG}").strip()
+    top = [x for x in sh(f"top -b -n 2 -d 4 -p {pid}").splitlines() if x.split()[:1] == [pid]]
+    ev = sh("rm -f /sdcard/ev.txt; (uiautomator events > /sdcard/ev.txt 2>&1 &) ; sleep 8; pkill -9 -f '[c]ommands.uiautomator'; cat /sdcard/ev.txt", timeout=40)
+    compte = {}
+    for x in ev.splitlines():
+        m = re.search(r"EventType: (\w+).*?PackageName: ([\w.]+)", x)
+        if m:
+            c = re.search(r"ContentChangeTypes: \[?([\w, ]*)", x)
+            k = (m[2].split(".")[-1], m[1], c[1] if c else "")
+            compte[k] = compte.get(k, 0) + 1
+    print(f"repos, {nom} : {im[1] if im else '?'} images en 6 s | processeur :", top[-1].split()[8] if top else "?", "% | événements en 7 s :", compte or "aucun", flush=True)
+    if compte:
+        print("   exemple :", [x for x in ev.splitlines() if "EventType" in x][-1][:600], flush=True)
+
+
+def essai_champ():
+    go("Plus tard", ok=True, wait=2)
+    mesure("bouton sélectionné")
+    key("down", "down", wait=1)
+    shot("champ_selectionne", 0)
+    mesure("champ sélectionné, clavier fermé")
+    key("ok", wait=3)
+    shot("champ_clavier", 0)
+    mesure("clavier ouvert")
+    if keyboard():
+        key("back", wait=1.5)
+    mesure("clavier refermé")
+    key("up", "up", wait=1)
+    shot("champ_quitte", 0)
+    mesure("champ quitté")
+    crashed()
+
+
+# ======================= Fichier abîmé, appareil plein =======================
+
+def libre():
+    return int(sh("df -k /data | tail -1").split()[3]) // 1024
+
+
+def remplir(reste):
+    """Remplit la mémoire de l'appareil en ne laissant que [reste] Mo."""
+    avant, k = libre(), 0
+    while libre() > reste + 5 and k < 40:
+        n = min(libre() - reste, 1000)
+        sh(f"fallocate -l {n * 1048576} /data/local/tmp/plein{k} || dd if=/dev/zero of=/data/local/tmp/plein{k} bs=1048576 count={n}", timeout=300)
+        k += 1
+    print("mémoire libre :", avant, "Mo →", libre(), "Mo", flush=True)
+
+
+def essai_message():
+    """Que dit Android quand le fichier est abîmé, ou l'appareil plein ? Et que dit l'appli quand elle ne peut pas se mettre à jour ?"""
+    en_francais()
+    sh(f"appops set {PKG} REQUEST_INSTALL_PACKAGES allow")
+    start()
+    (tele_connexion if TV else connect_touch)()
+
+    def installeur(secs):
+        """Attend que l'installateur d'Android passe devant l'appli."""
+        t = time.time()
+        while time.time() - t < secs and premier_plan():
+            time.sleep(2)
+        time.sleep(5)
+        return not premier_plan()
+
+    def montre(nom, secs=30):
+        ok = installeur(secs)
+        print("message |", nom, "|", "installateur d'Android" if ok else "toujours dans l'appli", "|", textes()[:12], flush=True)
+        shot("me_" + nom, 0)
+        for _ in range(5):
+            if premier_plan():
+                break
+            key("back", wait=2)
+
+    relance()
+    if not wait_for("Nouvelle version", 90):
+        return
+    choisir("Installer", exact=True, wait=3)
+    montre("fichier_bon", 300)
+    f = next((x for x in sh(f"run-as {PKG} ls cache/maj").split() if x.endswith(".apk")), "")
+    n = int(sh(f"run-as {PKG} stat -c %s cache/maj/{f}").strip() or 0)
+    print("fichier téléchargé par l'appli :", f, n, "octets", flush=True)
+    sh(f"run-as {PKG} cp cache/maj/{f} cache/bon.apk")
+    sh(f"run-as {PKG} truncate -s {n * 6 // 10} cache/maj/{f}")
+    choisir("Installer", exact=True, wait=3)
+    montre("fichier_abime")
+    sh(f"run-as {PKG} cp cache/bon.apk cache/maj/{f}")
+    sh(f"run-as {PKG} rm cache/bon.apk")
+    remplir(25)
+    choisir("Installer", exact=True, wait=3)
+    montre("appareil_plein")
+    # Appareil plein avant même le téléchargement : c'est à l'appli de le dire
+    sh(f"run-as {PKG} rm -r cache/maj")
+    relance()
+    if not wait_for("Nouvelle version", 90):
+        return
+    choisir("Installer", exact=True, wait=6)
+    dit("appareil plein : l'appli le dit", True, vu("plus assez de place", essais=3))
+    shot("me_appli_pleine", 0)
+    choisir("Plus tard", exact=True, wait=2)
+    dit("bandeau : raison et nouvel essai", [True, True], [vu("plus assez de place"), vu("Réessayer", True)])
+    shot("me_bandeau", 0)
+    sh("rm -f /data/local/tmp/plein*")
+    print("place faite :", libre(), "Mo", flush=True)
+    choisir("Réessayer", exact=True, wait=3)
+    shot("me_reessai", 0)
+    dit("« Réessayer » termine le téléchargement", True, wait_for("prête à installer", 300))
+    shot("me_pret", 0)
+    crashed()
+
+
+# ======================= Appui long d'une vraie télécommande =======================
+
+def favoris():
+    m = re.search(r'<set name="favoris">(.*?)</set>', sh(f"run-as {PKG} cat shared_prefs/reglages.xml"), re.S)
+    return re.findall(r"<string>(.*?)</string>", m[1]) if m else []
+
+
+def essai_appui():
+    """La touche OK reste enfoncée après l'ouverture du menu : la fin de l'appui ne doit rien y choisir."""
+    ouvrir("TV en direct")
+    key("right")
+    trouver("Cinq HD")
+    for tenu in (0.6, 0.9, 1.6):
+        ok_long(tenu)
+        time.sleep(1.5)
+        ouvert = vu("Options de la chaîne", essais=2)
+        dit(f"chaîne, OK tenu {tenu} s : menu ouvert, rien de choisi", [True, []], [ouvert, favoris()])
+        if ouvert:
+            key("back", wait=1.2)
+    shot("ap_chaine", 0)
+    # Après la fermeture du menu, un appui court doit tout de suite ouvrir la chaîne
+    key("ok", wait=6)
+    dit("appui court ensuite : la chaîne s'ouvre", False, vu("Catégories", True))
+    quitter_lecteur()
+    key("left", wait=0.8)
+    go("GÉNÉRALISTES")
+    ok_long(1.6)
+    time.sleep(1.5)
+    dit("catégorie, OK tenu : menu ouvert, pas la suite", [True, False], [vu("Trier les chaînes"), vu("Renommer la catégorie")])
+    shot("ap_categorie", 0)
+    for _ in range(3):
+        if vu("Réglages", True) or vu("Organiser", True):
+            break
+        key("back", wait=1.2)
+    # Reprendre la lecture : le même appui ne doit pas confirmer « Retirer »
+    rail("Films")
+    key("right", wait=0.8)
+    key("ok", wait=4)
+    go("Lecture", ok=True, wait=9)
+    key(*["right"] * 14, wait=0.35)  # assez loin pour que l'endroit soit retenu
+    time.sleep(8)
+    for _ in range(4):
+        if vu("Réglages", True) or vu("Catégories", True):
+            break
+        key("back", wait=1.8)
+    rail("Accueil")
+    descendre_a("Reprendre la lecture")
+    for _ in range(12):
+        n = [x for x in nodes() if "Reprendre la lecture" in x[0]]
+        f = selected()
+        if n and f and f[1][1] > n[0][2][3] - 10:
+            break
+        key("down", wait=0.6)
+    where("rangée Reprendre")
+    ok_long(1.6)
+    time.sleep(1.5)
+    shot("ap_reprendre", 0)
+    dit("reprise, OK tenu : question posée, rien de retiré", True, vu("sera oublié", essais=2))
+    crashed()

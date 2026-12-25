@@ -75,7 +75,8 @@ sealed class UpdateState {
     data class Available(val info: com.razhalpox.iptvtablette.data.UpdateInfo) : UpdateState()
     data class Downloading(val info: com.razhalpox.iptvtablette.data.UpdateInfo, val progress: Float) : UpdateState()
     data class Ready(val info: com.razhalpox.iptvtablette.data.UpdateInfo, val file: java.io.File) : UpdateState()
-    data class Failed(val message: String) : UpdateState()
+    /** [info] : version dont le téléchargement a échoué, pour le relancer (null si c'est la vérification qui a échoué). */
+    data class Failed(val message: String, val info: com.razhalpox.iptvtablette.data.UpdateInfo? = null) : UpdateState()
 }
 
 sealed class Screen {
@@ -545,7 +546,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     fun downloadUpdate() {
         val info = when (val s = updateState) {
             is UpdateState.Available -> s.info
-            is UpdateState.Failed -> return
+            is UpdateState.Failed -> s.info ?: return
             else -> return
         }
         viewModelScope.launch {
@@ -559,7 +560,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             } catch (e: kotlinx.coroutines.CancellationException) {
                 throw e
             } catch (e: Exception) {
-                updateState = UpdateState.Failed(com.razhalpox.iptvtablette.data.friendlyNetError(e, "Téléchargement impossible."))
+                updateState = UpdateState.Failed(com.razhalpox.iptvtablette.data.friendlyNetError(e, "Téléchargement impossible."), info)
             }
         }
     }

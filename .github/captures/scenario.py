@@ -77,6 +77,8 @@ def nodes():
         if k == 0:
             print("écran illisible :", said.strip().replace("\n", " / ")[:300], flush=True)
         sh("pkill -9 -f '[c]ommands.uiautomator'")
+        if k and "idle state" in said:
+            break  # Android 9, champ de texte sélectionné : l'écran ne sera pas plus lisible au coup suivant
         time.sleep(1.5)
     return []
 
@@ -127,6 +129,33 @@ def key(*names, wait=0.45):
         time.sleep(wait)
 
 
+# Petite télécommande simulée : une seule touche, OK (« Menu Pick » d'une vraie télécommande Bluetooth ou USB)
+TELECOMMANDE = [0x05, 0x0C, 0x09, 0x01, 0xA1, 0x01, 0x15, 0x00, 0x25, 0x01, 0x09, 0x41, 0x75, 0x01, 0x95, 0x01, 0x81, 0x02, 0x75, 0x07, 0x95, 0x01, 0x81, 0x03, 0xC0]
+api = None
+
+
+def ok_long(tenu=0.9):
+    """Appui long sur OK, la touche restant vraiment enfoncée. (« input --longpress » la relâche trop tôt : il cachait un défaut.)"""
+    global api
+    premiere = api is None
+    if premiere:
+        api = int(sh("getprop ro.build.version.sdk").strip() or 34)
+    if api < 30:
+        adb("emu", "event", "send", "EV_KEY:232:1")
+        time.sleep(tenu)
+        adb("emu", "event", "send", "EV_KEY:232:0")
+        return
+    import json
+    suite = [dict(id=1, command="register", name="Telecommande", vid=0x18D1, pid=0x0100, bus="bluetooth", descriptor=TELECOMMANDE),
+             dict(id=1, command="delay", duration=2500), dict(id=1, command="report", report=[1]), dict(id=1, command="delay", duration=int(tenu * 1000)),
+             dict(id=1, command="report", report=[0]), dict(id=1, command="delay", duration=400)]
+    open("/tmp/ok.json", "w").write("\n".join(json.dumps(e) for e in suite))
+    adb("push", "/tmp/ok.json", "/data/local/tmp/ok.json")
+    r = sh("hid /data/local/tmp/ok.json 2>&1", timeout=30)
+    if premiere:
+        print("télécommande simulée :", r.strip()[:400] or "prête", flush=True)
+
+
 def size():
     # Taille réelle de l'écran dans son orientation actuelle
     im = Image.open(BytesIO(adb("exec-out", "screencap", "-p", binary=True)))
@@ -170,6 +199,7 @@ def start():
 # ======================= Tablette et téléphone (tactile) =======================
 
 def connect_touch():
+    wait_for("Plus tard", 45)
     shot("fenetre_mise_a_jour", 2)
     tap("Plus tard", required=False)
     shot("ajout_playlist")
@@ -557,7 +587,7 @@ def touch_common(phone):
 
 def selected(ns=None):
     """Plus petit élément sélectionné : (texte, rectangle), ou None si on ne sait pas où est la télécommande."""
-    f = [(t or d, b) for t, d, b, foc in (ns or nodes()) if foc and len(b) == 4 and b[2] > b[0]]
+    f = [(t or d, b) for t, d, b, foc in (nodes() if ns is None else ns) if foc and len(b) == 4 and b[2] > b[0]]
     return min(f, key=lambda n: (n[1][2] - n[1][0]) * (n[1][3] - n[1][1])) if f else None
 
 
@@ -577,7 +607,8 @@ def go(label, exact=False, index=0, steps=26, ok=False, wait=0.8, quiet=False):
              and any((v.lower() == lab if exact else lab in v.lower()) for v in (tx, d) if v)]
         f = selected(ns)
         if f is None or not t:
-            key("down")
+            # Écran illisible (Android 9, champ de texte sélectionné) : on continue dans le même sens, sinon on fait des allers-retours
+            key(last[1] if last and not ns else "down")
             continue
         x1, y1, x2, y2 = f[1]
         b = t[index if -len(t) <= index < len(t) else 0]
@@ -635,6 +666,7 @@ def rail(label, wait=3):
 
 
 def tele_connexion():
+    wait_for("Plus tard", 45)  # la vérification peut prendre un moment juste après l'allumage
     shot("fenetre_mise_a_jour", 2)
     where("fenêtre de mise à jour")
     key("left")
@@ -730,7 +762,7 @@ def tele_tv():
     shot("tv_liste")
     where("liste des chaînes")
     key("down", "down")
-    sh("input keyevent --longpress 23")
+    ok_long()
     shot("menu_chaine", 1.5)
     where("menu de la chaîne")
     key("back", wait=1)
@@ -880,7 +912,7 @@ def tele_reprendre():
         key("down")
     shot("accueil_reprendre")
     where("rangée Reprendre")
-    sh("input keyevent --longpress 23")
+    ok_long()
     shot("accueil_retirer", 1.5)
     where("fenêtre Retirer")
     key("ok")
@@ -1484,6 +1516,15 @@ try:
         maj()
     elif PARTS == ["migration"]:
         essai_migration()
+    elif PARTS == ["installation"]:
+        essai_installation()
+    elif PARTS == ["champ"]:
+        essai_champ()
+    elif PARTS == ["message"]:
+        essai_message()
+    elif PARTS == ["appui"]:
+        tele_connexion()
+        essai_appui()
     elif PARTS and set(PARTS) <= NOUVEAUTES:
         (tele_connexion if MODE == "tele" else connect_touch)()
         for part in PARTS:
