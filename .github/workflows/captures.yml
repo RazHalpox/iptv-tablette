@@ -6,7 +6,7 @@ on:
   workflow_dispatch:
     inputs:
       appareils:
-        description: "Appareils à photographier (tablette, tele, telephone, séparés par des virgules)"
+        description: "Appareils à photographier (tablette, tele, telephone, tele11, tele9, tele8, séparés par des virgules)"
         default: "tablette,tele,telephone"
       partie:
         description: "Morceaux du parcours à rejouer (vide = tout), ex. films,series"
@@ -48,6 +48,10 @@ jobs:
           - { appareil: tablette, api: 34, cible: google_apis, arch: x86_64, profil: pixel_tablet }
           - { appareil: tele, api: 34, cible: android-tv, arch: x86, profil: tv_1080p }
           - { appareil: telephone, api: 34, cible: google_apis, arch: x86_64, profil: pixel_6 }
+          # Boîtiers plus anciens : Xiaomi TV Box S 2e génération (Android 11), Mi Box S (Android 9), plus vieil Android accepté (8.0)
+          - { appareil: tele11, genre: tele, api: 30, cible: android-tv, arch: x86, profil: tv_1080p }
+          - { appareil: tele9, genre: tele, api: 28, cible: android-tv, arch: x86, profil: tv_1080p }
+          - { appareil: tele8, genre: tele, api: 26, cible: android-tv, arch: x86, profil: tv_1080p }
     steps:
       - if: contains(format(',{0},', inputs.appareils), format(',{0},', matrix.appareil))
         uses: actions/checkout@v4
@@ -98,7 +102,7 @@ jobs:
           emulator-options: -no-snapshot -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
           disable-animations: false
           script: |
-            bash .github/captures/lancer.sh ${{ matrix.appareil }}
+            bash .github/captures/lancer.sh ${{ matrix.genre || matrix.appareil }}
       - name: Images (texte codé, à récupérer dans le journal)
         if: always() && contains(format(',{0},', inputs.appareils), format(',{0},', matrix.appareil))
         run: |

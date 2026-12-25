@@ -1484,6 +1484,8 @@ try:
         maj()
     elif PARTS == ["migration"]:
         essai_migration()
+    elif PARTS == ["installation"]:
+        essai_installation()
     elif PARTS and set(PARTS) <= NOUVEAUTES:
         (tele_connexion if MODE == "tele" else connect_touch)()
         for part in PARTS:

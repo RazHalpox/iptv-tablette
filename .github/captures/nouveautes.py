@@ -1027,3 +1027,60 @@ def essai_migration():
     dit("deux appuis pour quitter : actif sur la télé seulement", True, vu("Deux appuis sur Retour", essais=2) if not TV else True)
     shot("mi_reglages", 0)
     dit("plantage", False, crashed())
+
+
+# ======================= Le fichier publié sur un Android plus ancien =======================
+
+def essai_installation():
+    """Le fichier publié est-il lu et installé sur cette version d'Android ? Et que dit la box quand il est abîmé ?"""
+    # En français, pour comparer avec ce que voient les amis
+    adb("root")
+    time.sleep(4)
+    adb("wait-for-device")
+    sh("setprop persist.sys.locale fr-FR")
+    adb("reboot")
+    time.sleep(15)
+    adb("wait-for-device", timeout=240)
+    t0 = time.time()
+    while time.time() - t0 < 240 and sh("getprop sys.boot_completed").strip() != "1":
+        time.sleep(3)
+    time.sleep(20)
+    sdk = sh("getprop ro.build.version.sdk").strip()
+    print("fichier : Android", sh("getprop ro.build.version.release").strip(), "API", sdk, "| processeurs", sh("getprop ro.product.cpu.abilist").strip(),
+          "| langue", sh("getprop persist.sys.locale").strip(), flush=True)
+    bon = "/tmp/bon.apk"
+    subprocess.run(["curl", "-sL", "-o", bon, "https://github.com/RazHalpox/iptv-tablette/releases/latest/download/Nexora.apk"], check=True)
+    octets = open(bon, "rb").read()
+    open("/tmp/coupe.apk", "wb").write(octets[:len(octets) * 6 // 10])  # téléchargement interrompu
+    open("/tmp/page.apk", "w").write("<!DOCTYPE html><html><head><title>Releases</title></head><body>RazHalpox/iptv-tablette</body></html>")  # page web au lieu du fichier
+    print("fichier : publié,", len(octets), "octets", flush=True)
+    adb("uninstall", PKG)
+    r = subprocess.run(["adb", "install", "-g", bon], capture_output=True, timeout=300)
+    dit_android = (r.stdout + r.stderr).decode("utf-8", "replace").strip()
+    print("fichier : réponse d'Android :", dit_android[-400:], flush=True)
+    dit("paquet refusé à la lecture", False, "PARSE" in dit_android or "OLDER_SDK" in dit_android)
+    if "Success" in dit_android:
+        start()
+        shot("in_publie_ouvert", 6)
+        dit("le fichier publié s'ouvre", True, premier_plan())
+        crashed()
+        adb("uninstall", PKG)
+    # Par l'installateur d'Android, comme sur la box
+    sh("appops set com.android.shell REQUEST_INSTALL_PACKAGES allow")
+    sh("mkdir -p /sdcard/Download")
+    for nom in ("page", "coupe", "bon"):
+        adb("push", f"/tmp/{nom}.apk", f"/sdcard/Download/{nom}.apk", timeout=180)
+        sh(f"am broadcast -a android.intent.action.MEDIA_SCANNER_SCAN_FILE -d file:///sdcard/Download/{nom}.apk")
+        time.sleep(4)
+        ligne = sh(f"content query --uri content://media/external/file --projection _id:_data --where \"_data LIKE '%/Download/{nom}.apk'\"")
+        m = re.search(r"_id=(\d+)", ligne)
+        if not m:
+            print("fichier : introuvable dans la médiathèque :", nom, ligne[:200], flush=True)
+            continue
+        print("fichier :", nom, sh(f"am start -a android.intent.action.VIEW -t application/vnd.android.package-archive -d content://media/external/file/{m[1]} -f 0x10000001").strip()[-200:], flush=True)
+        time.sleep(14)
+        print("fichier :", nom, "→ la box affiche :", textes(), flush=True)
+        shot(f"in_{nom}", 0)
+        if nom != "bon":
+            key("back", wait=2)
+
