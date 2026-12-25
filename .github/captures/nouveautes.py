@@ -473,6 +473,11 @@ def essai_sauvegarde():
         def log_message(self, *a):
             pass
 
+    adresses = sh("ip -o -4 addr | grep -v ' lo '")
+    print("adresses de l'appareil :", " / ".join(re.findall(r"(\S+)\s+inet (\S+)", adresses) and [" ".join(x) for x in re.findall(r"(\S+)\s+inet (\S+)", adresses)]), flush=True)
+    if "192.168." in adresses:
+        sh("svc wifi disable")  # Android 9 simulé : son Wi-Fi est sur un autre réseau que l'ordinateur d'essai
+        time.sleep(6)
     srv = http.server.HTTPServer(("0.0.0.0", 8977), Boite)
     threading.Thread(target=srv.serve_forever, daemon=True).start()
     # Un favori, pour vérifier qu'il voyage
