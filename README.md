@@ -98,7 +98,7 @@ Si le message revient, vérifie la version d'Android (réglages de l'appareil �
 - Workflow « Vérification du code » (`verif.yml`), à lancer à la main : contrôle Android Lint.
 - Workflow « Captures d'écran » (`captures.yml`), à lancer à la main : fait tourner l'appli sur des appareils simulés (tablette, télé avec télécommande, téléphone) avec un faux fournisseur, et photographie les écrans. Les images sont dans le journal du workflow.
   - `appareils` accepte aussi des boîtiers plus anciens : `tele11` (Android 11), `tele9` (Android 9) et `tele8` (Android 8.0).
-  - `partie` ne rejoue que certains morceaux : `accueil`, `tv`, `sport`, `films`, `series`, `reprendre`, `recherche`, `reglages`, `coupure`, `maj`, `fins`, `sauts`, `chaines`, `confort`, `sauvegarde`, `enreg`, `multi`, `demarrage`, `migration`, `message` (fichier d'installation abîmé, appareil plein), `installation` (le fichier publié est-il lu par cet Android ?).
+  - `partie` ne rejoue que certains morceaux : `accueil`, `tv`, `sport`, `films`, `series`, `reprendre`, `recherche`, `reglages`, `coupure`, `maj`, `fins`, `sauts`, `chaines`, `confort`, `sauvegarde`, `enreg`, `multi`, `demarrage`, `migration`, `message` (fichier d'installation abîmé, appareil plein), `appui` (OK tenu longtemps sur une vraie télécommande), `installation` (le fichier publié est-il lu par cet Android ?).
 - Workflow « menage » (`menage.yml`), à lancer à la main : supprime toutes les versions publiées sauf celle indiquée.
 
 ### Secrets GitHub nécessaires
