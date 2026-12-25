@@ -1303,22 +1303,3 @@ def essai_appui():
     shot("ap_reprendre", 0)
     dit("reprise, OK tenu : question posée, rien de retiré", True, vu("sera oublié", essais=2))
     crashed()
-
-
-def essai_clavier():
-    """Quel clavier de l'appareil simulé fait vraiment bouger la sélection ?"""
-    print("droits :", sh("id; ls -lZ /dev/input").replace("\n", " / ")[:1500], flush=True)
-    print("claviers :", sh("getevent -p 2>/dev/null | grep -E 'add device|name:'").replace("\n", " / ")[:1800], flush=True)
-    print("lecture :", sh("dumpsys input | grep -E '^  *[0-9]+: |Classes:|Path:|Enabled:|KeyLayoutFile' | head -90").strip()[:5000], flush=True)
-    go("Plus tard", ok=True, wait=2)
-    a = selected()
-    print("départ :", a, flush=True)
-    for l in sh("getevent -p 2>/dev/null | grep 'add device'").splitlines():
-        d = l.split(": ")[-1].strip()
-        e = sh(f"sendevent {d} 1 108 1 2>&1; sendevent {d} 0 0 0 2>&1; sleep 0.1; sendevent {d} 1 108 0 2>&1; sendevent {d} 0 0 0 2>&1").strip()
-        time.sleep(0.8)
-        b = selected()
-        print("clavier", d, "| réponse :", e[:150] or "(rien)", "| sélection :", "A BOUGÉ" if b != a else "inchangée", b, flush=True)
-        a = b
-    print("input :", sh("input 2>&1 | head -40").replace("\n", " / ")[:1500], flush=True)
-    print("émulateur :", adb("emu", "help", "event").replace("\n", " / ")[:600], "|", adb("emu", "event").replace("\n", " / ")[:600], flush=True)

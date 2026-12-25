@@ -129,41 +129,31 @@ def key(*names, wait=0.45):
         time.sleep(wait)
 
 
-clavier = None
-
-
-def touche_ok(enfoncee):
-    """Enfonce ou relâche vraiment OK, sur un des claviers de l'appareil simulé."""
-    global clavier
-    if clavier is None:
-        clavier, dev, touches = ("", 0), "", {}
-        dans = False
-        for l in sh("getevent -p 2>/dev/null").splitlines():
-            m = re.match(r"add device \d+: (\S+)", l)
-            if m:
-                dev, dans = m[1], False
-            elif re.match(r"\s+[A-Z]+ +\([0-9a-f]{4}\):", l):
-                dans = "KEY" in l
-            if dans and dev:
-                touches.setdefault(dev, set()).update(int(x, 16) for x in re.findall(r"(?<![0-9a-f(])[0-9a-f]{4}(?![0-9a-f)])", l.split(":", 1)[-1]))
-        for code in (353, 232, 28):  # « select », « center », « entrée » : OK pour Android
-            d = next((k for k, v in touches.items() if code in v), None)
-            if d:
-                clavier = (d, code)
-                break
-        print("touche OK tenue sur", clavier, flush=True)
-    dev, code = clavier
-    if dev:
-        sh(f"sendevent {dev} 1 {code} {int(enfoncee)}; sendevent {dev} 0 0 0")
-    else:
-        adb("emu", "event", "send", f"EV_KEY:232:{int(enfoncee)}")
+# Petite télécommande simulée : une seule touche, OK (« Menu Pick » d'une vraie télécommande Bluetooth ou USB)
+TELECOMMANDE = [0x05, 0x0C, 0x09, 0x01, 0xA1, 0x01, 0x15, 0x00, 0x25, 0x01, 0x09, 0x41, 0x75, 0x01, 0x95, 0x01, 0x81, 0x02, 0x75, 0x07, 0x95, 0x01, 0x81, 0x03, 0xC0]
+api = None
 
 
 def ok_long(tenu=0.9):
     """Appui long sur OK, la touche restant vraiment enfoncée. (« input --longpress » la relâche trop tôt : il cachait un défaut.)"""
-    touche_ok(True)
-    time.sleep(tenu)
-    touche_ok(False)
+    global api
+    premiere = api is None
+    if premiere:
+        api = int(sh("getprop ro.build.version.sdk").strip() or 34)
+    if api < 30:
+        adb("emu", "event", "send", "EV_KEY:232:1")
+        time.sleep(tenu)
+        adb("emu", "event", "send", "EV_KEY:232:0")
+        return
+    import json
+    suite = [dict(id=1, command="register", name="Telecommande", vid=0x18D1, pid=0x0100, bus="bluetooth", descriptor=TELECOMMANDE),
+             dict(id=1, command="delay", duration=2500), dict(id=1, command="report", report=[1]), dict(id=1, command="delay", duration=int(tenu * 1000)),
+             dict(id=1, command="report", report=[0]), dict(id=1, command="delay", duration=400)]
+    open("/tmp/ok.json", "w").write("\n".join(json.dumps(e) for e in suite))
+    adb("push", "/tmp/ok.json", "/data/local/tmp/ok.json")
+    r = sh("hid /data/local/tmp/ok.json 2>&1", timeout=30)
+    if premiere:
+        print("télécommande simulée :", r.strip()[:400] or "prête", flush=True)
 
 
 def size():
@@ -1530,8 +1520,6 @@ try:
         essai_champ()
     elif PARTS == ["message"]:
         essai_message()
-    elif PARTS == ["clavier"]:
-        essai_clavier()
     elif PARTS == ["appui"]:
         tele_connexion()
         essai_appui()
