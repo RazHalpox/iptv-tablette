@@ -244,7 +244,8 @@ fun Modifier.okPress(onClick: () -> Unit, onLongClick: (() -> Unit)?): Modifier 
             val k = e.nativeKeyEvent
             if (k.keyCode !in OK_KEYS) return@onPreviewKeyEvent false
             if (k.action == android.view.KeyEvent.ACTION_DOWN) {
-                if (k.repeatCount == 0) {
+                // (certaines télécommandes répètent l'appui sans le numéroter : on ne repart pas de zéro à chaque fois)
+                if (k.repeatCount == 0 && (press.timer == null || press.long)) {
                     release()
                     press.long = false
                     held = true
