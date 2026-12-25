@@ -568,9 +568,12 @@ def fiches():
 
 
 def taille(f):
-    """Taille d'un enregistrement. Android 11 cache ce dossier au terminal : on y va alors en administrateur."""
-    t = sh(f"stat -c %s '{f}' 2>/dev/null").strip() or sh(f"su 0 stat -c %s '{f.replace('/storage/emulated/0/', '/data/media/0/')}' 2>/dev/null").strip()
-    return int(t) if t.isdigit() else 0
+    """Taille d'un enregistrement. Android 11 cache ce dossier au terminal : on le lit alors au nom de l'appli."""
+    for avec in ("", f"run-as {PKG} "):
+        t = sh(f"{avec}stat -c %s '{f}' 2>/dev/null").strip()
+        if t.isdigit():
+            return int(t)
+    return 0
 
 
 def ecrire_fiches(liste, rappels):
@@ -590,9 +593,9 @@ def examiner(cas, r, mini):
         os.remove("/tmp/rec.ts")
     adb("pull", r["fichier"], "/tmp/rec.ts", timeout=120)
     if not os.path.exists("/tmp/rec.ts"):
-        cache = r["fichier"].replace("/storage/emulated/0/", "/data/media/0/")
-        sh(f"su 0 cp '{cache}' /data/local/tmp/rec.ts; su 0 chmod 644 /data/local/tmp/rec.ts", timeout=120)
-        adb("pull", "/data/local/tmp/rec.ts", "/tmp/rec.ts", timeout=120)
+        x = adb("exec-out", f"run-as {PKG} cat '{r['fichier']}'", binary=True, timeout=120)
+        if len(x) > 100_000:
+            open("/tmp/rec.ts", "wb").write(x)
     if not os.path.exists("/tmp/rec.ts"):
         dit(cas + " : fichier", "présent", "absent")
         return

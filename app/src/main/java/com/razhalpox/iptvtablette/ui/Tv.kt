@@ -198,6 +198,73 @@ private val ARROWS = mapOf(
     android.view.KeyEvent.KEYCODE_DPAD_RIGHT to androidx.compose.ui.focus.FocusDirection.Right,
 )
 
+/**
+ * Fenêtre ouverte par un appui long sur OK : la touche est encore enfoncée quand la fenêtre s'affiche, et la télécommande
+ * continue d'envoyer des « OK ». Sans ceci, la fin de cet appui choisissait la première ligne : chaîne ajoutée aux
+ * favoris, reprise oubliée… OK ne compte donc qu'à partir d'un nouvel appui.
+ */
+fun Modifier.ignoreHeldOk(): Modifier = composed {
+    if (!LocalIsTv.current) return@composed this
+    val fresh = remember { booleanArrayOf(false) }
+    onPreviewKeyEvent { e ->
+        val k = e.nativeKeyEvent
+        if (fresh[0] || k.keyCode !in OK_KEYS) return@onPreviewKeyEvent false
+        fresh[0] = k.action == android.view.KeyEvent.ACTION_DOWN && k.repeatCount == 0
+        !fresh[0]
+    }
+}
+
+/** Appui en cours sur OK. */
+private class OkPress {
+    var timer: kotlinx.coroutines.Job? = null
+    var long = false
+}
+
+/**
+ * Élément avec un menu sur appui long, à la télécommande (à placer juste avant [combinedClickable][androidx.compose.foundation.combinedClickable],
+ * qui garde le toucher). Le relâchement de la touche arrive au menu qui vient de s'ouvrir, pas à l'élément : Compose
+ * croyait alors la touche toujours enfoncée, et l'appui suivant ne faisait rien.
+ */
+fun Modifier.okPress(onClick: () -> Unit, onLongClick: (() -> Unit)?): Modifier = composed {
+    if (!LocalIsTv.current || onLongClick == null) return@composed this
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
+    val delayMs = androidx.compose.ui.platform.LocalViewConfiguration.current.longPressTimeoutMillis
+    val click by androidx.compose.runtime.rememberUpdatedState(onClick)
+    val longClick by androidx.compose.runtime.rememberUpdatedState(onLongClick)
+    val press = remember { OkPress() }
+    var held by remember { mutableStateOf(false) }
+    fun release() { press.timer?.cancel(); press.timer = null; held = false }
+    this
+        .onFocusChanged { if (!it.hasFocus) release() }
+        .drawWithContent {
+            drawContent()
+            if (held) drawRect(Color.White.copy(alpha = 0.14f)) // le même voile que les autres éléments pendant l'appui
+        }
+        .onPreviewKeyEvent { e ->
+            val k = e.nativeKeyEvent
+            if (k.keyCode !in OK_KEYS) return@onPreviewKeyEvent false
+            if (k.action == android.view.KeyEvent.ACTION_DOWN) {
+                if (k.repeatCount == 0) {
+                    release()
+                    press.long = false
+                    held = true
+                    press.timer = scope.launch {
+                        kotlinx.coroutines.delay(delayMs)
+                        press.long = true
+                        held = false
+                        longClick()
+                    }
+                }
+            } else {
+                // Relâché sans avoir été enfoncé ici : c'est la fin d'un appui commencé sur un autre écran
+                val here = press.timer != null
+                release()
+                if (here && !press.long) click()
+            }
+            true
+        }
+}
+
 /** Vrai quand on a appuyé sur OK dans un champ de texte : on est en train d'y écrire. */
 private val typing = mutableStateOf(false)
 

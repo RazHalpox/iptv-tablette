@@ -595,6 +595,7 @@ private fun ContinueCard(vm: AppViewModel, item: ContinueItem, onMenu: () -> Uni
                 .border(1.dp, Color.White.copy(alpha = 0.14f), RoundedCornerShape(14.dp))
                 .returnFocus(vm, from)
                 // Appui long : retirer de la liste (la croix n'est pas atteignable à la télécommande)
+                .okPress({ vm.resume(item, from) }, onMenu)
                 .combinedClickable(onClick = { vm.resume(item, from) }, onLongClick = onMenu),
         ) {
             if (!item.image.isNullOrBlank()) {
