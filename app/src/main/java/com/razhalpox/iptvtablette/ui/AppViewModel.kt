@@ -860,12 +860,23 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 val acc = try { repo.checkAccount(c) } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (_: Exception) { null }
                 if (gen == loadGeneration && acc != null) account = acc
             }
-            var stored: Repository.Stored? = null
+            val atLaunch = !launchUpdateDone && !force
+            // Réglage « À chaque lancement » (0) : rien si la dernière mise à jour a moins de 10 minutes (appli fermée puis rouverte)
+            fun due(time: Long, hours: Int): Boolean {
+                val age = System.currentTimeMillis() - time
+                return if (hours == 0) atLaunch && age > 600_000L else age > hours * 3600_000L
+            }
+            var old = false // la playlist enregistrée est trop ancienne : la nouvelle se télécharge une fois l'accueil affiché
+            var outdated = false // elle est déjà téléchargée, il reste à la décoder
             try {
-                if (!force) stored = repo.storedCatalog(c)
+                val stored = if (force) null else repo.storedCatalog(c)
+                if (stored != null) {
+                    old = due(repo.catalogFileTime(c), playlistUpdateHours)
+                    outdated = stored.outdated
+                }
                 val cat = stored?.catalog ?: repo.loadCatalog(c, force) { if (gen == loadGeneration && !quiet) loadingMessage = it }
                 if (gen != loadGeneration) return@launch
-                setCatalog(cat)
+                setCatalog(cat, last = !old && !outdated)
                 com.razhalpox.iptvtablette.data.Chrono.mark("playlist prête : ${cat.channels.size} chaînes, ${cat.movies.size} films, ${cat.series.size} séries")
                 if (startOnLastChannel && !startedOnLastChannel && stack.size == 1) {
                     startedOnLastChannel = true
@@ -885,27 +896,21 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                     catalogLoading = false
                 }
             }
-            if (gen != loadGeneration) return@launch
-            val atLaunch = !launchUpdateDone && !force && catalog != null
+            if (gen != loadGeneration || catalog == null) return@launch
             launchUpdateDone = true
-            // Réglage « À chaque lancement » (0) : rien si la dernière mise à jour a moins de 10 minutes (appli fermée puis rouverte)
-            fun due(time: Long, hours: Int): Boolean {
-                val age = System.currentTimeMillis() - time
-                return if (hours == 0) atLaunch && age > 600_000L else age > hours * 3600_000L
-            }
-            val old = stored != null && due(repo.catalogFileTime(c), playlistUpdateHours)
-            if (old || stored?.outdated == true) {
+            if (old || outdated) {
                 showLastGuide(c, gen)
                 delay(HOME_FIRST_MS)
-                updatePlaylist(c, gen, download = old)
+                val replaced = updatePlaylist(c, gen, download = old)
                 if (gen != loadGeneration) return@launch
+                if (!replaced) loadTrending()
             }
             loadEpg(force || epgUpdateHours == 0 && due(repo.epgFileTime(c), 0))
         }
     }
 
-    /** Remplace la playlist affichée par sa nouvelle version, sans que rien ne bouge à l'écran si elle est identique. */
-    private suspend fun updatePlaylist(c: PlaylistConfig, gen: Int, download: Boolean) {
+    /** Remplace la playlist affichée par sa nouvelle version. Faux si elle n'est pas arrivée : l'ancienne reste affichée. */
+    private suspend fun updatePlaylist(c: PlaylistConfig, gen: Int, download: Boolean): Boolean {
         try {
             val new = repo.loadCatalog(c, force = download, behind = true) { }
             val old = rawCatalog
@@ -917,13 +922,14 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                     new.seriesCategories, if (new.series == old.series) old.series else new.series, new.m3uEpgUrl,
                 )
             }
-            if (gen != loadGeneration || config !== c) return
+            if (gen != loadGeneration || config !== c) return false
             shownBasis = if (sameCatalog(old, cat)) shownBasis?.copy(playlist = repo.catalogTime(c)) else null
             setCatalog(cat)
+            return true
         } catch (e: kotlinx.coroutines.CancellationException) {
             throw e
         } catch (_: Exception) {
-            // Pas de réseau : la playlist enregistrée reste affichée
+            return false // pas de réseau, fournisseur en panne…
         }
     }
 
@@ -1190,7 +1196,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     /** 0 : rien ; 1 : bilan de la playlist ; 2, 3, 4 : tri des catégories TV, films, séries. */
     var sortWizard by mutableStateOf(0)
 
-    private suspend fun setCatalog(raw: Catalog) {
+    /** [last] : faux si une version plus récente va suivre ; inutile alors de recalculer les recommandations deux fois. */
+    private suspend fun setCatalog(raw: Catalog, last: Boolean = true) {
         reloadCategoryPrefs()
         rawCatalog = raw
         val cat = withContext(Dispatchers.Default) { named(raw, channelPrefs.names, cleanNames) }
@@ -1206,7 +1213,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         }
         catalog = cat
         if (homeLists == null) homeLists = withContext(Dispatchers.Default) { buildHomeLists() }
-        loadTrending(later = true)
+        if (last || trendMovies.isEmpty() && trendSeries.isEmpty()) loadTrending(later = true)
         openPendingChannel()
     }
 
@@ -2112,14 +2119,20 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         }
         if (!recent(trendFetchedAt)) {
             if (empty) trendRaw?.let { match(it) }
-            val new = coroutineScope {
-                val m = async { Tmdb.trending(key, tv = false) }
-                val t = async { Tmdb.trending(key, tv = true) }
-                m.await() to t.await()
+            try {
+                val new = coroutineScope {
+                    val m = async { Tmdb.trending(key, tv = false) }
+                    val t = async { Tmdb.trending(key, tv = true) }
+                    m.await() to t.await()
+                }
+                trendRaw = new
+                trendFetchedAt = System.currentTimeMillis()
+                withContext(Dispatchers.IO) { com.razhalpox.iptvtablette.data.TrendCache.save(trendFile, new.first, new.second, trendFetchedAt) }
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                if (trendRaw == null) throw e // TMDB injoignable : sinon, on garde les précédentes
             }
-            trendRaw = new
-            trendFetchedAt = System.currentTimeMillis()
-            withContext(Dispatchers.IO) { com.razhalpox.iptvtablette.data.TrendCache.save(trendFile, new.first, new.second, trendFetchedAt) }
         }
         trendRaw?.let { match(it) }
     }
