@@ -2122,6 +2122,7 @@ private fun InfoPanel(vm: AppViewModel, channel: Channel?, vod: PlayRequest.Vod?
     val plot by androidx.compose.runtime.produceState(initialValue = "", vod?.parentKey) {
         val key = vod?.parentKey.orEmpty()
         if (key.isEmpty()) return@produceState
+        vm.awaitCatalog()
         val series = vm.seriesByKey(key)
         if (series != null) {
             value = series.plot

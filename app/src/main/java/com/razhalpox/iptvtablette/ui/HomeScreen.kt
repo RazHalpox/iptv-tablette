@@ -68,6 +68,8 @@ import coil.compose.AsyncImage
 import com.razhalpox.iptvtablette.data.Channel
 import com.razhalpox.iptvtablette.data.ContinueItem
 import com.razhalpox.iptvtablette.data.Movie
+import com.razhalpox.iptvtablette.data.RecEntry
+import com.razhalpox.iptvtablette.data.RecRow
 import com.razhalpox.iptvtablette.data.Series
 import kotlinx.coroutines.delay
 
@@ -78,25 +80,16 @@ private val ROW_PAD = PaddingValues(horizontal = 28.dp)
 /** Accueil façon plateforme de streaming : film à la une puis rangées qui défilent. */
 @Composable
 fun HomeScreen(vm: AppViewModel) {
-    if (vm.catalog == null) {
+    val lists = vm.homeLists
+    if (lists == null) {
         NoCatalog(vm)
         return
     }
-    remember { com.razhalpox.iptvtablette.data.Chrono.mark("accueil : première composition"); 0 }
-    val k = listOf(vm.catalog, vm.favorites, vm.catOrders, vm.catHidden, vm.catLocked, vm.parentalUnlocked, vm.parentalPin, vm.channelPrefs)
+    val k = listOf(vm.catHidden, vm.catLocked, vm.parentalUnlocked, vm.parentalPin)
     val trendM = remember(k, vm.trendMovies) { vm.visibleTrendMovies() }
     val trendS = remember(k, vm.trendSeries) { vm.visibleTrendSeries() }
-    val hero = remember(k, trendM, trendS, vm.heroInfo.size, vm.trendLoading) { buildHero(vm, trendM, trendS) }
-    val news = remember(k) { vm.moviesFor(CAT_NEW).take(30) }
-    val topRated = remember(k) { vm.topRatedMovies() }
-    val favMovies = remember(k) { vm.favoriteMovies().take(30) }
-    val favSeries = remember(k) { vm.favoriteSeries().take(30) }
-    val favChannels = remember(k) { vm.channelsFor(CAT_FAV) }
-    val recentChannels = remember(k, vm.recents) { vm.channelsFor(CAT_RECENT) }
-    val movieCats = remember(k) { vm.orderedCategories(TYPE_MOVIE, false).take(5).map { it to vm.moviesFor(it.id).take(24) } }
-    val seriesCats = remember(k) { vm.orderedCategories(TYPE_SERIES, false).take(4).map { it to vm.seriesFor(it.id).take(24) } }
+    val hero = remember(lists.hero, trendM, trendS, vm.heroInfo.size, vm.trendLoading) { buildHero(vm, lists.hero, trendM, trendS) }
     val cont = vm.continueForCurrent()
-    remember(k) { com.razhalpox.iptvtablette.data.Chrono.mark("accueil : listes calculées"); 0 }
     var removing by remember { mutableStateOf<ContinueItem?>(null) }
 
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 40.dp)) {
@@ -158,12 +151,13 @@ fun HomeScreen(vm: AppViewModel) {
         // « Parce que tu as regardé… »
         for (r in vm.becauseRows) item(key = "rec_${r.id}") { RecRowSection(vm, r) }
 
-        val chans = favChannels.ifEmpty { recentChannels }
+        val favorites = lists.favChannels.isNotEmpty()
+        val chans = if (favorites) lists.favChannels else lists.recentChannels
         if (chans.isNotEmpty()) {
             item(key = "live") {
                 Section(
-                    if (favChannels.isNotEmpty()) "Tes chaînes favorites" else "Chaînes récentes",
-                    onSeeAll = { vm.saveLiveCategory(if (favChannels.isNotEmpty()) CAT_FAV else CAT_RECENT); vm.tab = Tab.LIVE },
+                    if (favorites) "Tes chaînes favorites" else "Chaînes récentes",
+                    onSeeAll = { vm.saveLiveCategory(if (favorites) CAT_FAV else CAT_RECENT); vm.tab = Tab.LIVE },
                 ) {
                     LazyRow(contentPadding = ROW_PAD, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
                         itemsIndexed(chans) { i, ch ->
@@ -178,25 +172,25 @@ fun HomeScreen(vm: AppViewModel) {
         // Recommandations TMDB : populaires, sorties récentes, genres, mieux notés (uniquement ce qui est chez le fournisseur)
         for (r in vm.recRows) item(key = "rec_${r.id}") { RecRowSection(vm, r) }
 
-        if (news.isNotEmpty()) item(key = "new") {
-            MovieRow(vm, "Nouveautés", news, "new") { vm.movieCategory = CAT_NEW; vm.tab = Tab.MOVIES }
+        if (lists.news.isNotEmpty()) item(key = "new") {
+            MovieRow(vm, "Nouveautés", lists.news, "new") { vm.movieCategory = CAT_NEW; vm.tab = Tab.MOVIES }
         }
-        if (favMovies.isNotEmpty() || favSeries.isNotEmpty()) item(key = "list") {
+        if (lists.favMovies.isNotEmpty() || lists.favSeries.isNotEmpty()) item(key = "list") {
             Section("Ma liste", onSeeAll = { vm.tab = Tab.FAVORITES }) {
                 LazyRow(contentPadding = ROW_PAD, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-                    items(favMovies) { m -> MovieCard(vm, m, "list") }
-                    items(favSeries) { s -> SeriesCard(vm, s, "list") }
+                    items(lists.favMovies) { m -> MovieCard(vm, m, "list") }
+                    items(lists.favSeries) { s -> SeriesCard(vm, s, "list") }
                 }
             }
         }
-        if (topRated.isNotEmpty()) item(key = "top") { MovieRow(vm, "Les mieux notés", topRated, "top", onSeeAll = null) }
+        if (lists.topRated.isNotEmpty()) item(key = "top") { MovieRow(vm, "Les mieux notés", lists.topRated, "top", onSeeAll = null) }
 
-        movieCats.forEachIndexed { n, (c, list) ->
+        lists.movieCats.forEachIndexed { n, (c, list) ->
             if (list.isNotEmpty()) item(key = "mc_$n") {
                 MovieRow(vm, c.name, list, "mc_$n") { vm.movieCategory = c.id; vm.tab = Tab.MOVIES }
             }
         }
-        seriesCats.forEachIndexed { n, (c, list) ->
+        lists.seriesCats.forEachIndexed { n, (c, list) ->
             if (list.isNotEmpty()) item(key = "sc_$n") {
                 Section(c.name, onSeeAll = { vm.seriesCategory = c.id; vm.tab = Tab.SERIES }) {
                     LazyRow(contentPadding = ROW_PAD, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
@@ -250,7 +244,10 @@ private class HeroItem(
 
 private fun stars(r: Double?): String? = r?.takeIf { it > 0 }?.let { "★ " + if (it % 1.0 == 0.0) it.toInt() else "%.1f".format(it) }
 
-private fun buildHero(vm: AppViewModel, trendM: List<Pair<com.razhalpox.iptvtablette.data.TrendItem, Movie>>, trendS: List<Pair<com.razhalpox.iptvtablette.data.TrendItem, Series>>): List<HeroItem> {
+private fun buildHero(
+    vm: AppViewModel, others: List<Movie>,
+    trendM: List<Pair<com.razhalpox.iptvtablette.data.TrendItem, Movie>>, trendS: List<Pair<com.razhalpox.iptvtablette.data.TrendItem, Series>>,
+): List<HeroItem> {
     if (vm.tmdbKey.isNotEmpty() && vm.trendLoading && trendM.isEmpty() && trendS.isEmpty()) return emptyList()
     if (trendM.isNotEmpty() || trendS.isNotEmpty()) {
         val films = trendM.take(4).mapIndexed { n, (t, m) ->
@@ -273,8 +270,8 @@ private fun buildHero(vm: AppViewModel, trendM: List<Pair<com.razhalpox.iptvtabl
         }
         return out
     }
-    // Sans clé TMDB : récents et bien notés du catalogue
-    return vm.heroMovies().map { m ->
+    // Pas de tendances : récents et bien notés du catalogue
+    return others.map { m ->
         val info = vm.heroInfo[m.key]
         HeroItem(
             m.key, "À LA UNE", cleanTitle(m.name), info?.backdrop, info?.poster ?: m.poster,
