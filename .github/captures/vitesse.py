@@ -3,11 +3,11 @@
 # comme celle qu'on publie). Ajouter « lent » pour un fournisseur qui répond en 1,5 s et envoie 4 Mo/s, et une playlist de la veille.
 import statistics
 
-from PIL import ImageStat
+from PIL import ImageChops, ImageStat
 
 V = "/data/local/tmp/v"
-# Zones de l'accueil (fractions de l'écran) : l'image à la une, et la première rangée d'affiches
-ZONES = {"image": (0.55, 0.06, 0.95, 0.40), "affiches": (0.25, 0.80, 0.95, 0.97)}
+# Zones de l'accueil (fractions de l'écran) : le menu de gauche, l'image à la une, et la première rangée d'affiches
+ZONES = {"menu": (0.01, 0.10, 0.13, 0.60), "image": (0.55, 0.06, 0.95, 0.40), "affiches": (0.25, 0.80, 0.95, 0.92)}
 
 
 def photos(duree, pause):
@@ -38,31 +38,47 @@ while [ $(date +%s) -lt $fin ]; do i=$((i+1)); echo $i $(date +%s%N) >> temps; s
     return vues, journal, depart[0]
 
 
-def relief(im, zone):
-    """Contraste d'une zone : presque nul tant que rien n'y est dessiné."""
+def couper(im, zone):
     w, h = im.size
     x1, y1, x2, y2 = ZONES[zone]
-    return ImageStat.Stat(im.crop((int(w * x1), int(h * y1), int(w * x2), int(h * y2))).convert("L")).stddev[0]
+    return im.crop((int(w * x1), int(h * y1), int(w * x2), int(h * y2))).convert("L")
+
+
+def relief(im, zone):
+    """Contraste d'une zone : presque nul tant que rien n'y est dessiné."""
+    return ImageStat.Stat(couper(im, zone)).stddev[0]
+
+
+def ecart(im, fin, zone):
+    """Différence moyenne avec la dernière photo (0 : identique)."""
+    return ImageStat.Stat(ImageChops.difference(couper(im, zone), couper(fin, zone))).mean[0]
 
 
 def mesurer(version, etat, k, duree=9, pause=0.03):
     vues, journal, t0 = photos(duree, pause)
     m = re.search(r"Displayed .*?" + re.escape(PKG) + r".*?: \+(?:(\d+)s)?(\d+)ms", journal)
+    fin = vues[-1][1]
+    def quand(test, depuis=0):
+        return next((round(t) for t, im in vues if t >= depuis and test(im)), None)
     r = {"ouverte": int(m[1] or 0) * 1000 + int(m[2]) if m else None}
-    for z in ZONES:
-        v = [(t, relief(im, z)) for t, im in vues]
-        plein = max(x for _, x in v)
-        r[z] = next((round(t) for t, x in v if x > 9), None)
-        r[z + " complètes"] = next((round(t) for t, x in v if x > 9 and x > 0.85 * plein), None)
-    print("VITESSE |", version, "|", etat, "| lancement", k, "|", " | ".join(f"{a} {b}" for a, b in r.items()), "|", len(vues), "photos", flush=True)
+    r["menu"] = quand(lambda im: ecart(im, fin, "menu") < 4)
+    # L'image à la une change toutes les 8 s : on la reconnaît à son contraste, une fois l'appli à l'écran
+    r["image"] = quand(lambda im: relief(im, "image") > 9, r["menu"] or 0)
+    r["affiches"] = quand(lambda im: ecart(im, fin, "affiches") < 8, r["menu"] or 0)
+    r["tout"] = quand(lambda im: ecart(im, fin, "affiches") < 2 and relief(im, "image") > 9, r["menu"] or 0)
     for l in journal.splitlines():
-        if " Chrono" in l:
-            print("   ", l.split("Chrono  :")[-1].strip() if "Chrono  :" in l else l[-120:], flush=True)
+        c = re.search(r" Chrono *: (\d+) ms \| (.*)", l)
+        if c:
+            print("   ", c[1], "ms |", c[2], flush=True)
+            for mot in ("playlist prête", "guide chargé", "rangées recalculées", "titres indexés"):
+                if c[2].startswith(mot):
+                    r.setdefault(mot, int(c[1]))
         if "FATAL" in l:
             print("!!! PLANTAGE", l, flush=True)
+    print("VITESSE |", version, "|", etat, "| lancement", k, "|", " | ".join(f"{a} {b}" for a, b in r.items()), "|", len(vues), "photos", flush=True)
     if k == 1:
         global n_shot
-        for nom in ("image", "affiches", None):
+        for nom in ("menu", "image", "tout", None):
             t = r.get(nom) if nom else vues[-1][0]
             im = next((im for x, im in vues if t is not None and x >= t - 1), None)
             if im:
@@ -135,7 +151,7 @@ def essai_vitesse():
     print("BILAN (médianes, en ms)", flush=True)
     for (version, etat), rs in bilan.items():
         def med(c):
-            x = [r[c] for r in rs if r[c] is not None]
+            x = [r[c] for r in rs if r.get(c) is not None]
             return round(statistics.median(x)) if x else None
-        print("BILAN |", version, "|", etat, "|", " | ".join(f"{c} {med(c)}" for c in rs[0]), flush=True)
+        print("BILAN |", version, "|", etat, "|", " | ".join(f"{c} {med(c)}" for c in dict.fromkeys(c for r in rs for c in r)), flush=True)
     sh("settings put global http_proxy :0")
