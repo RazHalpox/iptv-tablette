@@ -199,6 +199,7 @@ class Repository(context: Context) {
     /** Décode les listes téléchargées et en garde une copie compacte pour les prochains lancements. */
     private suspend fun decode(c: PlaylistConfig, worker: CoroutineDispatcher): Catalog {
         val decoded = withContext(worker) { if (c.isXtream) decodeXtream(sources(c)) else decodeM3u(sources(c).first()) }
+        Chrono.mark("listes du fournisseur décodées")
         val store = storeFile(c)
         // Abonnement expiré, serveur en panne… : une réponse vide n'efface pas la playlist enregistrée
         if (decoded.isEmpty && readStore(store)?.isEmpty == false) throw IOException("Le fournisseur a envoyé une playlist vide.")

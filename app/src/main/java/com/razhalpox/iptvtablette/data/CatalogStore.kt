@@ -80,7 +80,7 @@ object CatalogStore {
         val seriesCats = r.all { category() }
         if (version == MAGIC_2) return Catalog(liveCats, r.all { channel() }, movieCats, r.all { movie() }, seriesCats, r.all { series() }, epg)
         r.pos = BinReader(b, b.size - 4).int()
-        val parts = r.all { Part(int(), count(), int()) }
+        val parts = r.all { Part(int(), int(), int()) }
         return coroutineScope {
             fun <T> read(kind: Int, one: BinReader.() -> T): List<Deferred<List<T>>> = parts.filter { it.kind == kind }.map { p ->
                 async { Chrono.step("lecture morceau ${p.kind}") { BinReader(b, p.at).many(p.size, one) } }
@@ -139,8 +139,8 @@ internal class BinReader(private val b: ByteArray, var pos: Int = 0) {
 
     fun bool(): Boolean = b[pos++].toInt() != 0
 
-    /** Nombre d'éléments d'une liste. Fichier abîmé : erreur, plutôt que de réserver une place démesurée. */
-    fun count(): Int = int().also { if (it < 0 || it > b.size - pos) throw IOException("fichier abîmé") }
+    /** Nombre d'éléments à lire à partir d'ici. Fichier abîmé : erreur, plutôt que de réserver une place démesurée. */
+    fun checked(n: Int): Int = if (n in 0..b.size - pos) n else throw IOException("fichier abîmé")
 
     fun strOrNull(): String? {
         val n = int()
@@ -175,12 +175,12 @@ internal class BinReader(private val b: ByteArray, var pos: Int = 0) {
     }
 
     inline fun <T> many(n: Int, one: BinReader.() -> T): List<T> {
-        val out = ArrayList<T>(n)
+        val out = ArrayList<T>(checked(n))
         repeat(n) { out.add(one()) }
         return out
     }
 
-    inline fun <T> all(one: BinReader.() -> T): List<T> = many(count(), one)
+    inline fun <T> all(one: BinReader.() -> T): List<T> = many(int(), one)
 
     fun category() = Category(str(), str())
 
