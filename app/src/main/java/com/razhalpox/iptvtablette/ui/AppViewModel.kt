@@ -719,9 +719,10 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                     clearHome()
                 }
                 config = c
+                reloadCategoryPrefs()
                 account = acc // seulement une fois la playlist vraiment chargée
                 epg = emptyMap()
-                setCatalog(cat)
+                setCatalog(withContext(Dispatchers.Default) { prepare(cat) })
                 liveCategory = CAT_ALL
                 stack.clear()
                 liveIndexMemory.clear()
@@ -762,6 +763,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         prefs.activePlaylist = i
         config = playlists[i]
         account = null
+        reloadCategoryPrefs()
         catalog = null
         clearHome()
         showLastHome(readLastHome(playlists[i]), 200)
@@ -869,15 +871,19 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             var old = false // la playlist enregistrée est trop ancienne : la nouvelle se télécharge une fois l'accueil affiché
             var outdated = false // elle est déjà téléchargée, il reste à la décoder
             try {
-                val stored = if (force) null else repo.storedCatalog(c)
+                // Lecture et index d'une traite, sans repasser par le fil de l'affichage, occupé à dessiner l'accueil
+                val stored = if (force) null else withContext(Dispatchers.Default) { repo.storedCatalog(c)?.let { it.outdated to prepare(it.catalog) } }
                 if (stored != null) {
                     old = due(repo.catalogFileTime(c), playlistUpdateHours)
-                    outdated = stored.outdated
+                    outdated = stored.first
                 }
-                val cat = stored?.catalog ?: repo.loadCatalog(c, force) { if (gen == loadGeneration && !quiet) loadingMessage = it }
+                val ready = stored?.second ?: run {
+                    val new = repo.loadCatalog(c, force) { if (gen == loadGeneration && !quiet) loadingMessage = it }
+                    withContext(Dispatchers.Default) { prepare(new) }
+                }
                 if (gen != loadGeneration) return@launch
-                setCatalog(cat, last = !old && !outdated)
-                com.razhalpox.iptvtablette.data.Chrono.mark("playlist prête : ${cat.channels.size} chaînes, ${cat.movies.size} films, ${cat.series.size} séries")
+                setCatalog(ready, last = !old && !outdated)
+                com.razhalpox.iptvtablette.data.Chrono.mark("playlist prête")
                 if (startOnLastChannel && !startedOnLastChannel && stack.size == 1) {
                     startedOnLastChannel = true
                     val last = recents.firstNotNullOfOrNull { channelByKey[it] }
@@ -914,17 +920,19 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         try {
             val new = repo.loadCatalog(c, force = download, behind = true) { }
             val old = rawCatalog
-            // Films et séries identiques : les mêmes listes sont gardées, tout ce qui en découle reste valable
-            val cat = if (old == null) new else withContext(com.razhalpox.iptvtablette.data.Behind) {
-                Catalog(
-                    new.liveCategories, if (new.channels == old.channels) old.channels else new.channels,
-                    new.movieCategories, if (new.movies == old.movies) old.movies else new.movies,
-                    new.seriesCategories, if (new.series == old.series) old.series else new.series, new.m3uEpgUrl,
+            val ready = withContext(com.razhalpox.iptvtablette.data.Behind) {
+                // Films et séries identiques : les mêmes listes sont gardées, tout ce qui en découle reste valable
+                prepare(
+                    if (old == null) new else Catalog(
+                        new.liveCategories, if (new.channels == old.channels) old.channels else new.channels,
+                        new.movieCategories, if (new.movies == old.movies) old.movies else new.movies,
+                        new.seriesCategories, if (new.series == old.series) old.series else new.series, new.m3uEpgUrl,
+                    )
                 )
             }
             if (gen != loadGeneration || config !== c) return false
-            shownBasis = if (sameCatalog(old, cat)) shownBasis?.copy(playlist = repo.catalogTime(c)) else null
-            setCatalog(cat)
+            shownBasis = if (sameCatalog(old, ready.raw)) shownBasis?.copy(playlist = repo.catalogTime(c)) else null
+            setCatalog(ready)
             return true
         } catch (e: kotlinx.coroutines.CancellationException) {
             throw e
@@ -1196,22 +1204,44 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     /** 0 : rien ; 1 : bilan de la playlist ; 2, 3, 4 : tri des catégories TV, films, séries. */
     var sortWizard by mutableStateOf(0)
 
-    /** [last] : faux si une version plus récente va suivre ; inutile alors de recalculer les recommandations deux fois. */
-    private suspend fun setCatalog(raw: Catalog, last: Boolean = true) {
-        reloadCategoryPrefs()
-        rawCatalog = raw
-        val cat = withContext(Dispatchers.Default) { named(raw, channelPrefs.names, cleanNames) }
-        withContext(Dispatchers.Default) {
-            // Construites en parallèle ; les index des tendances TMDB viennent plus tard (loadTrending),
-            // pour afficher le catalogue sans attendre
-            coroutineScope {
-                launch { channelsByCat = cat.channels.groupBy { it.categoryId }; channelByKey = cat.channels.associateBy { it.key } }
-                launch { moviesByCat = cat.movies.groupBy { it.categoryId }; movieByKeyMap = cat.movies.associateBy { it.key } }
-                launch { seriesByCat = cat.series.groupBy { it.categoryId }; seriesByKeyMap = cat.series.associateBy { it.key } }
-                launch { newestMovies = cat.movies.filter { it.added > 0 }.sortedByDescending { it.added }.take(300) }
-            }
+    /** Une playlist prête à afficher : ses index sont construits en arrière-plan, puis tout est mis en place d'un coup. */
+    private class Ready(
+        val raw: Catalog, val names: Map<String, String>, val clean: Boolean, val catalog: Catalog,
+        val channelsByCat: Map<String, List<Channel>>, val channelByKey: Map<String, Channel>,
+        val moviesByCat: Map<String, List<Movie>>, val movieByKey: Map<String, Movie>,
+        val seriesByCat: Map<String, List<Series>>, val seriesByKey: Map<String, Series>,
+        val newest: List<Movie>,
+    )
+
+    private suspend fun prepare(raw: Catalog): Ready {
+        val names = channelPrefs.names
+        val clean = cleanNames
+        return coroutineScope {
+            val cat = named(raw, names, clean)
+            val channels = async { cat.channels.groupBy { it.categoryId } to cat.channels.associateBy { it.key } }
+            val movies = async { cat.movies.groupBy { it.categoryId } to cat.movies.associateBy { it.key } }
+            val series = async { cat.series.groupBy { it.categoryId } to cat.series.associateBy { it.key } }
+            val newest = cat.movies.filter { it.added > 0 }.sortedByDescending { it.added }.take(300)
+            Ready(
+                raw, names, clean, cat, channels.await().first, channels.await().second, movies.await().first, movies.await().second,
+                series.await().first, series.await().second, newest,
+            )
         }
-        catalog = cat
+    }
+
+    /** [last] : faux si une version plus récente va suivre ; inutile alors de recalculer les recommandations deux fois. */
+    private suspend fun setCatalog(r: Ready, last: Boolean = true) {
+        rawCatalog = r.raw
+        channelsByCat = r.channelsByCat
+        channelByKey = r.channelByKey
+        moviesByCat = r.moviesByCat
+        movieByKeyMap = r.movieByKey
+        seriesByCat = r.seriesByCat
+        seriesByKeyMap = r.seriesByKey
+        newestMovies = r.newest
+        catalog = r.catalog
+        // Une chaîne a été renommée pendant la préparation
+        if (r.names !== channelPrefs.names || r.clean != cleanNames) rebuildNames()
         if (homeLists == null) homeLists = withContext(Dispatchers.Default) { buildHomeLists() }
         if (last || trendMovies.isEmpty() && trendSeries.isEmpty()) loadTrending(later = true)
         openPendingChannel()
@@ -1936,7 +1966,6 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
      */
     private fun showLastHome(task: FutureTask<SavedHome?>, wait: Long) {
         val c = config ?: return
-        reloadCategoryPrefs()
         try {
             task.get(wait, TimeUnit.MILLISECONDS)?.let { show(it) }
         } catch (_: TimeoutException) {
@@ -2606,6 +2635,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         val c = config
         if (c == null) stack.add(Screen.Setup()) else {
             stack.add(Screen.Main)
+            reloadCategoryPrefs()
             // Après une fermeture anormale, on repart de la playlist, au cas où cet accueil en serait la cause
             if (crashMessage != null) repo.homeFile(c).delete() else lastHome?.let { showLastHome(it, 500) }
             refresh(force = false)

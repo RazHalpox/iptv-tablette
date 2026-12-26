@@ -1,6 +1,6 @@
 # Vitesse d'affichage de l'accueil avec une grosse playlist (chargé par scenario.py, qui fournit les outils).
 # PARTIE=vitesse,<versions> : ex. vitesse,v1.0.100,v1.0.106,essai (« essai » : la version compilée sur cette branche, optimisée
-# comme celle qu'on publie). Ajouter « lent » pour un fournisseur qui répond en 1,5 s et envoie 4 Mo/s, et une playlist de la veille.
+# comme celle qu'on publie). Ajouter « trace » pour voir où passe le temps, « lent » pour un fournisseur qui répond en 1,5 s et envoie 4 Mo/s, et une playlist de la veille.
 import statistics
 
 from PIL import ImageChops, ImageStat
@@ -87,6 +87,67 @@ def mesurer(version, etat, k, duree=9, pause=0.03):
     return r
 
 
+def tracer(version, secs=6):
+    """Où passe le temps à l'ouverture : ce que fait chaque fil de l'appli (journal d'Android), étape par étape."""
+    sh(f"am force-stop {PKG}")
+    time.sleep(3)
+    with open("/tmp/trace.txt", "w") as f:
+        p = subprocess.Popen(["adb", "shell", f"atrace -t {secs} -b 60000 -a {PKG} gfx view am dalvik res sched"], stdout=f, stderr=subprocess.DEVNULL)
+        time.sleep(1.5)
+        sh(f"am start -n {PKG}/.MainActivity")
+        p.wait(timeout=secs + 90)
+    rx = re.compile(r"^\s*(.+)-(\d+)\s+\(?\s*([\d-]+)?\)?\s*\[(\d+)\]\s+\S+\s+([\d.]+): (\w+): (.*)$")
+    piles, fil, faits, cpu, dernier = {}, {}, [], {}, {}
+    pids = set(sh(f"pidof {PKG}").split())
+    debut = None
+    for l in open("/tmp/trace.txt", errors="replace"):
+        m = rx.match(l)
+        if not m:
+            continue
+        nom, tid, tgid, coeur, t, ev, reste = m[1], m[2], m[3], m[4], float(m[5]) * 1000, m[6], m[7]
+        if ev == "sched_switch":
+            a = re.search(r"prev_pid=(\d+)", reste)
+            b = re.search(r"next_comm=(.*?) next_pid=(\d+)", reste)
+            if coeur in dernier:
+                q, t0 = dernier[coeur]
+                cpu.setdefault(q, []).append((t0, t))
+            if b:
+                dernier[coeur] = (b[2], t)
+                fil.setdefault(b[2], b[1])
+        elif ev == "tracing_mark_write" and reste[:2] in ("B|", "E|", "E"):
+            if reste[0] == "B":
+                _, pid, quoi = reste.split("|", 2)
+                if pid in pids:
+                    fil[tid] = nom.strip()
+                    debut = debut or t
+                    piles.setdefault(tid, []).append((quoi, t))
+            elif piles.get(tid):
+                quoi, t0 = piles[tid].pop()
+                faits.append((tid, t0, t - t0, len(piles[tid]), quoi))
+    if debut is None:
+        print("trace vide", flush=True)
+        return
+    principal = next(iter(pids), "")
+    print(f"TRACE | {version} | fil principal, étapes de plus de 6 ms (début, durée)", flush=True)
+    for tid, t0, d, prof, quoi in sorted(x for x in faits if x[0] == principal):
+        if d >= 6 and prof <= 9:
+            print(f"  {t0 - debut:6.0f} {d:6.0f}  {'  ' * prof}{quoi[:110]}", flush=True)
+    print("TRACE | les autres fils : total par étape", flush=True)
+    tot = {}
+    for tid, t0, d, prof, quoi in faits:
+        if tid != principal:
+            k = (fil.get(tid, tid), re.sub(r"[\d.x]+", "#", quoi)[:80])
+            n, x = tot.get(k, (0, 0))
+            tot[k] = (n + 1, x + d)
+    for (f, q), (n, x) in sorted(tot.items(), key=lambda e: -e[1][1])[:28]:
+        print(f"  {x:7.0f} ms  {n:4d} fois  {f} : {q}", flush=True)
+    miens = {tid for tid, *_ in faits}
+    for fenetre in (1000, 2000, 3000, 4500):
+        c = {q: sum(max(0, min(b, debut + fenetre) - max(a, debut)) for a, b in v) for q, v in cpu.items()}
+        top = sorted(((x, q) for q, x in c.items() if q != "0"), reverse=True)[:12]
+        print(f"TRACE | processeur dans les {fenetre} premières ms :", ", ".join(f"{fil.get(q, q)}{'*' if q in miens else ''} {x:.0f}" for x, q in top), flush=True)
+
+
 def connexion(user):
     """Ajoute la playlist de l'utilisateur d'essai, sans la trier."""
     if wait_for("Plus tard", 15):
@@ -136,6 +197,10 @@ def essai_vitesse():
             else:
                 sh(f"cmd package compile --reset {PKG}", timeout=120)
             time.sleep(4)
+            if "trace" in PARTS:
+                tracer(f"{version} {etat}")
+                tracer(f"{version} {etat} (2)")
+                continue
             if user == "gros" or etat == "code compilé":
                 bilan[version, etat] = [mesurer(version, etat, k) for k in range(1, 5)]
         if user == "lent" and not TV:
