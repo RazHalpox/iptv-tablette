@@ -929,18 +929,9 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     /** Remplace la playlist affichée par sa nouvelle version. Faux si elle n'est pas arrivée : l'ancienne reste affichée. */
     private suspend fun updatePlaylist(c: PlaylistConfig, gen: Int, download: Boolean): Boolean {
         try {
-            val new = repo.loadCatalog(c, force = download, behind = true) { }
             val old = rawCatalog
-            val ready = withContext(com.razhalpox.iptvtablette.data.Behind) {
-                // Films et séries identiques : les mêmes listes sont gardées, tout ce qui en découle reste valable
-                prepare(
-                    if (old == null) new else Catalog(
-                        new.liveCategories, if (new.channels == old.channels) old.channels else new.channels,
-                        new.movieCategories, if (new.movies == old.movies) old.movies else new.movies,
-                        new.seriesCategories, if (new.series == old.series) old.series else new.series, new.m3uEpgUrl,
-                    )
-                )
-            }
+            val new = repo.loadCatalog(c, force = download, shown = old) { }
+            val ready = withContext(com.razhalpox.iptvtablette.data.Behind) { prepare(new) }
             if (gen != loadGeneration || config !== c) return false
             shownBasis = if (sameCatalog(old, ready.raw)) shownBasis?.copy(playlist = repo.catalogTime(c)) else null
             setCatalog(ready)

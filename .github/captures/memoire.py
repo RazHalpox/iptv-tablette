@@ -41,14 +41,26 @@ def memoire(version, etat, duree):
 
 def essai_memoire():
     versions = [p for p in PARTS if p == "essai" or p.startswith("v1.")] or ["v1.0.106", "essai"]
-    print("mémoire accordée à une appli :", sh("getprop dalvik.vm.heapsize").strip(), "| sans demande :", sh("getprop dalvik.vm.heapgrowthlimit").strip(), flush=True)
-    sh("wm size 1200x768; wm density 160")
     adb("root")
     time.sleep(4)
     adb("wait-for-device")
-    if "enorme" in PARTS:
-        fournisseur(fois=3)
+    if "petit" in PARTS:
+        # Android redémarré avec la mémoire que les petits boîtiers accordent à une appli
+        sh("setprop dalvik.vm.heapsize 256m; setprop dalvik.vm.heapgrowthlimit 128m; setprop sys.boot_completed 0; stop")
+        time.sleep(4)
+        sh("start")
+        for _ in range(60):
+            time.sleep(3)
+            if sh("getprop sys.boot_completed").strip() == "1" and "mCurrentFocus=Window" in sh("dumpsys window"):
+                break
+        time.sleep(15)
+        sh("wm dismiss-keyguard; input keyevent 82; input keyevent 3")
+        time.sleep(5)
+    print("mémoire accordée à une appli :", sh("getprop dalvik.vm.heapsize").strip(), "| sans demande :", sh("getprop dalvik.vm.heapgrowthlimit").strip(), flush=True)
+    sh("wm size 1200x768; wm density 160")
+    fois = 3 if "enorme" in PARTS else 1
     for version in versions:
+        fournisseur(fois=fois, ajout=0)
         apk = "app-release.apk" if version == "essai" else f"/tmp/{version}.apk"
         if version != "essai":
             subprocess.run(["curl", "-sL", "-o", apk, f"https://github.com/RazHalpox/iptv-tablette/releases/download/{version}/Nexora.apk"], check=True)
@@ -64,6 +76,10 @@ def essai_memoire():
         sh("settings put global auto_time 0")
         for k in (1, 2):
             sh(f"am force-stop {PKG}")
+            # Une chaîne, un film et une série de plus : comme en vrai, les listes ont changé
+            fournisseur(fois=fois, ajout=k)
+            for a in ("get_live_streams", "get_vod_streams", "get_series"):
+                liste(a, "gros")
             sh("date @$(( $(date +%s) + 46800 ))")  # 13 h plus tard : playlist et guide enregistrés sont périmés
             memoire(version, f"playlist de la veille {k}", 110)
         print(sh(f"ls -la /data/data/{PKG}/files/cache"), flush=True)

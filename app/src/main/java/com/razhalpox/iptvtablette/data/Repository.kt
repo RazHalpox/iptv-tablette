@@ -147,10 +147,12 @@ class Repository(context: Context) {
     /**
      * La nouvelle version peut-elle se préparer pendant que l'ancienne est à l'écran ? Elles sont alors toutes les deux en
      * mémoire : avec une playlist géante, un petit boîtier n'y arriverait pas et l'appli se fermerait.
+     * Mesuré : jusqu'à six fois la taille des fichiers enregistrés ; et il faut garder de quoi lire une vidéo pendant ce temps.
      * [crashed] : l'appli vient de se fermer toute seule ; si c'était pendant une mise à jour, on ne prend pas le risque.
      */
     fun roomForBoth(c: PlaylistConfig, crashed: Boolean): Boolean =
-        !(crashed && updateMark(c).exists()) && (storeFile(c).length() + epgFile(c).length()) * 6 < Runtime.getRuntime().maxMemory()
+        !(crashed && updateMark(c).exists()) &&
+            (storeFile(c).length() + epgFile(c).length()) * 6 + 150_000_000L < Runtime.getRuntime().maxMemory()
 
     /** [outdated] : des listes plus récentes ont été téléchargées, il reste à les décoder (appli fermée au mauvais moment). */
     class Stored(val catalog: Catalog, val outdated: Boolean)
@@ -163,7 +165,7 @@ class Repository(context: Context) {
         val store = storeFile(c)
         readStore(store)?.let { return Stored(it, outdated(c)) }
         if (sources(c).any { it.length() == 0L }) return null
-        return Stored(decode(c, Dispatchers.Default), false)
+        return Stored(withContext(Dispatchers.Default) { decode(c) }, false)
     }
 
     private suspend fun readStore(store: File): Catalog? {
@@ -191,8 +193,11 @@ class Repository(context: Context) {
         return f
     }
 
-    /** [behind] : pendant qu'on utilise l'appli, avec le seul temps que l'affichage laisse libre. */
-    suspend fun loadCatalog(c: PlaylistConfig, force: Boolean, behind: Boolean = false, progress: (String) -> Unit): Catalog {
+    /**
+     * [shown] : la playlist qu'on utilise pendant ce temps. Le travail se fait alors avec le seul temps que l'affichage laisse
+     * libre, et les listes qui n'ont pas changé sont gardées telles quelles : tout ce qui en découle reste valable.
+     */
+    suspend fun loadCatalog(c: PlaylistConfig, force: Boolean, shown: Catalog? = null, progress: (String) -> Unit): Catalog {
         val ua = ua(c)
         val files = sources(c).map { it.name }
         if (c.isXtream) {
@@ -211,22 +216,33 @@ class Repository(context: Context) {
             cached(files[0], c.m3uUrl, ua, force)
         }
         progress("Préparation…")
-        // Listes inchangées depuis la dernière fois : on relit directement le catalogue déjà décodé
-        val store = storeFile(c)
-        if (!outdated(c)) readStore(store)?.let { return it }
-        return decode(c, if (behind) Behind else Dispatchers.Default)
+        return withContext(if (shown != null) Behind else Dispatchers.Default) {
+            // Listes inchangées depuis la dernière fois : on relit directement le catalogue déjà décodé
+            val new = (if (outdated(c)) null else readStore(storeFile(c))) ?: decode(c)
+            if (shown == null || new === shown) new else Catalog(
+                new.liveCategories, if (new.channels == shown.channels) shown.channels else new.channels,
+                new.movieCategories, if (new.movies == shown.movies) shown.movies else new.movies,
+                new.seriesCategories, if (new.series == shown.series) shown.series else new.series, new.m3uEpgUrl,
+            ).also { remember(c, it) }
+        }
     }
 
     /** Décode les listes téléchargées et en garde une copie compacte pour les prochains lancements. */
-    private suspend fun decode(c: PlaylistConfig, worker: CoroutineDispatcher): Catalog {
-        val decoded = withContext(worker) { if (c.isXtream) decodeXtream(sources(c)) else decodeM3u(sources(c).first()) }
+    private suspend fun decode(c: PlaylistConfig): Catalog {
+        val decoded = if (c.isXtream) decodeXtream(sources(c)) else decodeM3u(sources(c).first())
         Chrono.mark("listes du fournisseur décodées")
         val store = storeFile(c)
         // Abonnement expiré, serveur en panne… : une réponse vide n'efface pas la playlist enregistrée
         if (decoded.isEmpty && readStore(store)?.isEmpty == false) throw IOException("Le fournisseur a envoyé une playlist vide.")
-        withContext(if (worker === Behind) worker else Dispatchers.IO) { CatalogStore.write(store, decoded) }
-        lastRead = SoftReference(LastRead(store, store.lastModified(), decoded))
+        CatalogStore.write(store, decoded)
+        remember(c, decoded)
         return decoded
+    }
+
+    /** C'est ce que contient la copie enregistrée : inutile de la relire. */
+    private fun remember(c: PlaylistConfig, catalog: Catalog) {
+        val store = storeFile(c)
+        lastRead = SoftReference(LastRead(store, store.lastModified(), catalog))
     }
 
     private fun decodeM3u(f: File): Catalog {

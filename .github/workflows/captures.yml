@@ -107,8 +107,6 @@ jobs:
           profile: ${{ matrix.profil }}
           cores: 4
           ram-size: 4096M
-          # « petit » : mémoire que les petits boîtiers accordent à une appli
-          heap-size: ${{ contains(inputs.partie, 'petit') && '256M' || '512M' }}
           disk-size: 6000M
           emulator-options: -no-snapshot -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
           disable-animations: false
