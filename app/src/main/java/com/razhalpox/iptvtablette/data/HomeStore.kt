@@ -68,7 +68,7 @@ object HomeStore {
 
     /** Null s'il n'y en a pas, ou s'il est illisible. */
     fun load(file: File): SavedHome? = try {
-        if (file.length() == 0L) null else read(BinReader(file.readBytes()))
+        if (file.length() == 0L) null else Chrono.step("lecture accueil") { read(BinReader(file.readBytes())) }
     } catch (_: Exception) {
         null
     }

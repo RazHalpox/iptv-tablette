@@ -132,11 +132,15 @@ def tracer(version, secs=6):
     for tid, t0, d, prof, quoi in sorted(x for x in faits if x[0] == principal):
         if d >= 6 and prof <= 9:
             print(f"  {t0 - debut:6.0f} {d:6.0f}  {'  ' * prof}{quoi[:110]}", flush=True)
+    print("TRACE | travail de l'appli en arrière-plan (début, durée)", flush=True)
+    for tid, t0, d, prof, quoi in sorted(faits, key=lambda x: x[1]):
+        if quoi.split()[0] in ("lecture", "index", "noms", "derniers", "rangées", "fichier", "guide", "titres"):
+            print(f"  {t0 - debut:6.0f} {d:6.0f}  {fil.get(tid, tid)}-{tid} {quoi}", flush=True)
     print("TRACE | les autres fils : total par étape", flush=True)
     tot = {}
     for tid, t0, d, prof, quoi in faits:
         if tid != principal:
-            k = (fil.get(tid, tid), re.sub(r"[\d.x]+", "#", quoi)[:80])
+            k = (fil.get(tid, tid), re.sub(r"\d[\d.x]+", "#", quoi)[:80])
             n, x = tot.get(k, (0, 0))
             tot[k] = (n + 1, x + d)
     for (f, q), (n, x) in sorted(tot.items(), key=lambda e: -e[1][1])[:28]:

@@ -27,7 +27,7 @@ object EpgStore {
     private inline fun read(file: File, accept: (xmlTime: Long, signature: Int, made: Long) -> Boolean): Map<String, List<Programme>>? {
         if (!file.exists() || file.length() == 0L) return null
         return try {
-            DataInputStream(BufferedInputStream(FileInputStream(file), 256 * 1024)).use { i ->
+            Chrono.step("guide lu") { DataInputStream(BufferedInputStream(FileInputStream(file), 256 * 1024)).use { i ->
                 if (i.readInt() != MAGIC) return null
                 if (!accept(i.readLong(), i.readInt(), i.readLong())) return null
                 val n = i.readInt()
@@ -40,7 +40,7 @@ object EpgStore {
                     map[key] = list
                 }
                 map
-            }
+            } }
         } catch (e: Exception) {
             null
         }

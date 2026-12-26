@@ -29,7 +29,7 @@ object CatalogStore {
     suspend fun read(file: File): Catalog? {
         if (file.length() == 0L) return null
         return try {
-            withContext(Dispatchers.Default) { decode(withContext(Dispatchers.IO) { file.readBytes() }) }
+            withContext(Dispatchers.Default) { decode(withContext(Dispatchers.IO) { Chrono.step("fichier playlist") { file.readBytes() } }) }
         } catch (e: kotlinx.coroutines.CancellationException) {
             throw e
         } catch (_: Exception) {
@@ -83,7 +83,7 @@ object CatalogStore {
         val parts = r.all { Part(int(), count(), int()) }
         return coroutineScope {
             fun <T> read(kind: Int, one: BinReader.() -> T): List<Deferred<List<T>>> = parts.filter { it.kind == kind }.map { p ->
-                async { BinReader(b, p.at).many(p.size, one) }
+                async { Chrono.step("lecture morceau ${p.kind}") { BinReader(b, p.at).many(p.size, one) } }
             }
             val channels = read(CHANNELS) { channel() }
             val movies = read(MOVIES) { movie() }

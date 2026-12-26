@@ -16,6 +16,7 @@ import com.razhalpox.iptvtablette.data.Channel
 import com.razhalpox.iptvtablette.data.ChannelNames
 import com.razhalpox.iptvtablette.data.ChannelPrefs
 import com.razhalpox.iptvtablette.data.ChannelSort
+import com.razhalpox.iptvtablette.data.Chrono
 import com.razhalpox.iptvtablette.data.Episode
 import com.razhalpox.iptvtablette.data.ContinueItem
 import com.razhalpox.iptvtablette.data.HomeBasis
@@ -883,7 +884,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 }
                 if (gen != loadGeneration) return@launch
                 setCatalog(ready, last = !old && !outdated)
-                com.razhalpox.iptvtablette.data.Chrono.mark("playlist prête")
+                Chrono.mark("playlist prête")
                 if (startOnLastChannel && !startedOnLastChannel && stack.size == 1) {
                     startedOnLastChannel = true
                     val last = recents.firstNotNullOfOrNull { channelByKey[it] }
@@ -980,7 +981,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             epgLoading = false
             now = System.currentTimeMillis()
             epgUpdatedAt = repo.epgFileTime(c)
-            com.razhalpox.iptvtablette.data.Chrono.mark("guide chargé : ${epg.size} chaînes")
+            Chrono.mark("guide chargé : ${epg.size} chaînes")
         }
     }
 
@@ -1217,11 +1218,17 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         val names = channelPrefs.names
         val clean = cleanNames
         return coroutineScope {
-            val cat = named(raw, names, clean)
-            val channels = async { cat.channels.groupBy { it.categoryId } to cat.channels.associateBy { it.key } }
-            val movies = async { cat.movies.groupBy { it.categoryId } to cat.movies.associateBy { it.key } }
-            val series = async { cat.series.groupBy { it.categoryId } to cat.series.associateBy { it.key } }
-            val newest = cat.movies.filter { it.added > 0 }.sortedByDescending { it.added }.take(300)
+            val cat = Chrono.step("noms") { named(raw, names, clean) }
+            val channels = async { Chrono.step("index chaînes") { cat.channels.groupBy { it.categoryId } to cat.channels.associateBy { it.key } } }
+            val movies = async { Chrono.step("index films") { cat.movies.groupBy { it.categoryId } to cat.movies.associateBy { it.key } } }
+            val series = async { Chrono.step("index séries") { cat.series.groupBy { it.categoryId } to cat.series.associateBy { it.key } } }
+            // Les 300 derniers ajouts. Seules les dates sont triées : trier tous les films prenait plus de temps que le reste
+            val newest = Chrono.step("derniers ajouts") {
+                val dates = LongArray(cat.movies.size) { cat.movies[it].added }
+                dates.sort()
+                val from = dates.getOrElse(dates.size - 300) { 0L }.coerceAtLeast(1L)
+                cat.movies.filter { it.added >= from }.sortedByDescending { it.added }.take(300)
+            }
             Ready(
                 raw, names, clean, cat, channels.await().first, channels.await().second, movies.await().first, movies.await().second,
                 series.await().first, series.await().second, newest,
@@ -1242,7 +1249,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         catalog = r.catalog
         // Une chaîne a été renommée pendant la préparation
         if (r.names !== channelPrefs.names || r.clean != cleanNames) rebuildNames()
-        if (homeLists == null) homeLists = withContext(Dispatchers.Default) { buildHomeLists() }
+        if (homeLists == null) homeLists = withContext(Dispatchers.Default) { Chrono.step("rangées") { buildHomeLists() } }
         if (last || trendMovies.isEmpty() && trendSeries.isEmpty()) loadTrending(later = true)
         openPendingChannel()
     }
@@ -2005,7 +2012,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             movieCats = l.movieCats.filter { it.first.id !in hm },
             seriesCats = l.seriesCats.filter { it.first.id !in hs },
         )
-        com.razhalpox.iptvtablette.data.Chrono.mark("accueil de la dernière fois")
+        Chrono.mark("accueil de la dernière fois")
     }
 
     private var savedHome: SavedHome? = null
@@ -2055,7 +2062,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             movieTitleIndex = m.await(); seriesTitleIndex = s.await(); movieTmdbIndex = mt.await(); seriesTmdbIndex = st.await()
         }
         indexedCatalog = cat
-        com.razhalpox.iptvtablette.data.Chrono.mark("titres indexés")
+        Chrono.mark("titres indexés")
     }
 
     @Volatile private var movieTitleIndex: Map<String, List<Movie>> = emptyMap()
@@ -2120,7 +2127,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             } catch (_: Exception) {
                 false
             }
-            com.razhalpox.iptvtablette.data.Chrono.mark("rangées recalculées")
+            Chrono.mark("rangées recalculées")
             if (!sameCatalog(catalog, cat)) return@launch
             basis = basis.copy(trends = trendFetchedAt, lists = if (complete) homeFetchedAt else 0L)
             shownBasis = basis
@@ -2645,7 +2652,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch {
             snapshotFlow { listOf(catalog, favorites, recents, catOrders, catHidden, catLocked, parentalPin, parentalUnlocked, channelPrefs) }.collectLatest {
                 if (catalog == null) return@collectLatest
-                homeLists = withContext(Dispatchers.Default) { buildHomeLists() }
+                homeLists = withContext(Dispatchers.Default) { Chrono.step("rangées") { buildHomeLists() } }
                 saveHomeSoon()
             }
         }
