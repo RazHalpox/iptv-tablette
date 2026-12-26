@@ -57,17 +57,16 @@ def rouvrir(secs=20):
     return None
 
 
-def pas_de_mise_a_jour():
-    """La version d'essai se voit proposer la version publiée : sa fenêtre arrive un peu après l'ouverture."""
-    if wait_for("Plus tard", 12):
-        choisir("Plus tard", exact=True, wait=2)
-        if TV:
-            time.sleep(1)
+def sans_internet(oui=True):
+    """Plus d'internet, sauf le fournisseur (faux relais) : la version d'essai ne se voit plus proposer la version publiée."""
+    sh("settings put global http_proxy " + ("10.0.2.2:8080" if oui else ":0"))
 
 
 def titres_accueil(pas=14):
     """Tous les titres montrés par l'accueil, de haut en bas."""
     vus = set()
+    if TV:
+        key("right", wait=1)
     for _ in range(pas):
         vus |= {x.replace("\n", " ") for t, d, _, _ in nodes() for x in (t, d) if x}
         if TV:
@@ -106,12 +105,12 @@ def essai_reprise():
     u = sh(f"stat -c %u {d}").strip()
     sh(f"rm -rf {d}/files {d}/shared_prefs; cp -r {s}/files {s}/shared_prefs {d}/; chown -R {u}:{u} {d}/files {d}/shared_prefs; restorecon -R {d}")
     # Le fournisseur ne répond pas : tout vient de ce que la version publiée avait enregistré
+    sans_internet()
     fournisseur(muet=1)
     s = rouvrir(40)
     print("premier lancement après la mise à jour :", s, "s", flush=True)
     dit("accueil repris de la version précédente", True, s is not None)
     shot("re_accueil", 0)
-    pas_de_mise_a_jour()
     ouvrir("TV en direct", wait=3)
     dit("chaînes reprises de la version précédente", True, vu("Une FHD", essais=4))
     shot("re_tv", 0)
@@ -123,6 +122,7 @@ def essai_reprise():
     print("lancement suivant :", s, "s", flush=True)
     dit("lancement suivant", True, s is not None)
     fournisseur(muet=0)
+    sans_internet(False)
     crashed()
 
 
@@ -130,9 +130,9 @@ def essai_ouverture():
     scope = next((f.split("_")[0] for f in appli(f"ls {CACHE}").split() if f.endswith("_catalog.bin")), "")
     print("fichiers :", appli(f"ls -la {CACHE}"), flush=True)
     fermer_appli()
+    sans_internet()
     regler(favoris={"live:x:1001", "live:x:1006", "movie:x:5001", "series:x:7001"})
     print("premier affichage avec la playlist :", rouvrir(60), "s", flush=True)
-    pas_de_mise_a_jour()
     time.sleep(6)
     dit("accueil enregistré", True, f"{scope}_accueil.bin" in appli(f"ls {CACHE}"))
 
@@ -144,7 +144,6 @@ def essai_ouverture():
     print("fournisseur muet, sans playlist :", s, "s", flush=True)
     dit("fournisseur muet : l'accueil est là", True, s is not None)
     shot("ou_muet", 0)
-    pas_de_mise_a_jour()
     dit("pas de message d'attente par-dessus", False, vu("Chargement"))
     vus = titres_accueil()
     dit("chaînes favorites sur l'accueil", [True, True], ["FR - Une FHD" in vus, "FR - Six FHD" in vus])
@@ -176,7 +175,6 @@ def essai_ouverture():
     sans_playlist()
     fournisseur(muet=1)
     dit("accueil affiché avec des catégories cachées", True, rouvrir() is not None)
-    pas_de_mise_a_jour()
     vus = titres_accueil()
     interdits = [t for t in vus if films.get(t) == "20" or series.get(t) == "30"]
     permis = [t for t in vus if films.get(t, "20") != "20" or series.get(t, "30") != "30"]
@@ -189,7 +187,6 @@ def essai_ouverture():
     fermer_appli()
     regler(**{f"masquees_movie__{scope}": None, f"verrou_series__{scope}": None, f"verrou_live__{scope}": None, "code_parental": None})
     dit("retour à la normale", True, rouvrir(60) is not None)
-    pas_de_mise_a_jour()
     time.sleep(10)
 
     # 3. Playlist de la veille : l'accueil et les chaînes tout de suite, la nouvelle version ensuite, sans relancer
@@ -208,7 +205,6 @@ def essai_ouverture():
     s = rouvrir()
     print("playlist de la veille, fournisseur en panne :", s, "s", flush=True)
     dit("fournisseur en panne : l'accueil est là", True, s is not None)
-    pas_de_mise_a_jour()
     ouvrir("TV en direct", wait=2)
     dit("fournisseur en panne : les chaînes aussi", True, vu("Une FHD", essais=4))
     time.sleep(6)
@@ -217,13 +213,11 @@ def essai_ouverture():
     fermer_appli()
     fournisseur(panne=0, refus=1)
     rouvrir()
-    pas_de_mise_a_jour()
     time.sleep(8)
     ouvrir("TV en direct", wait=2)
     dit("abonnement refusé : la playlist enregistrée reste", True, vu("Une FHD", essais=4))
     fermer_appli()
     rouvrir()
-    pas_de_mise_a_jour()
     ouvrir("TV en direct", wait=2)
     dit("abonnement refusé : elle est toujours là ensuite", True, vu("Une FHD", essais=4))
     vieillir()
@@ -231,7 +225,6 @@ def essai_ouverture():
     s = rouvrir()
     print("playlist de la veille :", s, "s", flush=True)
     dit("playlist de la veille : l'accueil est là", True, s is not None)
-    pas_de_mise_a_jour()
     ouvrir("Films", wait=2)
     neuf = False
     for _ in range(20):
@@ -250,7 +243,6 @@ def essai_ouverture():
         fermer_appli()
         appli(cmd.format(f=f"{CACHE}/{scope}_accueil.bin"))
         dit(f"accueil enregistré {cas}", True, rouvrir(40) is not None)
-        pas_de_mise_a_jour()
         crashed()
 
     # 5. Deux playlists : chacune son accueil
@@ -262,7 +254,6 @@ def essai_ouverture():
     autre.update(user="gros", name="Grosse")
     regler(playlists=json.dumps([une[0], json.dumps(autre) if isinstance(une[0], str) else autre]))
     rouvrir()
-    pas_de_mise_a_jour()
 
     def activer(n):
         reglages("Listes de lecture")
@@ -281,4 +272,5 @@ def essai_ouverture():
     shot("ou_playlist_1", 1)
     vus = titres_accueil(8)
     dit("ses chaînes favorites", True, "FR - Une FHD" in vus)
+    sans_internet(False)
     crashed()

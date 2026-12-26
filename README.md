@@ -12,12 +12,14 @@ L'interface s'adapte toute seule à l'appareil :
 ### Playlists
 - Connexion **Xtream Codes** ou **lien M3U**. Un lien `get.php?username=…` est converti automatiquement en Xtream.
 - Plusieurs playlists, qu'on change d'un appui dans le menu (tablette et TV) et qu'on range dans l'ordre voulu. User-Agent personnalisable.
+- **Ouverture immédiate** : la playlist enregistrée s'affiche tout de suite, et sa mise à jour se télécharge ensuite, sans rien bloquer. Une réponse vide du fournisseur ne l'efface pas.
 - **Assistant de tri** des catégories et éditeur de catégories : ordre, masquage et filtre de mots (« Adulte », « XXX »…).
 - **Contrôle parental** par code PIN, sur une catégorie entière ou une seule chaîne.
 
 ### Accueil
 - Carrousel des nouveautés, **Top 10** du moment, tendances TMDB présentes dans la playlist.
 - **Continuer à regarder** et lignes « **Parce que tu as regardé…** ».
+- Il s'affiche dès l'ouverture tel qu'on l'a laissé, même si le fournisseur est lent ou en panne, puis se met à jour.
 
 ### TV en direct et guide
 - Chaînes par catégorie avec le programme en cours et le suivant, affichées en **liste ou en vignettes**.
@@ -98,7 +100,7 @@ Si le message revient, vérifie la version d'Android (réglages de l'appareil �
 - Workflow « Vérification du code » (`verif.yml`), à lancer à la main : contrôle Android Lint.
 - Workflow « Captures d'écran » (`captures.yml`), à lancer à la main : fait tourner l'appli sur des appareils simulés (tablette, télé avec télécommande, téléphone) avec un faux fournisseur, et photographie les écrans. Les images sont dans le journal du workflow.
   - `appareils` accepte aussi des boîtiers plus anciens : `tele11` (Android 11), `tele9` (Android 9) et `tele8` (Android 8.0).
-  - `partie` ne rejoue que certains morceaux : `accueil`, `tv`, `sport`, `films`, `series`, `reprendre`, `recherche`, `reglages`, `coupure`, `maj`, `fins`, `sauts`, `chaines`, `confort`, `sauvegarde`, `enreg`, `multi`, `demarrage`, `migration`, `message` (fichier d'installation abîmé, appareil plein), `appui` (OK tenu longtemps sur une vraie télécommande), `installation` (le fichier publié est-il lu par cet Android ?).
+  - `partie` ne rejoue que certains morceaux : `accueil`, `tv`, `sport`, `films`, `series`, `reprendre`, `recherche`, `reglages`, `coupure`, `maj`, `fins`, `sauts`, `chaines`, `confort`, `sauvegarde`, `enreg`, `multi`, `demarrage`, `migration`, `message` (fichier d'installation abîmé, appareil plein), `appui` (OK tenu longtemps sur une vraie télécommande), `installation` (le fichier publié est-il lu par cet Android ?), `ouverture` (accueil immédiat quoi que fasse le fournisseur), `reprise` (données laissées par la version publiée), `vitesse` (temps d'affichage de l'accueil avec une grosse playlist, ex. `vitesse,v1.0.106,essai` ; ajouter `lent` pour un fournisseur lent, `trace` pour voir où passe le temps).
 - Workflow « menage » (`menage.yml`), à lancer à la main : supprime toutes les versions publiées sauf celle indiquée.
 
 ### Secrets GitHub nécessaires
