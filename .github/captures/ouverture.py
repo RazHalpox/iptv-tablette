@@ -76,15 +76,6 @@ def titres_accueil(pas=14):
     return vus
 
 
-def haut():
-    if TV:
-        key(*["up"] * 16, wait=0.12)
-        rail("Accueil", wait=1)
-    else:
-        rubric("Films", PHONE, wait=1)
-        rubric("Accueil", PHONE, wait=1.5)
-
-
 def essai_reprise():
     """Données laissées par la version publiée, reprises par la version d'essai (les deux n'ont pas la même signature : on les recopie)."""
     adb("root")
@@ -125,15 +116,23 @@ def essai_reprise():
     crashed()
 
 
+def verifier(cas, attendu, vu):
+    """Comme dit(), avec une photo et les textes de l'écran quand ça ne va pas."""
+    dit(cas, attendu, vu)
+    if attendu != vu:
+        print("   à l'écran :", textes()[:14], flush=True)
+        shot("ecart_" + slug(cas)[:40], 0)
+
+
 def essai_ouverture():
     scope = next((f.split("_")[0] for f in appli(f"ls {CACHE}").split() if f.endswith("_catalog.bin")), "")
     print("fichiers :", appli(f"ls -la {CACHE}"), flush=True)
     fermer_appli()
     sans_internet()
-    regler(favoris={"live:x:1001", "live:x:1006", "movie:x:5001", "series:x:7001"})
+    regler(favoris={"live:x:1001", "live:x:1005", "movie:x:5001", "series:x:7001"})
     print("premier affichage avec la playlist :", rouvrir(60), "s", flush=True)
     time.sleep(6)
-    dit("accueil enregistré", True, f"{scope}_accueil.bin" in appli(f"ls {CACHE}"))
+    verifier("accueil enregistré", True, f"{scope}_accueil.bin" in appli(f"ls {CACHE}"))
 
     # 1. Fournisseur qui ne répond plus, et playlist effacée : il ne reste que l'accueil enregistré
     fermer_appli()
@@ -141,28 +140,27 @@ def essai_ouverture():
     fournisseur(muet=1)
     s = rouvrir()
     print("fournisseur muet, sans playlist :", s, "s", flush=True)
-    dit("fournisseur muet : l'accueil est là", True, s is not None)
+    verifier("fournisseur muet : l'accueil est là", True, s is not None)
     shot("ou_muet", 0)
-    dit("pas de message d'attente par-dessus", False, vu("Chargement"))
-    vus = titres_accueil()
-    dit("chaînes favorites sur l'accueil", [True, True], ["FR - Une FHD" in vus, "FR - Six FHD" in vus])
-    dit("« Ma liste » sur l'accueil", True, "Ma liste" in vus)
+    verifier("pas de message d'attente par-dessus", False, vu("Chargement"))
+    vus = titres_accueil(26)
+    verifier("chaînes favorites sur l'accueil", [True, True], ["FR - Une FHD" in vus, "FR - Six FHD" in vus])
+    verifier("« Ma liste » sur l'accueil", True, "Ma liste" in vus)
     shot("ou_muet_bas", 0)
-    haut()
-    # La fiche d'un film s'ouvre sans la playlist
-    if TV:
-        key("right", wait=1)
+    # La fiche d'un film s'ouvre sans la playlist (appli rouverte : au bout de 90 s sans réponse, elle affiche une erreur)
+    fermer_appli()
+    rouvrir()
     choisir("Plus d'infos", wait=4)
-    dit("fiche ouverte sans la playlist", True, vu("Lecture", essais=2) or vu("Regarder") or vu("Reprendre"))
+    verifier("fiche ouverte sans la playlist", True, vu("Lecture", essais=2) or vu("Regarder") or vu("Reprendre"))
     shot("ou_fiche", 0)
     key("back", wait=2)
     ouvrir("Favoris", wait=2)
-    dit("Favoris : attend la playlist", [True, False], [vu("Chargement de ta playlist"), vu("Pas encore de favoris")])
+    verifier("Favoris : attend la playlist", [True, False], [vu("Chargement de ta playlist"), vu("Pas encore de favoris")])
     ouvrir("TV en direct", wait=2)
-    dit("TV en direct : attend la playlist", True, vu("Chargement de ta playlist"))
+    verifier("TV en direct : attend la playlist", True, vu("Chargement de ta playlist"))
     shot("ou_tv_attend", 0)
     fournisseur(muet=0)
-    dit("le fournisseur répond : les chaînes arrivent", True, wait_for("Une FHD", 60))
+    verifier("le fournisseur répond : les chaînes arrivent", True, wait_for("Une FHD", 60))
     shot("ou_tv", 1)
 
     # 2. Catégories masquées ou verrouillées depuis : l'accueil enregistré ne doit rien en montrer
@@ -173,19 +171,19 @@ def essai_ouverture():
     regler(**{f"masquees_movie__{scope}": {"20"}, f"verrou_series__{scope}": {"30"}, f"verrou_live__{scope}": {"1"}, "code_parental": "4321"})
     sans_playlist()
     fournisseur(muet=1)
-    dit("accueil affiché avec des catégories cachées", True, rouvrir() is not None)
+    verifier("accueil affiché avec des catégories cachées", True, rouvrir() is not None)
     vus = titres_accueil()
     interdits = [t for t in vus if films.get(t) == "20" or series.get(t) == "30"]
     permis = [t for t in vus if films.get(t, "20") != "20" or series.get(t, "30") != "30"]
-    dit("rien de masqué ni de verrouillé", [], interdits[:5])
-    dit("le reste est là", True, len(permis) >= 10)
-    dit("chaînes verrouillées absentes", [False, False], ["FR - Une FHD" in vus, "FR - Six FHD" in vus])
+    verifier("rien de masqué ni de verrouillé", [], interdits[:5])
+    verifier("le reste est là", True, len(permis) >= 10)
+    verifier("chaînes verrouillées absentes", [False, False], ["FR - Une FHD" in vus, "FR - Six FHD" in vus])
     shot("ou_caches", 0)
     fournisseur(muet=0)
     time.sleep(6)
     fermer_appli()
     regler(**{f"masquees_movie__{scope}": None, f"verrou_series__{scope}": None, f"verrou_live__{scope}": None, "code_parental": None})
-    dit("retour à la normale", True, rouvrir(60) is not None)
+    verifier("retour à la normale", True, rouvrir(60) is not None)
     time.sleep(10)
 
     # 3. Playlist de la veille : l'accueil et les chaînes tout de suite, la nouvelle version ensuite, sans relancer
@@ -203,27 +201,27 @@ def essai_ouverture():
     fournisseur(panne=1)
     s = rouvrir()
     print("playlist de la veille, fournisseur en panne :", s, "s", flush=True)
-    dit("fournisseur en panne : l'accueil est là", True, s is not None)
+    verifier("fournisseur en panne : l'accueil est là", True, s is not None)
     ouvrir("TV en direct", wait=2)
-    dit("fournisseur en panne : les chaînes aussi", True, vu("Une FHD", essais=4))
+    verifier("fournisseur en panne : les chaînes aussi", True, vu("Une FHD", essais=4))
     time.sleep(6)
-    dit("fournisseur en panne : pas de message d'erreur", False, vu("Impossible"))
+    verifier("fournisseur en panne : pas de message d'erreur", False, vu("Impossible"))
     shot("ou_panne", 0)
     fermer_appli()
     fournisseur(panne=0, refus=1)
     rouvrir()
     time.sleep(8)
     ouvrir("TV en direct", wait=2)
-    dit("abonnement refusé : la playlist enregistrée reste", True, vu("Une FHD", essais=4))
+    verifier("abonnement refusé : la playlist enregistrée reste", True, vu("Une FHD", essais=4))
     fermer_appli()
     rouvrir()
     ouvrir("TV en direct", wait=2)
-    dit("abonnement refusé : elle est toujours là ensuite", True, vu("Une FHD", essais=4))
+    verifier("abonnement refusé : elle est toujours là ensuite", True, vu("Une FHD", essais=4))
     vieillir()
     fournisseur(refus=0, ajout=1)
     s = rouvrir()
     print("playlist de la veille :", s, "s", flush=True)
-    dit("playlist de la veille : l'accueil est là", True, s is not None)
+    verifier("playlist de la veille : l'accueil est là", True, s is not None)
     ouvrir("Films", wait=2)
     neuf = False
     for _ in range(20):
@@ -231,8 +229,8 @@ def essai_ouverture():
             neuf = True
             break
         time.sleep(2)
-    dit("la nouvelle version remplace l'ancienne pendant qu'on regarde", True, neuf)
-    dit("fichiers à jour", True, 0 <= age() < 600)
+    verifier("la nouvelle version remplace l'ancienne pendant qu'on regarde", True, neuf)
+    verifier("fichiers à jour", True, 0 <= age() < 600)
     shot("ou_film_neuf", 0)
     fournisseur(ajout=0)
 
@@ -241,7 +239,7 @@ def essai_ouverture():
         time.sleep(5)
         fermer_appli()
         appli(cmd.format(f=f"{CACHE}/{scope}_accueil.bin"))
-        dit(f"accueil enregistré {cas}", True, rouvrir(40) is not None)
+        verifier(f"accueil enregistré {cas}", True, rouvrir(40) is not None)
         crashed()
 
     # 5. Deux playlists : chacune son accueil
@@ -264,12 +262,12 @@ def essai_ouverture():
         print(f"passage à la playlist {n} : {time.time() - t:.1f} s", flush=True)
         return find("Top 10") != []
 
-    dit("deuxième playlist", True, activer(2))
+    verifier("deuxième playlist", True, activer(2))
     time.sleep(12)
     shot("ou_playlist_2", 0)
-    dit("retour à la première", True, activer(1))
+    verifier("retour à la première", True, activer(1))
     shot("ou_playlist_1", 1)
     vus = titres_accueil(8)
-    dit("ses chaînes favorites", True, "FR - Une FHD" in vus)
+    verifier("ses chaînes favorites", True, "FR - Une FHD" in vus)
     sans_internet(False)
     crashed()
