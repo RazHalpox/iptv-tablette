@@ -147,12 +147,12 @@ class Repository(context: Context) {
     /**
      * La nouvelle version peut-elle se préparer pendant que l'ancienne est à l'écran ? Elles sont alors toutes les deux en
      * mémoire : avec une playlist géante, un petit boîtier n'y arriverait pas et l'appli se fermerait.
-     * Mesuré : jusqu'à six fois la taille des fichiers enregistrés ; et il faut garder de quoi lire une vidéo pendant ce temps.
+     * Mesuré : jusqu'à 4,7 fois la taille des fichiers enregistrés ; et il faut garder de quoi lire une vidéo pendant ce temps.
      * [crashed] : l'appli vient de se fermer toute seule ; si c'était pendant une mise à jour, on ne prend pas le risque.
      */
     fun roomForBoth(c: PlaylistConfig, crashed: Boolean): Boolean =
         !(crashed && updateMark(c).exists()) &&
-            (storeFile(c).length() + epgFile(c).length()) * 6 + 150_000_000L < Runtime.getRuntime().maxMemory()
+            (storeFile(c).length() + epgFile(c).length()) * 5 + 150_000_000L < Runtime.getRuntime().maxMemory()
 
     /** [outdated] : des listes plus récentes ont été téléchargées, il reste à les décoder (appli fermée au mauvais moment). */
     class Stored(val catalog: Catalog, val outdated: Boolean)
