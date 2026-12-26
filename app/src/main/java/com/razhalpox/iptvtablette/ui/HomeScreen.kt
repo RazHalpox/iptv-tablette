@@ -82,6 +82,7 @@ fun HomeScreen(vm: AppViewModel) {
         NoCatalog(vm)
         return
     }
+    remember { com.razhalpox.iptvtablette.data.Chrono.mark("accueil : première composition"); 0 }
     val k = listOf(vm.catalog, vm.favorites, vm.catOrders, vm.catHidden, vm.catLocked, vm.parentalUnlocked, vm.parentalPin, vm.channelPrefs)
     val trendM = remember(k, vm.trendMovies) { vm.visibleTrendMovies() }
     val trendS = remember(k, vm.trendSeries) { vm.visibleTrendSeries() }
@@ -95,6 +96,7 @@ fun HomeScreen(vm: AppViewModel) {
     val movieCats = remember(k) { vm.orderedCategories(TYPE_MOVIE, false).take(5).map { it to vm.moviesFor(it.id).take(24) } }
     val seriesCats = remember(k) { vm.orderedCategories(TYPE_SERIES, false).take(4).map { it to vm.seriesFor(it.id).take(24) } }
     val cont = vm.continueForCurrent()
+    remember(k) { com.razhalpox.iptvtablette.data.Chrono.mark("accueil : listes calculées"); 0 }
     var removing by remember { mutableStateOf<ContinueItem?>(null) }
 
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 40.dp)) {
@@ -290,6 +292,11 @@ private fun buildHero(vm: AppViewModel, trendM: List<Pair<com.razhalpox.iptvtabl
 private fun HeroBanner(vm: AppViewModel, hero: List<HeroItem>) {
     val heroFocus = remember { androidx.compose.ui.focus.FocusRequester() }
     FocusContentOnOk(vm, heroFocus)
+    LaunchedEffect(Unit) {
+        androidx.compose.runtime.withFrameNanos { }
+        androidx.compose.runtime.withFrameNanos { }
+        com.razhalpox.iptvtablette.data.Chrono.mark("bandeau affiché")
+    }
     var idx by rememberSaveable { mutableIntStateOf(0) }
     val i = idx.coerceIn(0, hero.lastIndex)
     LaunchedEffect(hero.size) { hero.forEach { h -> if (h.backdrop == null) h.movie?.let { vm.ensureHeroInfo(it) } } }
@@ -320,6 +327,7 @@ private fun HeroBanner(vm: AppViewModel, hero: List<HeroItem>) {
                     AsyncImage(
                         model = h.backdrop, contentDescription = null, contentScale = ContentScale.Crop,
                         modifier = Modifier.fillMaxSize(),
+                        onSuccess = { com.razhalpox.iptvtablette.data.Chrono.mark("image du bandeau (${it.result.dataSource})") },
                     )
                 } else {
                     // Pas d'image de fond : l'affiche floutée en fond, et nette à droite

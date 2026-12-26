@@ -826,7 +826,9 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                     val acc = try { repo.checkAccount(c) } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (_: Exception) { null }
                     if (gen == loadGeneration && acc != null) account = acc
                 }
+                com.razhalpox.iptvtablette.data.Chrono.mark("compte vérifié")
                 val cat = repo.loadCatalog(c, force) { if (gen == loadGeneration) loadingMessage = it }
+                com.razhalpox.iptvtablette.data.Chrono.mark("playlist lue : ${cat.channels.size} chaînes, ${cat.movies.size} films, ${cat.series.size} séries")
                 if (gen != loadGeneration) return@launch
                 setCatalog(cat)
                 if (startOnLastChannel && !startedOnLastChannel && stack.size == 1) {
@@ -904,6 +906,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             epgLoading = false
             now = System.currentTimeMillis()
             epgUpdatedAt = repo.epgFileTime(c)
+            com.razhalpox.iptvtablette.data.Chrono.mark("guide chargé : ${epg.size} chaînes")
         }
     }
 
@@ -1142,6 +1145,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             }
         }
         catalog = cat
+        com.razhalpox.iptvtablette.data.Chrono.mark("playlist prête")
         loadTrending()
         openPendingChannel()
     }
@@ -1839,6 +1843,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         val st = async { cat.series.filter { it.tmdbId > 0 }.groupBy { it.tmdbId } }
         movieTitleIndex = m.await(); seriesTitleIndex = s.await(); movieTmdbIndex = mt.await(); seriesTmdbIndex = st.await()
         indexedCatalog = cat
+        com.razhalpox.iptvtablette.data.Chrono.mark("titres indexés")
     }
 
     private var movieTitleIndex: Map<String, List<Movie>> = emptyMap()
@@ -1870,6 +1875,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         trendJob = viewModelScope.launch {
             // Lancement : l'accueil du dernier lancement s'affiche tout de suite, la mise à jour se fait derrière
             val restored = !sameCatalog(indexedCatalog, cat) && restoreHomeSnapshot(cat)
+            com.razhalpox.iptvtablette.data.Chrono.mark("accueil du dernier lancement : $restored")
             if (restored) trendLoading = false
             else launch { delay(1500); trendLoading = false } // jamais plus d'1,5 s d'attente à l'écran
             try {
@@ -1916,6 +1922,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 throw e
             } catch (_: Exception) {
             }
+            com.razhalpox.iptvtablette.data.Chrono.mark("rangées recalculées")
             if (sameCatalog(catalog, cat)) saveHomeSnapshot()
         }
     }

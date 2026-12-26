@@ -1507,12 +1507,15 @@ def sauts():
 
 
 NOUVEAUTES = {"confort", "chaines", "sauvegarde", "enreg", "multi", "demarrage"}
-exec(compile(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "nouveautes.py")).read(), "nouveautes.py", "exec"))
+for _f in ("nouveautes.py", "vitesse.py"):
+    exec(compile(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), _f)).read(), _f, "exec"))
 
 adb("wait-for-device")
 start()
 try:
-    if PARTS == ["maj"]:
+    if "vitesse" in PARTS:
+        essai_vitesse()
+    elif PARTS == ["maj"]:
         maj()
     elif PARTS == ["migration"]:
         essai_migration()

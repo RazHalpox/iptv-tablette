@@ -29,6 +29,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        com.razhalpox.iptvtablette.data.Chrono.mark("activité créée")
         com.razhalpox.iptvtablette.data.CrashGuard.install(this)
         // Téléphone : navigation à la verticale (le lecteur passe en paysage tout seul)
         if (com.razhalpox.iptvtablette.ui.isPhoneDevice(this)) {
@@ -45,6 +46,7 @@ class MainActivity : ComponentActivity() {
         // Nouvelles versions : surveillées tant que l'appli est à l'écran
         lifecycleScope.launch { repeatOnLifecycle(Lifecycle.State.STARTED) { model.watchUpdates() } }
         Autostart.updateWakeWatch(this)
+        com.razhalpox.iptvtablette.data.Chrono.mark("activité prête")
         setContent {
             AppTheme {
                 val vm: AppViewModel = viewModel()
