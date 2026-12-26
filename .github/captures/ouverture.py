@@ -164,8 +164,18 @@ def essai_ouverture():
     shot("ou_tv", 1)
 
     # 2. Catégories masquées ou verrouillées depuis : l'accueil enregistré ne doit rien en montrer
-    films = {r["name"]: r["category_id"] for r in liste("get_vod_streams")}
-    series = {r["name"]: r["category_id"] for r in liste("get_series")}
+    def categories(l):
+        out = {}
+        for r in l:
+            out.setdefault(r["name"], set()).add(r["category_id"])
+        return out
+
+    # Deux films peuvent porter le même nom (« Le Grinch » de 2000 et celui de 2018) : caché seulement s'ils le sont tous
+    films, series = categories(liste("get_vod_streams")), categories(liste("get_series"))
+
+    def cache(t):
+        return films.get(t) == {"20"} or series.get(t) == {"30"}
+
     time.sleep(8)
     fermer_appli()
     regler(**{f"masquees_movie__{scope}": {"20"}, f"verrou_series__{scope}": {"30"}, f"verrou_live__{scope}": {"1"}, "code_parental": "4321"})
@@ -173,8 +183,9 @@ def essai_ouverture():
     fournisseur(muet=1)
     verifier("accueil affiché avec des catégories cachées", True, rouvrir() is not None)
     vus = titres_accueil()
-    interdits = [t for t in vus if films.get(t) == "20" or series.get(t) == "30"]
-    permis = [t for t in vus if films.get(t, "20") != "20" or series.get(t, "30") != "30"]
+    interdits = [t for t in vus if cache(t)]
+    permis = [t for t in vus if (t in films or t in series) and not cache(t)]
+    print("noms portés par plusieurs films :", {t: sorted(films[t]) for t in vus if len(films.get(t, ())) > 1}, flush=True)
     verifier("rien de masqué ni de verrouillé", [], interdits[:5])
     verifier("le reste est là", True, len(permis) >= 10)
     verifier("chaînes verrouillées absentes", [False, False], ["FR - Une FHD" in vus, "FR - Six FHD" in vus])
@@ -254,6 +265,11 @@ def essai_ouverture():
 
     def activer(n):
         reglages("Listes de lecture")
+        if TV:
+            where(f"listes de lecture, vers la playlist {n}")
+            shot(f"ou_listes_{n}", 0)
+            key("up", "up", "up", "up", wait=0.4)
+            where("après quatre fois ▲")
         choisir("Activer", exact=True, wait=1)
         t = time.time()
         ouvrir("Accueil", wait=0)
