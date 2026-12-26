@@ -104,56 +104,6 @@ object TrendCache {
     }
 }
 
-/** Ce que l'accueil affichait au dernier lancement : remis à l'écran tout de suite, puis rafraîchi en arrière-plan. */
-class HomeSnapshot(
-    val movies: List<Pair<TrendItem, String>>,
-    val series: List<Pair<TrendItem, String>>,
-    val rows: List<Triple<String, String, List<Pair<TrendItem, String>>>>,
-    val because: List<Triple<String, String, List<Pair<TrendItem, String>>>>,
-)
-
-object HomeSnapshotStore {
-    private fun item(t: TrendItem, k: String) = org.json.JSONObject()
-        .put("id", t.tmdbId).put("tv", t.isTv).put("t", t.title).put("o", t.originalTitle)
-        .put("y", t.year).put("d", t.overview).put("b", t.backdrop ?: "").put("p", t.poster ?: "").put("r", t.rating).put("k", k)
-
-    private fun of(j: org.json.JSONObject) = TrendItem(
-        j.optInt("id"), j.optBoolean("tv"), j.optString("t"), j.optString("o"), j.optString("y"), j.optString("d"),
-        j.optString("b").ifBlank { null }, j.optString("p").ifBlank { null }, j.optDouble("r", 0.0),
-    ) to j.optString("k")
-
-    private fun arr(l: List<Pair<TrendItem, String>>) = org.json.JSONArray().apply { l.forEach { (t, k) -> put(item(t, k)) } }
-    private fun list(a: org.json.JSONArray?) = if (a == null) emptyList() else (0 until a.length()).map { of(a.getJSONObject(it)) }
-    private fun rowsArr(r: List<Triple<String, String, List<Pair<TrendItem, String>>>>) = org.json.JSONArray().apply {
-        r.forEach { (id, title, e) -> put(org.json.JSONObject().put("id", id).put("title", title).put("e", arr(e))) }
-    }
-    private fun rowsOf(a: org.json.JSONArray?) = if (a == null) emptyList() else (0 until a.length()).map {
-        val o = a.getJSONObject(it)
-        Triple(o.optString("id"), o.optString("title"), list(o.optJSONArray("e")))
-    }
-
-    fun save(file: java.io.File, s: HomeSnapshot) {
-        try {
-            val tmp = java.io.File(file.path + ".tmp")
-            tmp.writeText(
-                org.json.JSONObject().put("m", arr(s.movies)).put("s", arr(s.series))
-                    .put("rows", rowsArr(s.rows)).put("because", rowsArr(s.because)).toString()
-            )
-            tmp.renameTo(file)
-        } catch (_: Exception) {
-        }
-    }
-
-    fun load(file: java.io.File): HomeSnapshot? = try {
-        if (!file.exists()) null else {
-            val o = org.json.JSONObject(file.readText())
-            HomeSnapshot(list(o.optJSONArray("m")), list(o.optJSONArray("s")), rowsOf(o.optJSONArray("rows")), rowsOf(o.optJSONArray("because")))
-        }
-    } catch (_: Exception) {
-        null
-    }
-}
-
 /** Tendances mondiales de la semaine (The Movie Database), en français. */
 object Tmdb {
     private const val IMG = "https://image.tmdb.org/t/p/"
@@ -289,21 +239,108 @@ object Tmdb {
 
     // ---------- Rapprochement avec le catalogue du fournisseur ----------
 
-    private val marks = Regex("\\p{Mn}+")
-    private val nonAlnum = Regex("[^a-z0-9]+")
     private val prefix = Regex("^\\s*(?:[|\\[(]\\s*[A-Za-z]{2,4}\\s*[|\\])]|[A-Z]{2,4}\\s+-\\s|[A-Z]{2,4}\\s*\\|)\\s*")
-    private val tags = Regex("\\b(4k|uhd|fhd|hd|sd|hdr|multi|vostfr|vost|vff|vfq|vf|vo|1080p|720p|2160p|x264|x265|hevc|h264|h265|dolby|atmos|remux|bluray|web ?dl|webrip|imax)\\b")
     private val yearRx = Regex("(?:\\(|\\[|\\s)((?:19|20)\\d{2})(?:\\)|\\]|\\s|$)")
 
-    /** Titre simplifié : sans préfixe de pays, sans année, sans « 4K/MULTI… », sans accents ni ponctuation. */
+    private val tags = (
+        "4k uhd fhd hd sd hdr multi vostfr vost vff vfq vf vo 1080p 720p 2160p x264 x265 hevc h264 h265 dolby atmos remux bluray webdl webrip imax"
+        ).split(' ').toSet()
+
+    /** Lettres accentuées courantes (U+0080 à U+024F) sans leur accent ; null : ce n'est pas une lettre latine. */
+    private val latin: Array<String?> = Array(0x250 - 0x80) { plain((it + 0x80).toChar()) }
+
+    private fun plain(c: Char): String? {
+        val t = Normalizer.normalize(c.toString().lowercase(), Normalizer.Form.NFD).filter { it.category != CharCategory.NON_SPACING_MARK }.replace("œ", "oe")
+        return if (t.isEmpty()) "" else t.filter { it in 'a'..'z' || it in '0'..'9' }.ifEmpty { null }
+    }
+
+    private fun isSpace(c: Char) = c == ' ' || c in '\t'..'\r' || (c.code > 127 && Character.isSpaceChar(c))
+
+    /**
+     * Titre simplifié : sans préfixe de pays, sans année, sans « 4K/MULTI… », sans accents ni ponctuation.
+     *
+     * Écrit lettre par lettre : cette fonction passe sur tous les titres de la playlist (souvent plus de 50 000), et les
+     * expressions régulières d'avant occupaient le processeur plusieurs secondes à chaque lancement.
+     */
     fun norm(s: String): String {
-        var t = s.replace(prefix, "")
-        t = t.replace(yearRx, " ")
-        t = Normalizer.normalize(t.lowercase(), Normalizer.Form.NFD).replace(marks, "")
-        t = t.replace('&', ' ').replace("œ", "oe")
-        t = t.replace(tags, " ")
-        t = t.replace(nonAlnum, " ").trim()
-        return t
+        val n = s.length
+        val out = StringBuilder(n + 4)
+        var word = 0 // début du mot en cours dans [out]
+        fun endWord() {
+            val size = out.length - word
+            if (size == 0) return
+            if (size in 2..6) {
+                val w = out.substring(word)
+                if (w in tags) {
+                    out.setLength(word)
+                    return
+                }
+                if (w == "dl" && out.endsWith("web dl") && (word == 4 || out[word - 5] == ' ')) { // « WEB DL », « WEB-DL »
+                    out.setLength(word - 4)
+                    word -= 4
+                    return
+                }
+            }
+            out.append(' ')
+            word = out.length
+        }
+        var i = afterPrefix(s)
+        while (i < n) {
+            val c = s[i]
+            // Année entre parenthèses, crochets ou espaces
+            if (i + 4 < n && (c == '(' || c == '[' || isSpace(c)) && isYear(s, i + 1) && (i + 5 == n || s[i + 5].let { it == ')' || it == ']' || isSpace(it) })) {
+                endWord()
+                i += 6
+                continue
+            }
+            when {
+                c in 'a'..'z' || c in '0'..'9' -> out.append(c)
+                c in 'A'..'Z' -> out.append(c + 32)
+                c.code < 128 -> endWord()
+                else -> {
+                    val t = when (c) {
+                        in '\u0080'..'\u024f' -> latin[c.code - 0x80]
+                        in '\u0300'..'\u036f' -> "" // accent écrit à part
+                        in '\u1e00'..'\u1eff' -> plain(c)
+                        else -> null
+                    }
+                    if (t == null) endWord() else out.append(t)
+                }
+            }
+            i++
+        }
+        endWord()
+        if (out.isNotEmpty()) out.setLength(out.length - 1)
+        return out.toString()
+    }
+
+    private fun isYear(s: String, i: Int) =
+        (s[i] == '1' && s[i + 1] == '9' || s[i] == '2' && s[i + 1] == '0') && s[i + 2] in '0'..'9' && s[i + 3] in '0'..'9'
+
+    /** Fin du préfixe du fournisseur (« |FR| », « FR - », « FR| ») ; 0 s'il n'y en a pas. Même règle que [prefix]. */
+    private fun afterPrefix(s: String): Int {
+        val n = s.length
+        var i = 0
+        fun spaces() { while (i < n && isSpace(s[i])) i++ }
+        spaces()
+        if (i == n) return 0
+        val open = s[i] == '|' || s[i] == '[' || s[i] == '('
+        if (open) {
+            i++
+            spaces()
+        }
+        val from = i
+        while (i < n && (s[i] in 'A'..'Z' || open && s[i] in 'a'..'z')) i++
+        val end = i
+        if (end - from !in 2..4) return 0
+        spaces()
+        if (i == n) return 0
+        val ok = if (open) s[i] == '|' || s[i] == ']' || s[i] == ')'
+        else s[i] == '|' || s[i] == '-' && i > end && i + 1 < n && isSpace(s[i + 1])
+        if (!ok) return 0
+        i++
+        spaces()
+        return i
     }
 
     fun yearOf(s: String): String? = yearRx.find(s)?.groupValues?.get(1)

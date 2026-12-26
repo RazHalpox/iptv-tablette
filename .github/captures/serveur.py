@@ -10,6 +10,7 @@ import os
 import random
 import re
 import sys
+import threading
 import time
 import urllib.parse
 import urllib.request
@@ -22,10 +23,10 @@ PORT = 8080
 random.seed(7)
 
 
-def tmdb(path, page=1):
+def tmdb(path, page=1, extra=""):
     if not KEY:
         return []
-    url = f"https://api.themoviedb.org/3/{path}?language=fr-FR&page={page}"
+    url = f"https://api.themoviedb.org/3/{path}?language=fr-FR&page={page}{extra}"
     head = {"Accept": "application/json"}
     if len(KEY) > 40:
         head["Authorization"] = "Bearer " + KEY
@@ -228,6 +229,132 @@ def series_info(sid):
     }, "episodes": eps}
 
 
+# ---------- Grosse playlist (mesures de vitesse) ----------
+# Utilisateur « gros » : 15 000 chaînes, 60 000 films, 15 000 séries. « lent » : la même, chez un fournisseur qui répond
+# en 1,5 s et envoie 4 Mo/s.
+N_CH, N_VOD, N_SER = 15000, 60000, 15000
+MOTS = ("Le La Les Un Une Des Dernier Dernière Grand Petite Nuit Jour Ombre Lumière Secret Maison Route Océan Montagne Rivière Guerre Paix Amour Haine Voyage Retour "
+        "Mystère Château Roi Reine Prince Voleur Enquête Crime Justice Vengeance Destin Rêve Cauchemar Fantôme Vampire Loup Dragon Étoile Planète Galaxie Robot Machine "
+        "Temps Hiver Été Printemps Automne Neige Feu Glace Sang Or Argent Diamant Trésor Pirate Soldat Général Docteur Professeur Élève École Famille Frère Sœur Père Mère "
+        "Enfant Ami Ennemi Étranger Inconnu Silence Bruit Musique Danse Chanson Livre Lettre Porte Fenêtre Clé Prison Évasion Course Chute Vertige Tempête Désert Forêt "
+        "Jungle Île Port Train Avion Moto Voiture The Of And Night Day Lost Dark Light City Blood House Road Last First Black White Red Blue Girl Boy Man Woman").split()
+
+
+def titre(rnd):
+    return " ".join(rnd.choice(MOTS) for _ in range(rnd.choice([2, 2, 3, 3, 4, 5])))
+
+
+class Gros:
+    fait, verrou = {}, threading.Lock()
+
+    @classmethod
+    def donne(cls, quoi):
+        with cls.verrou:
+            if quoi not in cls.fait:
+                t = time.time()
+                v = getattr(cls, quoi)()
+                cls.fait[quoi] = v if isinstance(v, bytes) else json.dumps(v, ensure_ascii=False).encode()
+                print(f"grosse playlist : {quoi}, {len(cls.fait[quoi]) // 1024} Ko en {time.time() - t:.1f} s", flush=True)
+            return cls.fait[quoi]
+
+    @staticmethod
+    def cats_live():
+        return [{"category_id": str(c), "category_name": f"{p}| CATÉGORIE {c}", "parent_id": 0} for c, p in ((c, "FR UK DE ES IT PT AR TR".split()[c % 8]) for c in range(1, 301))]
+
+    @staticmethod
+    def cats_vod():
+        return [{"category_id": i, "category_name": n, "parent_id": 0} for i, n in VOD_CATS] + \
+            [{"category_id": str(c), "category_name": f"FR| FILMS {c}", "parent_id": 0} for c in range(100, 250)]
+
+    @staticmethod
+    def cats_ser():
+        return [{"category_id": i, "category_name": n, "parent_id": 0} for i, n in SER_CATS] + \
+            [{"category_id": str(c), "category_name": f"FR| SÉRIES {c}", "parent_id": 0} for c in range(300, 380)]
+
+    @staticmethod
+    def live():
+        rnd = random.Random(1)
+        return [{
+            "num": i, "name": f"FR| {titre(rnd).upper()} {rnd.choice(['FHD', 'HD', '4K', 'SD', 'HEVC'])}", "stream_type": "live", "stream_id": 100000 + i,
+            "stream_icon": f"http://10.0.2.2:{PORT}/logo/{i}.png", "epg_channel_id": f"g{i}.fr" if i <= 1000 else None, "added": "1700000000", "custom_sid": "",
+            "tv_archive": 0, "direct_source": "", "tv_archive_duration": 0, "category_id": str(1 + i % 300), "category_ids": [1 + i % 300], "thumbnail": "",
+        } for i in range(1, N_CH * ETAT["fois"] + 1 + ETAT["ajout"])]
+
+    @staticmethod
+    def vod():
+        rnd = random.Random(2)
+        connus = {m["tmdb"]: m for m in MOVIES}
+        # Ce que TMDB propose par genre et en sorties récentes : un vrai fournisseur en a l'essentiel
+        for x in [f"&sort_by=popularity.desc&vote_count.gte=200&with_genres={g}" for g in (28, 35, 16, 53, 878, 27)] + ["&sort_by=popularity.desc&vote_count.gte=20&primary_release_date.gte=" + time.strftime("%Y-%m-%d", time.gmtime(time.time() - 180 * 86400))]:
+            for page in (1, 2, 3):
+                for f in tmdb("discover/movie", page, x):
+                    if f.get("poster_path") and str(f["id"]) not in connus:
+                        k = len(connus)
+                        connus[str(f["id"])] = {
+                            "num": k, "name": vod_name(f, k), "stream_id": 20000 + k, "stream_icon": IMG + "w342" + f["poster_path"], "rating": str(round(f.get("vote_average", 0), 1)),
+                            "added": str(int(time.time()) - k * 9000), "category_id": VOD_CATS[k % 5][0], "container_extension": "mkv", "tmdb": str(f["id"])}
+        out = [FILM_NEUF] * ETAT["ajout"] + list(connus.values())
+        for i in range(N_VOD * ETAT["fois"] - len(out)):
+            t, y = titre(rnd), rnd.randint(1960, 2026)
+            out.append({
+                "num": i, "name": [f"|FR| {t} (MULTI)", f"{t} ({y})", f"FR - {t} ({y}) 4K", f"|FR| {t} [VOSTFR]"][i % 4], "title": t, "year": str(y), "stream_type": "movie", "stream_id": 200000 + i,
+                "stream_icon": f"http://10.0.2.2:{PORT}/logo/{i % 5000}.png", "rating": str(rnd.randint(30, 90) / 10), "rating_5based": 3.4, "added": str(1500000000 + i * 3000),
+                "category_id": str(100 + i % 150), "category_ids": [100 + i % 150], "container_extension": "mkv", "custom_sid": "", "direct_source": "", "tmdb": str(900000 + i) if i % 2 else "",
+            })
+        return out
+
+    @staticmethod
+    def series():
+        rnd = random.Random(3)
+        connues = {x["tmdb"]: x for x in SERIES}
+        for x in [f"&sort_by=popularity.desc&vote_count.gte=100&with_genres={g}" for g in (80, 35, 10765)] + ["&sort_by=popularity.desc&vote_count.gte=10&first_air_date.gte=" + time.strftime("%Y-%m-%d", time.gmtime(time.time() - 365 * 86400))]:
+            for page in (1, 2, 3):
+                for f in tmdb("discover/tv", page, x):
+                    if f.get("poster_path") and str(f["id"]) not in connues:
+                        k = len(connues)
+                        connues[str(f["id"])] = {
+                            "num": k, "name": f"|FR| {f.get('name', '?')} (MULTI)", "series_id": 30000 + k, "cover": IMG + "w342" + f["poster_path"], "plot": f.get("overview", ""),
+                            "rating": str(round(f.get("vote_average", 0), 1)), "category_id": SER_CATS[k % 3][0], "last_modified": str(int(time.time()) - k * 9000),
+                            "releaseDate": f.get("first_air_date", ""), "tmdb": str(f["id"])}
+        out = list(connues.values())
+        for i in range(N_SER * ETAT["fois"] - len(out) + ETAT["ajout"]):
+            t, y = titre(rnd), rnd.randint(1980, 2026)
+            out.append({
+                "num": i, "name": f"|FR| {t} (MULTI)", "title": t, "year": str(y), "series_id": 400000 + i, "cover": f"http://10.0.2.2:{PORT}/logo/{i % 5000}.png",
+                "plot": f"{t}. " + " ".join(rnd.choice(MOTS).lower() for _ in range(45)) + ".", "cast": "Actrice Une, Acteur Deux, Acteur Trois, Actrice Quatre", "director": "", "genre": "Drame",
+                "releaseDate": f"{y}-03-01", "release_date": f"{y}-03-01", "last_modified": str(1500000000 + i * 9000), "rating": "7", "rating_5based": 3.5,
+                "backdrop_path": [f"http://10.0.2.2:{PORT}/logo/{i % 5000}.png"], "youtube_trailer": "", "episode_run_time": "45", "category_id": str(300 + i % 80), "category_ids": [300 + i % 80],
+            })
+        return out
+
+    @staticmethod
+    def guide():
+        rnd = random.Random(4)
+        now = int(time.time())
+        fmt = lambda t: time.strftime("%Y%m%d%H%M%S +0000", time.gmtime(t))
+        out = ['<?xml version="1.0" encoding="UTF-8"?><tv>'] + [f'<channel id="g{i}.fr"><display-name>Chaîne {i}</display-name></channel>' for i in range(1, 1001)]
+        for i in range(1, 1001):
+            t = (now - 2 * 86400) // 3600 * 3600
+            while t < now + 3 * 86400:
+                d = rnd.choice([1800, 3600, 5400])
+                x = titre(rnd)
+                out.append(f'<programme start="{fmt(t)}" stop="{fmt(t + d)}" channel="g{i}.fr"><title>{x}</title><desc>{x}. Un programme inventé, avec un résumé de longueur ordinaire pour la mesure.</desc></programme>')
+                t += d
+        return "\n".join(out + ["</tv>"]).encode()
+
+
+GROS_LISTES = {"get_live_categories": "cats_live", "get_live_streams": "live", "get_vod_categories": "cats_vod", "get_vod_streams": "vod",
+               "get_series_categories": "cats_ser", "get_series": "series"}
+
+
+# Comportement du fournisseur, changé pendant un essai : /essai?muet=1 (ne répond plus), panne=1 (erreur 503), refus=1 (abonnement
+# expiré : il répond, mais sans aucune liste), ajout=1 (un film de plus). 0 pour revenir à la normale.
+# fois=3 : grosse playlist trois fois plus longue (ajout=1 y ajoute aussi une chaîne et une série ; à donner en même temps).
+ETAT = {"muet": 0, "panne": 0, "refus": 0, "ajout": 0, "fois": 1}
+FILM_NEUF = {"num": 0, "name": "|FR| Zz Film tout neuf (MULTI)", "stream_id": 5999, "stream_icon": f"http://10.0.2.2:{PORT}/logo/3.png", "rating": "8.1",
+             "added": str(int(time.time()) + 3600), "category_id": "20", "container_extension": "mkv", "tmdb": ""}
+
+
 class H(BaseHTTPRequestHandler):
     protocol_version = "HTTP/1.1"
 
@@ -242,6 +369,17 @@ class H(BaseHTTPRequestHandler):
         self.send_header("Content-Length", str(len(body)))
         self.end_headers()
         self.wfile.write(body)
+
+    def send_slow(self, body, ctype, debit):
+        """Envoi à débit limité (octets par seconde)."""
+        self.send_response(200)
+        self.send_header("Content-Type", ctype)
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        pas = 128 * 1024
+        for i in range(0, len(body), pas):
+            self.wfile.write(body[i:i + pas])
+            time.sleep(pas / debit)
 
     def file(self, path, ctype):
         size = os.path.getsize(path)
@@ -302,6 +440,31 @@ class H(BaseHTTPRequestHandler):
         try:
             u = urllib.parse.urlparse(self.path)
             q = dict(urllib.parse.parse_qsl(u.query))
+            user = q.get("username")
+            if u.path == "/essai":
+                ETAT.update({k: int(v) for k, v in q.items()})
+                if "fois" in q:
+                    Gros.fait.clear()
+                print("fournisseur :", ETAT, flush=True)
+                return self.send(ETAT)
+            if u.path in ("/player_api.php", "/xmltv.php"):
+                for _ in range(600):
+                    if not ETAT["muet"]:
+                        break
+                    time.sleep(0.5)
+                if ETAT["panne"]:
+                    return self.send(b"", "text/plain", 503)
+                if ETAT["refus"]:
+                    return self.send({"user_info": {"auth": 0}})
+            if user in ("gros", "lent") and u.path in ("/player_api.php", "/xmltv.php"):
+                print(f"{time.time():.3f}", user, q.get("action") or u.path, flush=True)
+                if user == "lent":
+                    time.sleep(1.5)
+                quoi = "guide" if u.path == "/xmltv.php" else GROS_LISTES.get(q.get("action", ""))
+                if quoi:
+                    body = Gros.donne(quoi)
+                    ctype = "application/xml" if quoi == "guide" else "application/json"
+                    return self.send_slow(body, ctype, 4_000_000) if user == "lent" else self.send(body, ctype)
             if u.path == "/player_api.php":
                 a = q.get("action", "")
                 if q.get("password") != "secret":
@@ -317,7 +480,7 @@ class H(BaseHTTPRequestHandler):
                 if a == "get_vod_categories":
                     return self.send(cats(VOD_CATS))
                 if a == "get_vod_streams":
-                    return self.send(MOVIES)
+                    return self.send([FILM_NEUF] * ETAT["ajout"] + MOVIES)
                 if a == "get_series_categories":
                     return self.send(cats(SER_CATS))
                 if a == "get_series":

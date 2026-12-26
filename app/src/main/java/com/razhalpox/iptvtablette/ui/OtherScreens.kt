@@ -50,6 +50,10 @@ private fun SectionTitle(text: String) {
 
 @Composable
 fun FavoritesScreen(vm: AppViewModel) {
+    if (vm.catalog == null) {
+        NoCatalog(vm)
+        return
+    }
     val k = listOf(vm.catalog, vm.favorites, vm.catLocked, vm.parentalUnlocked, vm.parentalPin, vm.channelPrefs)
     var chMenu by remember { mutableStateOf<com.razhalpox.iptvtablette.data.Channel?>(null) }
     chMenu?.let { ChannelActionsDialog(vm, it) { chMenu = null } }

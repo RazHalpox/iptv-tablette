@@ -1506,13 +1506,18 @@ def sauts():
     crashed()
 
 
-NOUVEAUTES = {"confort", "chaines", "sauvegarde", "enreg", "multi", "demarrage"}
-exec(compile(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "nouveautes.py")).read(), "nouveautes.py", "exec"))
+NOUVEAUTES = {"confort", "chaines", "sauvegarde", "enreg", "multi", "demarrage", "ouverture"}
+for _f in ("nouveautes.py", "vitesse.py", "ouverture.py", "memoire.py"):
+    exec(compile(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), _f)).read(), _f, "exec"))
 
 adb("wait-for-device")
 start()
 try:
-    if PARTS == ["maj"]:
+    if "vitesse" in PARTS:
+        essai_vitesse()
+    elif "memoire" in PARTS:
+        essai_memoire()
+    elif PARTS == ["maj"]:
         maj()
     elif PARTS == ["migration"]:
         essai_migration()
@@ -1522,6 +1527,8 @@ try:
         essai_champ()
     elif PARTS == ["message"]:
         essai_message()
+    elif PARTS == ["reprise"]:
+        essai_reprise()
     elif PARTS == ["appui"]:
         tele_connexion()
         essai_appui()

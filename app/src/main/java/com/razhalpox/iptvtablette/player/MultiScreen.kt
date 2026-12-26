@@ -372,7 +372,7 @@ private fun ChannelPicker(vm: AppViewModel, title: String, warning: String?, onP
     val categories = remember(vm.catalog) { vm.liveCategories() }
     var cat by remember { mutableStateOf(vm.liveCategory.takeIf { id -> categories.any { it.id == id } } ?: categories.firstOrNull()?.id ?: CAT_ALL) }
     var query by remember { mutableStateOf("") }
-    val channels = remember(cat, query) { if (query.trim().length >= 2) vm.findChannels(query) else vm.channelsFor(cat) }
+    val channels = remember(vm.catalog, cat, query) { if (query.trim().length >= 2) vm.findChannels(query) else vm.channelsFor(cat) }
     val phone = LocalIsPhone.current
     Box(Modifier.fillMaxSize()) {
         Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.35f)).pointerInput(Unit) { detectTapGestures { onClose() } })

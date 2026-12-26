@@ -18,13 +18,18 @@ object EpgStore {
     private const val MAX_AGE = 12 * 3600_000L
 
     /** Le guide enregistré, s'il vient du même fichier XMLTV, pour les mêmes chaînes, et a moins de 12 h. */
-    fun readIfFresh(file: File, xmlTime: Long, signature: Int): Map<String, List<Programme>>? {
+    fun readIfFresh(file: File, xmlTime: Long, signature: Int): Map<String, List<Programme>>? =
+        read(file) { time, sig, made -> time == xmlTime && sig == signature && System.currentTimeMillis() - made <= MAX_AGE }
+
+    /** Le guide enregistré, même ancien : il sert en attendant le nouveau. */
+    fun read(file: File): Map<String, List<Programme>>? = read(file) { _, _, _ -> true }
+
+    private inline fun read(file: File, accept: (xmlTime: Long, signature: Int, made: Long) -> Boolean): Map<String, List<Programme>>? {
         if (!file.exists() || file.length() == 0L) return null
         return try {
-            DataInputStream(BufferedInputStream(FileInputStream(file), 256 * 1024)).use { i ->
+            Chrono.step("guide lu") { DataInputStream(BufferedInputStream(FileInputStream(file), 256 * 1024)).use { i ->
                 if (i.readInt() != MAGIC) return null
-                if (i.readLong() != xmlTime || i.readInt() != signature) return null
-                if (System.currentTimeMillis() - i.readLong() > MAX_AGE) return null
+                if (!accept(i.readLong(), i.readInt(), i.readLong())) return null
                 val n = i.readInt()
                 val map = HashMap<String, List<Programme>>(n * 2)
                 repeat(n) {
@@ -35,7 +40,7 @@ object EpgStore {
                     map[key] = list
                 }
                 map
-            }
+            } }
         } catch (e: Exception) {
             null
         }

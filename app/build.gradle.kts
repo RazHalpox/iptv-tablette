@@ -22,6 +22,8 @@ android {
         buildConfigField("String", "TMDB_KEY", "\"${System.getenv("TMDB_KEY") ?: ""}\"")
         // Version d'essai : minutages de génériques fournis par le faux fournisseur (vide dans la version publiée)
         buildConfigField("String", "INTRO_TEST", if (captures) "\"http://10.0.2.2:8080\"" else "\"\"")
+        // Version d'essai : le lancement est chronométré dans le journal d'Android
+        buildConfigField("boolean", "ESSAI", "$captures")
         // Version affichée : celle de version.txt (ex. « 1.0 »), plus le numéro de compilation
         val base = rootProject.file("version.txt").takeIf { it.exists() }?.readText()?.trim()?.ifBlank { null } ?: "1.0"
         versionName = "$base · build $runNumber"
@@ -46,7 +48,7 @@ android {
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
-            signingConfig = signingConfigs.getByName("perso")
+            signingConfig = signingConfigs.getByName(if (captures) "debug" else "perso")
         }
         debug {
             if (!captures) signingConfig = signingConfigs.getByName("perso")

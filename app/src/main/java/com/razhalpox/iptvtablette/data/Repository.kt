@@ -2,17 +2,34 @@ package com.razhalpox.iptvtablette.data
 
 import android.content.Context
 import android.net.Uri
+import android.os.Process
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
 import java.io.IOException
+import java.lang.ref.SoftReference
 import java.net.URLEncoder
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
+import java.util.concurrent.Executors
+
+/** Travail de fond, pendant qu'on utilise l'appli : ces deux fils passent après tout le reste. */
+val Behind: CoroutineDispatcher by lazy {
+    Executors.newFixedThreadPool(2) { r ->
+        Thread({
+            // Juste au-dessus de la priorité « arrière-plan » d'Android, qui peut n'accorder qu'un seul cœur du processeur
+            Process.setThreadPriority(Process.THREAD_PRIORITY_BACKGROUND + Process.THREAD_PRIORITY_MORE_FAVORABLE)
+            r.run()
+        }, "fond")
+    }.asCoroutineDispatcher()
+}
 
 class Catalog(
     val liveCategories: List<Category>,
@@ -22,7 +39,9 @@ class Catalog(
     val seriesCategories: List<Category>,
     val series: List<Series>,
     val m3uEpgUrl: String,
-)
+) {
+    val isEmpty get() = channels.isEmpty() && movies.isEmpty() && series.isEmpty()
+}
 
 class Repository(context: Context) {
     private val dir = File(context.filesDir, "cache").apply { mkdirs() }
@@ -98,13 +117,71 @@ class Repository(context: Context) {
 
     // ---------- Catalogue ----------
 
+    /** Listes du fournisseur, telles que téléchargées. */
+    private fun sources(c: PlaylistConfig): List<File> =
+        if (c.isXtream) listOf("live_cat", "live", "vod_cat", "vod", "ser_cat", "ser").map { File(dir, "${c.cacheId()}_$it.json") }
+        else listOf(File(dir, "m3u_${c.cacheId()}.m3u"))
+
+    /** Les mêmes, déjà décodées. */
+    private fun storeFile(c: PlaylistConfig) = File(dir, "${c.cacheId()}_catalog.bin")
+
+    /** L'accueil de cette playlist, tel qu'il était affiché. */
+    fun homeFile(c: PlaylistConfig) = File(dir, "${c.cacheId()}_accueil.bin")
+
+    /** Date des listes enregistrées : elle change chaque fois que la playlist est mise à jour. */
+    fun catalogTime(c: PlaylistConfig): Long = sources(c).maxOf { it.lastModified() }
+
+    /** Des listes plus récentes que la copie décodée ont été téléchargées (appli fermée au mauvais moment). */
+    fun outdated(c: PlaylistConfig): Boolean = storeFile(c).lastModified() < catalogTime(c)
+
+    /** Présent pendant une mise à jour en arrière-plan. */
+    private fun updateMark(c: PlaylistConfig) = File(dir, "${c.cacheId()}_maj")
+
+    fun markUpdate(c: PlaylistConfig, running: Boolean) {
+        try {
+            if (running) updateMark(c).createNewFile() else updateMark(c).delete()
+        } catch (_: IOException) {
+        }
+    }
+
+    /**
+     * La nouvelle version peut-elle se préparer pendant que l'ancienne est à l'écran ? Elles sont alors toutes les deux en
+     * mémoire : avec une playlist géante, un petit boîtier n'y arriverait pas et l'appli se fermerait.
+     * Mesuré : jusqu'à 4,7 fois la taille des fichiers enregistrés ; et il faut garder de quoi lire une vidéo pendant ce temps.
+     * [crashed] : l'appli vient de se fermer toute seule ; si c'était pendant une mise à jour, on ne prend pas le risque.
+     */
+    fun roomForBoth(c: PlaylistConfig, crashed: Boolean): Boolean =
+        !(crashed && updateMark(c).exists()) &&
+            (storeFile(c).length() + epgFile(c).length()) * 5 + 150_000_000L < Runtime.getRuntime().maxMemory()
+
+    /** [outdated] : des listes plus récentes ont été téléchargées, il reste à les décoder (appli fermée au mauvais moment). */
+    class Stored(val catalog: Catalog, val outdated: Boolean)
+
+    /**
+     * La playlist enregistrée, même ancienne : elle s'affiche tout de suite, la mise à jour se fait derrière.
+     * Null si elle n'a jamais été chargée en entier.
+     */
+    suspend fun storedCatalog(c: PlaylistConfig): Stored? {
+        val store = storeFile(c)
+        readStore(store)?.let { return Stored(it, outdated(c)) }
+        if (sources(c).any { it.length() == 0L }) return null
+        return Stored(withContext(Dispatchers.Default) { decode(c) }, false)
+    }
+
+    private suspend fun readStore(store: File): Catalog? {
+        val time = store.lastModified()
+        lastRead?.get()?.let { if (it.file == store && it.time == time) return it.catalog }
+        return CatalogStore.read(store)?.also { lastRead = SoftReference(LastRead(store, time, it)) }
+    }
+
+    private fun fresh(f: File, maxAge: Long) = f.length() > 0 && System.currentTimeMillis() - f.lastModified() < maxAge
+
     private suspend fun cached(
         name: String, url: String, userAgent: String, force: Boolean,
         maxAge: Long = catalogMaxAgeMs,
     ): File {
         val f = File(dir, name)
-        val fresh = f.exists() && f.length() > 0 && System.currentTimeMillis() - f.lastModified() < maxAge
-        if (fresh && !force) return f
+        if (!force && fresh(f, maxAge)) return f
         try {
             Net.download(url, userAgent, f)
         } catch (e: kotlinx.coroutines.CancellationException) {
@@ -116,60 +193,86 @@ class Repository(context: Context) {
         return f
     }
 
-    suspend fun loadCatalog(c: PlaylistConfig, force: Boolean, progress: (String) -> Unit): Catalog =
-        if (c.isXtream) loadXtream(c, force, progress) else loadM3u(c, force, progress)
+    /**
+     * [shown] : la playlist qu'on utilise pendant ce temps. Le travail se fait alors avec le seul temps que l'affichage laisse
+     * libre, et les listes qui n'ont pas changé sont gardées telles quelles : tout ce qui en découle reste valable.
+     */
+    suspend fun loadCatalog(c: PlaylistConfig, force: Boolean, shown: Catalog? = null, progress: (String) -> Unit): Catalog {
+        val ua = ua(c)
+        val files = sources(c).map { it.name }
+        if (c.isXtream) {
+            val base = api(c)
+            progress("Chargement des chaînes…")
+            cached(files[0], "$base&action=get_live_categories", ua, force)
+            cached(files[1], "$base&action=get_live_streams", ua, force)
+            progress("Chargement des films…")
+            cached(files[2], "$base&action=get_vod_categories", ua, force)
+            cached(files[3], "$base&action=get_vod_streams", ua, force)
+            progress("Chargement des séries…")
+            cached(files[4], "$base&action=get_series_categories", ua, force)
+            cached(files[5], "$base&action=get_series", ua, force)
+        } else {
+            progress("Téléchargement de la playlist…")
+            cached(files[0], c.m3uUrl, ua, force)
+        }
+        progress("Préparation…")
+        return withContext(if (shown != null) Behind else Dispatchers.Default) {
+            // Listes inchangées depuis la dernière fois : on relit directement le catalogue déjà décodé
+            val new = (if (outdated(c)) null else readStore(storeFile(c))) ?: decode(c)
+            if (shown == null || new === shown) new else Catalog(
+                new.liveCategories, if (new.channels == shown.channels) shown.channels else new.channels,
+                new.movieCategories, if (new.movies == shown.movies) shown.movies else new.movies,
+                new.seriesCategories, if (new.series == shown.series) shown.series else new.series, new.m3uEpgUrl,
+            ).also { remember(c, it) }
+        }
+    }
 
-    private suspend fun loadM3u(c: PlaylistConfig, force: Boolean, progress: (String) -> Unit): Catalog {
-        progress("Téléchargement de la playlist…")
-        val f = cached("m3u_${c.cacheId()}.m3u", c.m3uUrl, ua(c), force)
-        progress("Lecture de la playlist…")
-        val r = withContext(Dispatchers.Default) { M3uParser.parse(f) }
+    /** Décode les listes téléchargées et en garde une copie compacte pour les prochains lancements. */
+    private suspend fun decode(c: PlaylistConfig): Catalog {
+        val decoded = if (c.isXtream) decodeXtream(sources(c)) else decodeM3u(sources(c).first())
+        Chrono.mark("listes du fournisseur décodées")
+        val store = storeFile(c)
+        // Abonnement expiré, serveur en panne… : une réponse vide n'efface pas la playlist enregistrée
+        if (decoded.isEmpty && readStore(store)?.isEmpty == false) throw IOException("Le fournisseur a envoyé une playlist vide.")
+        CatalogStore.write(store, decoded)
+        remember(c, decoded)
+        return decoded
+    }
+
+    /** C'est ce que contient la copie enregistrée : inutile de la relire. */
+    private fun remember(c: PlaylistConfig, catalog: Catalog) {
+        val store = storeFile(c)
+        lastRead = SoftReference(LastRead(store, store.lastModified(), catalog))
+    }
+
+    private fun decodeM3u(f: File): Catalog {
+        val r = M3uParser.parse(f)
         return Catalog(r.liveCategories, r.channels, r.movieCategories, r.movies, emptyList(), emptyList(), r.epgUrl)
     }
 
-    private suspend fun loadXtream(c: PlaylistConfig, force: Boolean, progress: (String) -> Unit): Catalog {
-        val id = c.cacheId()
-        val ua = ua(c)
-        val base = api(c)
+    private suspend fun decodeXtream(files: List<File>): Catalog = coroutineScope {
         val catKeys = setOf("category_id", "category_name")
-
-        progress("Chargement des chaînes…")
-        val liveCatF = cached("${id}_live_cat.json", "$base&action=get_live_categories", ua, force)
-        val liveF = cached("${id}_live.json", "$base&action=get_live_streams", ua, force)
-        progress("Chargement des films…")
-        val vodCatF = cached("${id}_vod_cat.json", "$base&action=get_vod_categories", ua, force)
-        val vodF = cached("${id}_vod.json", "$base&action=get_vod_streams", ua, force)
-        progress("Chargement des séries…")
-        val serCatF = cached("${id}_ser_cat.json", "$base&action=get_series_categories", ua, force)
-        val serF = cached("${id}_ser.json", "$base&action=get_series", ua, force)
-
-        // Listes inchangées depuis le dernier démarrage : on relit directement le catalogue déjà décodé
-        val sources = listOf(liveCatF, liveF, vodCatF, vodF, serCatF, serF)
-        val store = File(dir, "${id}_catalog.bin")
-        progress("Préparation…")
-        withContext(Dispatchers.IO) { CatalogStore.readIfFresh(store, sources) }?.let { return it }
-
-        val decoded = withContext(Dispatchers.Default) {
-            fun cats(f: File): List<Category> {
-                val out = ArrayList<Category>()
-                JsonStream.readList(f, catKeys) { m ->
-                    val cid = m["category_id"] ?: return@readList
-                    out.add(Category(cid, m["category_name"] ?: cid))
-                }
-                return out
+        fun cats(f: File): List<Category> {
+            val out = ArrayList<Category>()
+            JsonStream.readList(f, catKeys) { m ->
+                val cid = m["category_id"] ?: return@readList
+                out.add(Category(cid, m["category_name"] ?: cid))
             }
+            return out
+        }
 
-            // Les trois grandes listes sont décodées en même temps (un cœur du processeur chacune)
-            val channelsJob = async { val channels = ArrayList<Channel>()
+        // Les trois grandes listes sont décodées en même temps (un cœur du processeur chacune)
+        val channels = async {
+            val out = ArrayList<Channel>()
             JsonStream.readList(
-                liveF,
+                files[1],
                 setOf("num", "name", "stream_id", "stream_icon", "epg_channel_id", "category_id", "tv_archive", "tv_archive_duration")
             ) { m ->
                 val sid = m["stream_id"] ?: return@readList
-                channels.add(
+                out.add(
                     Channel(
                         key = "live:x:$sid", streamId = sid,
-                        num = m["num"]?.toIntOrNull() ?: (channels.size + 1),
+                        num = m["num"]?.toIntOrNull() ?: (out.size + 1),
                         name = m["name"]?.trim() ?: "Chaîne $sid",
                         logo = m["stream_icon"]?.ifBlank { null },
                         categoryId = m["category_id"] ?: "",
@@ -180,15 +283,16 @@ class Repository(context: Context) {
                     )
                 )
             }
-
-            channels }
-            val moviesJob = async { val movies = ArrayList<Movie>()
+            out
+        }
+        val movies = async {
+            val out = ArrayList<Movie>()
             JsonStream.readList(
-                vodF,
+                files[3],
                 setOf("name", "stream_id", "stream_icon", "rating", "category_id", "container_extension", "added", "tmdb", "tmdb_id", "year")
             ) { m ->
                 val sid = m["stream_id"] ?: return@readList
-                movies.add(
+                out.add(
                     Movie(
                         key = "movie:x:$sid", streamId = sid, name = m["name"]?.trim() ?: "Film $sid",
                         poster = m["stream_icon"]?.ifBlank { null }, categoryId = m["category_id"] ?: "",
@@ -199,12 +303,16 @@ class Repository(context: Context) {
                     )
                 )
             }
-
-            movies }
-            val seriesJob = async { val series = ArrayList<Series>()
-            JsonStream.readList(serF, setOf("name", "series_id", "cover", "rating", "category_id", "plot", "tmdb", "tmdb_id", "last_modified", "releaseDate", "release_date", "year")) { m ->
+            out
+        }
+        val series = async {
+            val out = ArrayList<Series>()
+            JsonStream.readList(
+                files[5],
+                setOf("name", "series_id", "cover", "rating", "category_id", "plot", "tmdb", "tmdb_id", "last_modified", "releaseDate", "release_date", "year")
+            ) { m ->
                 val sid = m["series_id"] ?: return@readList
-                series.add(
+                out.add(
                     Series(
                         key = "series:x:$sid", seriesId = sid, name = m["name"]?.trim() ?: "Série $sid",
                         cover = m["cover"]?.ifBlank { null }, categoryId = m["category_id"] ?: "",
@@ -215,12 +323,9 @@ class Repository(context: Context) {
                     )
                 )
             }
-
-            series }
-            Catalog(cats(liveCatF), channelsJob.await(), cats(vodCatF), moviesJob.await(), cats(serCatF), seriesJob.await(), "")
+            out
         }
-        withContext(Dispatchers.IO) { CatalogStore.write(store, decoded) }
-        return decoded
+        Catalog(cats(files[0]), channels.await(), cats(files[2]), movies.await(), cats(files[4]), series.await(), "")
     }
 
     private val yearRx = Regex("""(?<!\d)(19[2-9]\d|20[0-4]\d)(?!\d)""")
@@ -398,21 +503,32 @@ class Repository(context: Context) {
 
     // ---------- Guide TV ----------
 
+    private fun epgFile(c: PlaylistConfig) = File(dir, "epg_${c.cacheId()}.bin")
+
+    /** Le guide de la dernière fois, même ancien (il va jusqu'à 3 jours plus loin). */
+    suspend fun lastEpg(c: PlaylistConfig): Map<String, List<Programme>>? = withContext(Dispatchers.IO) { EpgStore.read(epgFile(c)) }
+
     /**
      * Guide TV des chaînes [channels] (clé = clé de la chaîne). Si les fichiers XMLTV n'ont pas changé, on relit
      * la copie compacte déjà préparée au lieu de redécoder tout le fichier.
      * Le deuxième guide complète le premier : il ne sert qu'aux chaînes qui n'y ont aucun programme.
+     * [slow] : appelé si le guide demande un téléchargement ou une longue préparation.
      */
-    suspend fun loadEpg(c: PlaylistConfig, m3uEpgUrl: String, force: Boolean, channels: List<Channel>, signature: Int): Map<String, List<Programme>>? {
+    suspend fun loadEpg(
+        c: PlaylistConfig, m3uEpgUrl: String, force: Boolean, channels: List<Channel>, signature: Int,
+        slow: suspend () -> Unit = {},
+    ): Map<String, List<Programme>>? {
         val first = c.epgUrl.trim().ifBlank {
             if (c.isXtream) "${c.server}/xmltv.php?username=${enc(c.user)}&password=${enc(c.pass)}" else m3uEpgUrl
         }
         val second = c.epgUrl2.trim()
         if (first.isBlank() && second.isBlank()) return null
+        val bin = epgFile(c)
         val files = ArrayList<File>(2)
         var failure: Exception? = null
         for ((name, url) in listOf("epg_${c.cacheId()}.xml" to first, "epg2_${c.cacheId()}.xml" to second)) {
             if (url.isBlank()) continue
+            if (force || !fresh(File(dir, name), epgMaxAgeMs)) slow()
             try {
                 files.add(cached(name, url, ua(c), force, epgMaxAgeMs))
             } catch (e: kotlinx.coroutines.CancellationException) {
@@ -422,10 +538,10 @@ class Repository(context: Context) {
             }
         }
         if (files.isEmpty()) throw failure ?: IOException("Guide TV introuvable.")
-        val bin = File(dir, "epg_${c.cacheId()}.bin")
         val sig = ((signature * 31 + epgPastDays) * 31 + files.size) * 31 + second.hashCode()
         val stamp = files.maxOf { it.lastModified() }
         if (!force) withContext(Dispatchers.IO) { EpgStore.readIfFresh(bin, stamp, sig) }?.let { return it }
+        slow()
         val now = System.currentTimeMillis()
         val day = 24 * 3600 * 1000L
         return withContext(Dispatchers.Default) {
@@ -465,12 +581,21 @@ class Repository(context: Context) {
     fun epgFileTime(c: PlaylistConfig): Long = File(dir, "epg_${c.cacheId()}.xml").let { if (it.exists()) it.lastModified() else 0L }
 
     fun clearEpg(c: PlaylistConfig) {
+        epgFile(c).delete()
         File(dir, "epg_${c.cacheId()}.xml").delete()
         File(dir, "epg2_${c.cacheId()}.xml").delete()
     }
 
     fun clearCache() {
         dir.listFiles()?.forEach { it.delete() }
+        lastRead = null
+    }
+
+    private class LastRead(val file: File, val time: Long, val catalog: Catalog)
+
+    private companion object {
+        /** Dernière playlist lue : l'appli quittée puis rouverte la retrouve sans relire le fichier, si Android a gardé sa mémoire. */
+        @Volatile var lastRead: SoftReference<LastRead>? = null
     }
 }
 

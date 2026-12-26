@@ -304,7 +304,7 @@ fun EmptyMessage(text: String, modifier: Modifier = Modifier) {
 /** Pas de catalogue : chargement en cours, ou échec avec un bouton pour réessayer (avant : « Chargement… » sans fin). */
 @Composable
 fun NoCatalog(vm: AppViewModel) {
-    if (vm.loadingMessage != null) {
+    if (vm.loadingMessage != null || vm.catalogLoading) {
         EmptyMessage("Chargement de ta playlist…")
         return
     }

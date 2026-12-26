@@ -30,11 +30,20 @@ jobs:
       - name: Compiler la version d'essai (processeurs des appareils simulés)
         env:
           TMDB_KEY: ${{ secrets.TMDB_KEY }}
-        run: gradle :app:assembleDebug -Pcaptures --no-daemon
+        run: |
+          gradle :app:assembleDebug -Pcaptures --no-daemon
+          mkdir apk && cp app/build/outputs/apk/debug/app-debug.apk apk/
+      - name: La même, optimisée comme la version publiée (mesures de vitesse et de mémoire)
+        if: contains(inputs.partie, 'vitesse') || contains(inputs.partie, 'memoire')
+        env:
+          TMDB_KEY: ${{ secrets.TMDB_KEY }}
+        run: |
+          gradle :app:assembleRelease -Pcaptures --no-daemon
+          cp app/build/outputs/apk/release/app-release.apk apk/
       - uses: actions/upload-artifact@v4
         with:
           name: apk-essai
-          path: app/build/outputs/apk/debug/app-debug.apk
+          path: apk/*.apk
           retention-days: 1
 
   captures:
