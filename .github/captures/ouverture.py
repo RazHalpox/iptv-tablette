@@ -94,8 +94,7 @@ def essai_reprise():
     adb("uninstall", PKG)
     print(adb("install", "-g", "/tmp/publiee.apk", timeout=240).strip(), flush=True)
     start()
-    (tele_connexion if TV else connect_touch)()
-    time.sleep(8)
+    connexion("essai")
     fermer_appli()
     d, s = f"/data/data/{PKG}", "/data/local/tmp/sauve"
     sh(f"rm -rf {s}; mkdir {s}; cp -r {d}/files {d}/shared_prefs {s}/")

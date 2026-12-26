@@ -2003,6 +2003,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         recRows = rows(h.recRows)
         becauseRows = rows(h.becauseRows)
         shownBasis = h.basis
+        savedHome = h
         homeLists = HomeLists(
             hero = films(l.hero), news = films(l.news), topRated = films(l.topRated),
             favMovies = l.favMovies.filter { it.key in favorites && it.categoryId !in lockedM },
