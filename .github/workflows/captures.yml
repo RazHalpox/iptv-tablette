@@ -33,8 +33,8 @@ jobs:
         run: |
           gradle :app:assembleDebug -Pcaptures --no-daemon
           mkdir apk && cp app/build/outputs/apk/debug/app-debug.apk apk/
-      - name: La même, optimisée comme la version publiée (mesures de vitesse)
-        if: contains(inputs.partie, 'vitesse')
+      - name: La même, optimisée comme la version publiée (mesures de vitesse et de mémoire)
+        if: contains(inputs.partie, 'vitesse') || contains(inputs.partie, 'memoire')
         env:
           TMDB_KEY: ${{ secrets.TMDB_KEY }}
         run: |
@@ -107,6 +107,8 @@ jobs:
           profile: ${{ matrix.profil }}
           cores: 4
           ram-size: 4096M
+          # « petit » : mémoire que les petits boîtiers accordent à une appli
+          heap-size: ${{ contains(inputs.partie, 'petit') && '256M' || '512M' }}
           disk-size: 6000M
           emulator-options: -no-snapshot -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
           disable-animations: false

@@ -131,6 +131,27 @@ class Repository(context: Context) {
     /** Date des listes enregistrées : elle change chaque fois que la playlist est mise à jour. */
     fun catalogTime(c: PlaylistConfig): Long = sources(c).maxOf { it.lastModified() }
 
+    /** Des listes plus récentes que la copie décodée ont été téléchargées (appli fermée au mauvais moment). */
+    fun outdated(c: PlaylistConfig): Boolean = storeFile(c).lastModified() < catalogTime(c)
+
+    /** Présent pendant une mise à jour en arrière-plan. */
+    private fun updateMark(c: PlaylistConfig) = File(dir, "${c.cacheId()}_maj")
+
+    fun markUpdate(c: PlaylistConfig, running: Boolean) {
+        try {
+            if (running) updateMark(c).createNewFile() else updateMark(c).delete()
+        } catch (_: IOException) {
+        }
+    }
+
+    /**
+     * La nouvelle version peut-elle se préparer pendant que l'ancienne est à l'écran ? Elles sont alors toutes les deux en
+     * mémoire : avec une playlist géante, un petit boîtier n'y arriverait pas et l'appli se fermerait.
+     * [crashed] : l'appli vient de se fermer toute seule ; si c'était pendant une mise à jour, on ne prend pas le risque.
+     */
+    fun roomForBoth(c: PlaylistConfig, crashed: Boolean): Boolean =
+        !(crashed && updateMark(c).exists()) && (storeFile(c).length() + epgFile(c).length()) * 6 < Runtime.getRuntime().maxMemory()
+
     /** [outdated] : des listes plus récentes ont été téléchargées, il reste à les décoder (appli fermée au mauvais moment). */
     class Stored(val catalog: Catalog, val outdated: Boolean)
 
@@ -140,7 +161,7 @@ class Repository(context: Context) {
      */
     suspend fun storedCatalog(c: PlaylistConfig): Stored? {
         val store = storeFile(c)
-        readStore(store)?.let { return Stored(it, store.lastModified() < catalogTime(c)) }
+        readStore(store)?.let { return Stored(it, outdated(c)) }
         if (sources(c).any { it.length() == 0L }) return null
         return Stored(decode(c, Dispatchers.Default), false)
     }
@@ -192,7 +213,7 @@ class Repository(context: Context) {
         progress("Préparation…")
         // Listes inchangées depuis la dernière fois : on relit directement le catalogue déjà décodé
         val store = storeFile(c)
-        if (store.lastModified() >= catalogTime(c)) readStore(store)?.let { return it }
+        if (!outdated(c)) readStore(store)?.let { return it }
         return decode(c, if (behind) Behind else Dispatchers.Default)
     }
 

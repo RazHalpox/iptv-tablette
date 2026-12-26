@@ -278,7 +278,7 @@ class Gros:
             "num": i, "name": f"FR| {titre(rnd).upper()} {rnd.choice(['FHD', 'HD', '4K', 'SD', 'HEVC'])}", "stream_type": "live", "stream_id": 100000 + i,
             "stream_icon": f"http://10.0.2.2:{PORT}/logo/{i}.png", "epg_channel_id": f"g{i}.fr" if i <= 1000 else None, "added": "1700000000", "custom_sid": "",
             "tv_archive": 0, "direct_source": "", "tv_archive_duration": 0, "category_id": str(1 + i % 300), "category_ids": [1 + i % 300], "thumbnail": "",
-        } for i in range(1, N_CH + 1)]
+        } for i in range(1, N_CH * ETAT["fois"] + 1)]
 
     @staticmethod
     def vod():
@@ -294,7 +294,7 @@ class Gros:
                             "num": k, "name": vod_name(f, k), "stream_id": 20000 + k, "stream_icon": IMG + "w342" + f["poster_path"], "rating": str(round(f.get("vote_average", 0), 1)),
                             "added": str(int(time.time()) - k * 9000), "category_id": VOD_CATS[k % 5][0], "container_extension": "mkv", "tmdb": str(f["id"])}
         out = list(connus.values())
-        for i in range(N_VOD - len(out)):
+        for i in range(N_VOD * ETAT["fois"] - len(out)):
             t, y = titre(rnd), rnd.randint(1960, 2026)
             out.append({
                 "num": i, "name": [f"|FR| {t} (MULTI)", f"{t} ({y})", f"FR - {t} ({y}) 4K", f"|FR| {t} [VOSTFR]"][i % 4], "title": t, "year": str(y), "stream_type": "movie", "stream_id": 200000 + i,
@@ -317,7 +317,7 @@ class Gros:
                             "rating": str(round(f.get("vote_average", 0), 1)), "category_id": SER_CATS[k % 3][0], "last_modified": str(int(time.time()) - k * 9000),
                             "releaseDate": f.get("first_air_date", ""), "tmdb": str(f["id"])}
         out = list(connues.values())
-        for i in range(N_SER - len(out)):
+        for i in range(N_SER * ETAT["fois"] - len(out)):
             t, y = titre(rnd), rnd.randint(1980, 2026)
             out.append({
                 "num": i, "name": f"|FR| {t} (MULTI)", "title": t, "year": str(y), "series_id": 400000 + i, "cover": f"http://10.0.2.2:{PORT}/logo/{i % 5000}.png",
@@ -348,8 +348,8 @@ GROS_LISTES = {"get_live_categories": "cats_live", "get_live_streams": "live", "
 
 
 # Comportement du fournisseur, changé pendant un essai : /essai?muet=1 (ne répond plus), panne=1 (erreur 503), refus=1 (abonnement
-# expiré : il répond, mais sans aucune liste), ajout=1 (un film de plus). 0 pour revenir à la normale.
-ETAT = {"muet": 0, "panne": 0, "refus": 0, "ajout": 0}
+# expiré : il répond, mais sans aucune liste), ajout=1 (un film de plus). 0 pour revenir à la normale. fois=3 : grosse playlist trois fois plus longue.
+ETAT = {"muet": 0, "panne": 0, "refus": 0, "ajout": 0, "fois": 1}
 FILM_NEUF = {"num": 0, "name": "|FR| Zz Film tout neuf (MULTI)", "stream_id": 5999, "stream_icon": f"http://10.0.2.2:{PORT}/logo/3.png", "rating": "8.1",
              "added": str(int(time.time()) + 3600), "category_id": "20", "container_extension": "mkv", "tmdb": ""}
 
@@ -442,6 +442,8 @@ class H(BaseHTTPRequestHandler):
             user = q.get("username")
             if u.path == "/essai":
                 ETAT.update({k: int(v) for k, v in q.items()})
+                if "fois" in q:
+                    Gros.fait.clear()
                 print("fournisseur :", ETAT, flush=True)
                 return self.send(ETAT)
             if u.path in ("/player_api.php", "/xmltv.php"):

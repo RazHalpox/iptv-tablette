@@ -869,19 +869,24 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 val age = System.currentTimeMillis() - time
                 return if (hours == 0) atLaunch && age > 600_000L else age > hours * 3600_000L
             }
-            var old = false // la playlist enregistrée est trop ancienne : la nouvelle se télécharge une fois l'accueil affiché
+            suspend fun stored() = withContext(Dispatchers.Default) { repo.storedCatalog(c)?.let { it.outdated to prepare(it.catalog) } }
+            var old = due(repo.catalogFileTime(c), playlistUpdateHours) // playlist trop ancienne : la nouvelle se télécharge une fois l'accueil affiché
             var outdated = false // elle est déjà téléchargée, il reste à la décoder
+            // Pas la place d'avoir l'ancienne et la nouvelle en mémoire : on attend la nouvelle, comme au premier chargement
+            val both = repo.roomForBoth(c, crashMessage != null)
             try {
                 // Lecture et index d'une traite, sans repasser par le fil de l'affichage, occupé à dessiner l'accueil
-                val stored = if (force) null else withContext(Dispatchers.Default) { repo.storedCatalog(c)?.let { it.outdated to prepare(it.catalog) } }
-                if (stored != null) {
-                    old = due(repo.catalogFileTime(c), playlistUpdateHours)
-                    outdated = stored.first
-                }
-                val ready = stored?.second ?: run {
-                    val new = repo.loadCatalog(c, force) { if (gen == loadGeneration && !quiet) loadingMessage = it }
+                val saved = if (force || !both && (old || repo.outdated(c))) null else stored()
+                val ready = saved?.second ?: try {
+                    val new = repo.loadCatalog(c, force || old) { if (gen == loadGeneration && !quiet) loadingMessage = it }
                     withContext(Dispatchers.Default) { prepare(new) }
+                } catch (e: kotlinx.coroutines.CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    (if (force) null else stored()?.second) ?: throw e
                 }
+                old = old && saved != null
+                outdated = saved?.first == true
                 if (gen != loadGeneration) return@launch
                 setCatalog(ready, last = !old && !outdated)
                 Chrono.mark("playlist prête")
@@ -905,14 +910,19 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             }
             if (gen != loadGeneration || catalog == null) return@launch
             launchUpdateDone = true
-            if (old || outdated) {
-                showLastGuide(c, gen)
-                delay(HOME_FIRST_MS)
-                val replaced = updatePlaylist(c, gen, download = old)
-                if (gen != loadGeneration) return@launch
-                if (!replaced) loadTrending()
+            repo.markUpdate(c, true)
+            try {
+                if (old || outdated) {
+                    showLastGuide(c, gen)
+                    delay(HOME_FIRST_MS)
+                    val replaced = updatePlaylist(c, gen, download = old)
+                    if (gen != loadGeneration) return@launch
+                    if (!replaced) loadTrending()
+                }
+                loadEpg(force || epgUpdateHours == 0 && due(repo.epgFileTime(c), 0))
+            } finally {
+                repo.markUpdate(c, false)
             }
-            loadEpg(force || epgUpdateHours == 0 && due(repo.epgFileTime(c), 0))
         }
     }
 
@@ -948,6 +958,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     /** Guide de la dernière fois, en attendant le nouveau. */
     private suspend fun showLastGuide(c: PlaylistConfig, gen: Int) {
+        if (!repo.roomForBoth(c, crashMessage != null)) return
         val guide = repo.lastEpg(c) ?: return
         if (gen != loadGeneration || config !== c || epg.isNotEmpty()) return
         epg = guide
@@ -1247,6 +1258,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         seriesByKeyMap = r.seriesByKey
         newestMovies = r.newest
         catalog = r.catalog
+        searchIndex = null // il gardait l'ancienne playlist en mémoire
         // Une chaîne a été renommée pendant la préparation
         if (r.names !== channelPrefs.names || r.clean != cleanNames) rebuildNames()
         if (homeLists == null) homeLists = withContext(Dispatchers.Default) { Chrono.step("rangées") { buildHomeLists() } }
