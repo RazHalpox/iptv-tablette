@@ -347,6 +347,13 @@ GROS_LISTES = {"get_live_categories": "cats_live", "get_live_streams": "live", "
                "get_series_categories": "cats_ser", "get_series": "series"}
 
 
+# Comportement du fournisseur, changé pendant un essai : /essai?muet=1 (ne répond plus), panne=1 (erreur 503), refus=1 (abonnement
+# expiré : il répond, mais sans aucune liste), ajout=1 (un film de plus). 0 pour revenir à la normale.
+ETAT = {"muet": 0, "panne": 0, "refus": 0, "ajout": 0}
+FILM_NEUF = {"num": 0, "name": "|FR| Zz Film tout neuf (MULTI)", "stream_id": 5999, "stream_icon": f"http://10.0.2.2:{PORT}/logo/3.png", "rating": "8.1",
+             "added": str(int(time.time()) + 3600), "category_id": "20", "container_extension": "mkv", "tmdb": ""}
+
+
 class H(BaseHTTPRequestHandler):
     protocol_version = "HTTP/1.1"
 
@@ -433,6 +440,19 @@ class H(BaseHTTPRequestHandler):
             u = urllib.parse.urlparse(self.path)
             q = dict(urllib.parse.parse_qsl(u.query))
             user = q.get("username")
+            if u.path == "/essai":
+                ETAT.update({k: int(v) for k, v in q.items()})
+                print("fournisseur :", ETAT, flush=True)
+                return self.send(ETAT)
+            if u.path in ("/player_api.php", "/xmltv.php"):
+                for _ in range(600):
+                    if not ETAT["muet"]:
+                        break
+                    time.sleep(0.5)
+                if ETAT["panne"]:
+                    return self.send(b"", "text/plain", 503)
+                if ETAT["refus"]:
+                    return self.send({"user_info": {"auth": 0}})
             if user in ("gros", "lent") and u.path in ("/player_api.php", "/xmltv.php"):
                 print(f"{time.time():.3f}", user, q.get("action") or u.path, flush=True)
                 if user == "lent":
@@ -457,7 +477,7 @@ class H(BaseHTTPRequestHandler):
                 if a == "get_vod_categories":
                     return self.send(cats(VOD_CATS))
                 if a == "get_vod_streams":
-                    return self.send(MOVIES)
+                    return self.send([FILM_NEUF] * ETAT["ajout"] + MOVIES)
                 if a == "get_series_categories":
                     return self.send(cats(SER_CATS))
                 if a == "get_series":
