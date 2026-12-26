@@ -2,6 +2,7 @@ package com.razhalpox.iptvtablette.data
 
 import android.content.Context
 import android.net.Uri
+import android.os.Process
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.asCoroutineDispatcher
@@ -19,9 +20,15 @@ import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.util.concurrent.Executors
 
-/** Travail de fond, pendant qu'on utilise l'appli : ces deux fils ne prennent que le temps laissé libre par l'affichage. */
+/** Travail de fond, pendant qu'on utilise l'appli : ces deux fils passent après tout le reste. */
 val Behind: CoroutineDispatcher by lazy {
-    Executors.newFixedThreadPool(2) { r -> Thread(r, "fond").apply { priority = Thread.MIN_PRIORITY } }.asCoroutineDispatcher()
+    Executors.newFixedThreadPool(2) { r ->
+        Thread({
+            // Juste au-dessus de la priorité « arrière-plan » d'Android, qui peut n'accorder qu'un seul cœur du processeur
+            Process.setThreadPriority(Process.THREAD_PRIORITY_BACKGROUND + Process.THREAD_PRIORITY_MORE_FAVORABLE)
+            r.run()
+        }, "fond")
+    }.asCoroutineDispatcher()
 }
 
 class Catalog(

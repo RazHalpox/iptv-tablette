@@ -1525,6 +1525,8 @@ try:
         essai_champ()
     elif PARTS == ["message"]:
         essai_message()
+    elif PARTS == ["reprise"]:
+        essai_reprise()
     elif PARTS == ["appui"]:
         tele_connexion()
         essai_appui()

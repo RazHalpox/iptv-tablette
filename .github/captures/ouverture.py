@@ -86,6 +86,46 @@ def haut():
         rubric("Accueil", PHONE, wait=1.5)
 
 
+def essai_reprise():
+    """Données laissées par la version publiée, reprises par la version d'essai (les deux n'ont pas la même signature : on les recopie)."""
+    adb("root")
+    time.sleep(4)
+    adb("wait-for-device")
+    subprocess.run(["curl", "-sL", "-o", "/tmp/publiee.apk", "https://github.com/RazHalpox/iptv-tablette/releases/latest/download/Nexora.apk"], check=True)
+    adb("uninstall", PKG)
+    print(adb("install", "-g", "/tmp/publiee.apk", timeout=240).strip(), flush=True)
+    start()
+    (tele_connexion if TV else connect_touch)()
+    time.sleep(8)
+    fermer_appli()
+    d, s = f"/data/data/{PKG}", "/data/local/tmp/sauve"
+    sh(f"rm -rf {s}; mkdir {s}; cp -r {d}/files {d}/shared_prefs {s}/")
+    print("données de la version publiée :", sh(f"ls -la {s}/files {s}/files/cache"), flush=True)
+    adb("uninstall", PKG)
+    print(adb("install", "-g", "app-debug.apk", timeout=240).strip(), flush=True)
+    u = sh(f"stat -c %u {d}").strip()
+    sh(f"rm -rf {d}/files {d}/shared_prefs; cp -r {s}/files {s}/shared_prefs {d}/; chown -R {u}:{u} {d}/files {d}/shared_prefs; restorecon -R {d}")
+    # Le fournisseur ne répond pas : tout vient de ce que la version publiée avait enregistré
+    fournisseur(muet=1)
+    s = rouvrir(40)
+    print("premier lancement après la mise à jour :", s, "s", flush=True)
+    dit("accueil repris de la version précédente", True, s is not None)
+    shot("re_accueil", 0)
+    pas_de_mise_a_jour()
+    ouvrir("TV en direct", wait=3)
+    dit("chaînes reprises de la version précédente", True, vu("Une FHD", essais=4))
+    shot("re_tv", 0)
+    ouvrir("Films", wait=3)
+    dit("films repris de la version précédente", True, any("(" in t for t in textes()))
+    dit("ancien fichier effacé", False, "accueil_instantane" in appli("ls files"))
+    fermer_appli()
+    s = rouvrir()
+    print("lancement suivant :", s, "s", flush=True)
+    dit("lancement suivant", True, s is not None)
+    fournisseur(muet=0)
+    crashed()
+
+
 def essai_ouverture():
     scope = next((f.split("_")[0] for f in appli(f"ls {CACHE}").split() if f.endswith("_catalog.bin")), "")
     print("fichiers :", appli(f"ls -la {CACHE}"), flush=True)
