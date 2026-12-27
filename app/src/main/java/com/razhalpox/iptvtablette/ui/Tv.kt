@@ -394,6 +394,17 @@ suspend fun androidx.compose.ui.focus.FocusRequester.requestWhenReady(tries: Int
     return false
 }
 
+/** Demande la sélection tout de suite. Faux si l'élément n'est pas affiché. */
+fun androidx.compose.ui.focus.FocusRequester.tryFocus(): Boolean = try { requestFocus() } catch (_: IllegalStateException) { false }
+
+/**
+ * Télécommande : la flèche [keyCode] mène à [target] s'il est affiché, et non à l'élément que Compose juge le plus proche
+ * (◀ sur le premier tri partait sur l'affiche du dessous, pas sur les catégories).
+ */
+fun Modifier.arrowTo(keyCode: Int, target: androidx.compose.ui.focus.FocusRequester): Modifier = onPreviewKeyEvent { e ->
+    e.nativeKeyEvent.keyCode == keyCode && e.nativeKeyEvent.action == android.view.KeyEvent.ACTION_DOWN && target.tryFocus()
+}
+
 /**
  * Panneau posé par-dessus l'écran (épisodes, liste des chaînes) : les flèches y restent. Sans ça, ▲ en haut du
  * panneau partait sur un bouton caché derrière. On le quitte avec Retour.

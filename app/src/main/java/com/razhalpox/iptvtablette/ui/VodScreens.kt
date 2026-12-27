@@ -215,7 +215,9 @@ private fun SortBar(current: SortMode, search: SectionSearch, onPick: (SortMode)
         Text("Trier", color = TextDim, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
         // Marge de côté : la lueur du tri choisi n'est pas coupée au bord
         LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp), contentPadding = PaddingValues(horizontal = 8.dp), modifier = Modifier.weight(1f)) {
-            items(SortMode.entries) { m -> NxChip(m.label, { onPick(m) }, filled = m == current) }
+            itemsIndexed(SortMode.entries) { i, m ->
+                NxChip(m.label, { onPick(m) }, if (i == 0) Modifier.arrowTo(android.view.KeyEvent.KEYCODE_DPAD_LEFT, search.category) else Modifier, filled = m == current)
+            }
         }
         if (!LocalIsPhone.current) SearchButton("Chercher dans cette catégorie") { search.start(true) }
     }

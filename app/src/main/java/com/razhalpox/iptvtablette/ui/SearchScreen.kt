@@ -130,10 +130,7 @@ fun SearchPane(
     val coroutines = rememberCoroutineScope()
     // À la télécommande, on descend du champ sur le premier résultat (et pas sur celui du milieu, juste en dessous)
     val first = remember { FocusRequester() }
-    val toResults = {
-        val there = try { first.requestFocus() } catch (_: IllegalStateException) { false }
-        if (!there) focusManager.moveFocus(FocusDirection.Down)
-    }
+    val toResults = { if (!first.tryFocus()) focusManager.moveFocus(FocusDirection.Down) }
     // Rien dans la catégorie : le bouton pour chercher partout disparaît une fois utilisé, la sélection revient au champ
     val widen = within?.takeIf { it.on }?.let { w -> { w.limit(false); if (isTv) coroutines.launch { field.requestWhenReady() }; Unit } }
     BoxWithConstraints(modifier.fillMaxSize()) {
