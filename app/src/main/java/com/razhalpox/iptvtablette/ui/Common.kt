@@ -89,7 +89,7 @@ fun ChannelLogo(url: String?, name: String, size: Dp, modifier: Modifier = Modif
         modifier
             .size(size)
             .clip(shape)
-            .background(Brush.verticalGradient(listOf(Color(0xFF1B2633), Color(0xFF0B1118))))
+            .background(Brush.verticalGradient(P.logoTile))
             .border(1.dp, Separator, shape),
         contentAlignment = Alignment.Center,
     ) {

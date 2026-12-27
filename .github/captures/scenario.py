@@ -19,6 +19,10 @@ MODE = sys.argv[1]
 OUT = os.environ.get("SORTIE", "/tmp/captures")
 PKG = "com.razhalpox.iptvtablette"
 PARTS = [x for x in os.environ.get("PARTIE", "").replace(" ", "").split(",") if x]
+# « theme9 », « theme10 »… : les mêmes morceaux dans ce thème (numéro : sa place dans ACCENTS, voir Theme.kt), choisi dans les réglages
+THEMES = {"theme0": "Cyan", "theme6": "Cosmos", "theme7": "Azur", "theme8": "Miel", "theme9": "Noir violet", "theme10": "Noir bleu"}
+THEME = next((x for x in PARTS if x in THEMES), None)
+PARTS = [x for x in PARTS if x not in THEMES]
 os.makedirs(OUT, exist_ok=True)
 n_shot = 0
 
@@ -196,6 +200,45 @@ def start():
     time.sleep(3)
 
 
+def choisir_theme():
+    """Choisit le thème demandé dans Réglages → Apparence, comme l'utilisateur."""
+    nom = THEMES[THEME]
+    if MODE == "tele":
+        rail("Réglages", wait=1.5)
+        go("Apparence", exact=True, ok=True)
+        key("right")
+        shot("theme_avant", 1)
+        go(nom, exact=True, ok=True)
+        where("pastille du thème")
+        shot("theme_choisi", 1)
+    else:
+        phone = MODE == "telephone"
+        rubric("Réglages", phone, wait=1.5)
+        for _ in range(5):  # téléphone : les rubriques des réglages défilent en haut
+            if find("Apparence", True) or not phone:
+                break
+            w, h = size()
+            sh(f"input swipe {int(w * 0.85)} {int(h * 0.13)} {int(w * 0.3)} {int(h * 0.13)} 400")
+            time.sleep(0.7)
+        tap("Apparence", exact=True)
+        shot("theme_avant", 1)
+        for _ in range(4):
+            if find(nom, True):
+                break
+            scroll(0.4)
+        tap(nom, exact=True)
+        shot("theme_choisi", 1)
+    n = re.search(r'name="couleur_theme" value="(\d+)"', sh(f"run-as {PKG} cat shared_prefs/reglages.xml"))
+    dit("thème enregistré", THEME, "theme" + (n.group(1) if n else "?"))
+    # Rouverte, l'appli garde ce thème
+    relance()
+    if wait_for("Plus tard", 40):
+        go("Plus tard", exact=True, ok=True) if MODE == "tele" else tap("Plus tard", exact=True)
+    wait_for("Top 10", 40)
+    time.sleep(4)
+    shot("theme_accueil", 1)
+
+
 # ======================= Tablette et téléphone (tactile) =======================
 
 def connect_touch():
@@ -236,6 +279,8 @@ def connect_touch():
     tap("Terminé")
     wait_for("Top 10", 45)
     time.sleep(4)
+    if THEME:
+        choisir_theme()
 
 
 def rubric(label, phone, wait=3):
@@ -725,6 +770,8 @@ def tele_connexion():
     go("Terminé", ok=True, wait=2)
     wait_for("Top 10", 45)
     time.sleep(4)
+    if THEME:
+        choisir_theme()
 
 
 def tele_accueil():

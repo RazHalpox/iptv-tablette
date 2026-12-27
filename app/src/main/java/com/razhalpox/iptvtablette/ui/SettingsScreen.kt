@@ -609,7 +609,7 @@ private fun AppearanceSection(vm: AppViewModel) {
     ) {
         Text("Couleur du thème", fontSize = 18.sp, lineHeight = 24.sp, fontWeight = FontWeight.SemiBold, color = Color.White)
         Text(
-            "Change toute l'appli : fonds, menu, panneaux et reflets. « Cosmos » reprend les couleurs du logo Lunar TV, « Azur » marie bleu et jaune, « Miel » le miel et le violet.",
+            "Change toute l'appli : fonds, menu, panneaux et reflets. « Cosmos » reprend les couleurs du logo Lunar TV, « Azur » marie bleu et jaune, « Miel » le miel et le violet. « Noir violet » et « Noir bleu » ont un fond entièrement noir.",
             color = Color(0xFFC9D1DC), fontSize = 14.sp, lineHeight = 20.sp, modifier = Modifier.padding(top = 2.dp),
         )
         Spacer(Modifier.height(10.dp))
@@ -629,10 +629,11 @@ private fun AppearanceSection(vm: AppViewModel) {
                             .size(46.dp)
                             .clip(CircleShape)
                             .then(swatchFor(color)?.let { Modifier.background(it) } ?: Modifier.background(color))
-                            .border(3.dp, if (sel) Color.White else Color.Transparent, CircleShape),
+                            // Pastilles à moitié noires : un filet les détache du fond de la carte
+                            .border(if (sel) 3.dp else 1.5.dp, if (sel) Color.White else if (color == NoirViolet || color == NoirBlue) P.mutedBorder else Color.Transparent, CircleShape),
                         contentAlignment = Alignment.Center,
                     ) {
-                        if (sel) Icon(Icons.Filled.Check, contentDescription = null, tint = if (color == CosmosViolet || color == AzurBlue) Color.White else Color.Black)
+                        if (sel) Icon(Icons.Filled.Check, contentDescription = null, tint = checkColor(color))
                     }
                     Text(name, fontSize = 13.sp, color = if (sel) Color.White else TextDim, modifier = Modifier.padding(top = 4.dp))
                 }
