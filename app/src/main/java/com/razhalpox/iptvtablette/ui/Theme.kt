@@ -278,6 +278,8 @@ val Steel: Color get() = paletteState.steel             // Acier (barres inactiv
 val TextMain = Color(0xFFF5F7FA)      // Blanc premium
 val TextDim = Color(0xFFA1A8B8)       // Gris argent
 val OnAccent: Color get() = paletteState.onAccent // Texte sur fond d'accent
+/** Étoile des favoris. */
+val Gold = Color(0xFFFFC94D)
 val LiveRed = Color(0xFFEF4444)
 
 val Inter = FontFamily(

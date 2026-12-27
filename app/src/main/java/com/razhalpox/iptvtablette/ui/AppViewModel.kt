@@ -115,9 +115,10 @@ sealed class Screen {
     data class Multi(val channel: Channel) : Screen()
 }
 
+/** Rubriques, dans l'ordre du menu. */
 enum class Tab(val label: String) {
-    HOME("Accueil"), LIVE("TV en direct"), SPORT("Sport"), MOVIES("Films"), SERIES("Séries"),
-    FAVORITES("Favoris"), SEARCH("Recherche"), SETTINGS("Réglages")
+    HOME("Accueil"), SEARCH("Recherche"), LIVE("TV en direct"), SPORT("Sport"), MOVIES("Films"), SERIES("Séries"),
+    FAVORITES("Favoris"), SETTINGS("Réglages")
 }
 
 const val CAT_ALL = "__all"
@@ -135,11 +136,26 @@ const val GRP_PREFIX = "grp:"
 data class CustomGroup(val id: String, val name: String, val keys: List<String>)
 const val CAT_NEW = "__new"
 
+/** « Films avec Tom Cruise », dit à la voix : on ne garde que le nom. */
+private val ACTOR_WORDS = Regex("^(?:(?:les |des )?(?:films?|séries?) (?:avec|de) |avec |acteur |actrice )", RegexOption.IGNORE_CASE)
+
 const val TYPE_LIVE = "live"
 const val TYPE_MOVIE = "movie"
 const val TYPE_SERIES = "series"
 
 class SearchResults(val channels: List<Channel>, val movies: List<Movie>, val series: List<Series>)
+
+/** Catégorie de films ou de séries (la catégorie ouverte, Favoris, Derniers ajouts…) à laquelle limiter une recherche. */
+data class CategoryScope(val type: String, val id: String, val name: String)
+
+/**
+ * Acteurs trouvés par leur nom. [best] : celui qu'on cherche sûrement, avec ses [movies] et ses [series] présents dans la
+ * playlist ; [sure] : son nom a été tapé en entier ou presque, il passe avant les titres.
+ */
+class PeopleResults(
+    val people: List<com.razhalpox.iptvtablette.data.CastMember>, val best: com.razhalpox.iptvtablette.data.CastMember?,
+    val movies: List<Movie>, val series: List<Series>, val sure: Boolean,
+)
 
 /** Tri des grilles de films et de séries. */
 enum class SortMode(val label: String) {
@@ -1355,7 +1371,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     fun movieCategories(): List<Category> {
         if (catalog == null) return emptyList()
         val head = mutableListOf(Category(CAT_ALL, "Tous les films"), Category(CAT_FAV, "Favoris"))
-        if (newestMovies.isNotEmpty()) head.add(1, Category(CAT_NEW, "Derniers ajouts"))
+        if (newestMovies.isNotEmpty()) head.add(Category(CAT_NEW, "Derniers ajouts"))
         return head + orderedCategories(TYPE_MOVIE, false)
     }
 
@@ -1513,8 +1529,132 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     fun isFavorite(key: String) = key in favorites
 
     fun toggleFavorite(key: String) {
-        favorites = if (key in favorites) favorites - key else favorites + key
+        val on = key !in favorites
+        favorites = if (on) favorites + key else favorites - key
         prefs.favorites = favorites
+        if (on) when {
+            key.startsWith("movie:") -> notice = "Ajouté aux favoris. Tu le retrouves dans Films → Favoris."
+            key.startsWith("series:") -> notice = "Ajoutée aux favoris. Tu la retrouves dans Séries → Favoris."
+        }
+    }
+
+    /** Petit message en bas de l'écran, qui s'efface tout seul. */
+    var notice by mutableStateOf<String?>(null)
+
+    // ---------- Déjà vus ----------
+
+    /** Films, séries (quand tous leurs épisodes le sont) et épisodes vus. */
+    var seen by mutableStateOf(prefs.seen)
+        private set
+
+    fun isSeen(key: String) = key in seen
+
+    private fun setSeen(keys: Set<String>, on: Boolean) {
+        val n = if (on) seen + keys else seen - keys
+        if (n.size != seen.size) {
+            seen = n
+            prefs.seen = n
+        }
+        if (!on) return
+        // Vu : plus rien à reprendre
+        prefs.forgetResumes(keys)
+        val rest = continueItems.filter { it.key !in keys }
+        if (rest.size != continueItems.size) {
+            continueItems = rest
+            prefs.continueList = rest
+        }
+    }
+
+    /** Ce que le dernier appui sur « Vu » a effacé. */
+    private class BeforeSeen(
+        val keys: Set<String>, val seen: Set<String>, val resumes: Map<String, Long>, val items: List<ContinueItem>, val last: Pair<String, Boolean>?,
+    )
+    private var beforeSeen: BeforeSeen? = null
+
+    /**
+     * « Vu » choisi à la main. Appuyer une deuxième fois (erreur de bouton) remet tout comme avant, y compris l'endroit où
+     * on s'était arrêté. [series] : la série de ces épisodes. Vrai si on est revenu en arrière.
+     */
+    private fun markSeen(keys: Set<String>, on: Boolean, series: String = ""): Boolean {
+        val before = beforeSeen?.takeIf { !on && it.keys == keys }
+        beforeSeen = if (!on) null else BeforeSeen(
+            keys, keys.filterTo(HashSet()) { isSeen(it) }, keys.associateWith { prefs.getResume(it) }.filterValues { it > 0 },
+            continueItems.filter { it.key in keys }, prefs.lastEpisode(series),
+        )
+        setSeen(keys, on)
+        if (before == null) return false
+        setSeen(before.seen, true)
+        prefs.restoreResumes(before.resumes)
+        if (before.items.isNotEmpty()) {
+            continueItems = (continueItems + before.items).sortedByDescending { it.updated }
+            prefs.continueList = continueItems
+        }
+        before.last?.let { prefs.setLastEpisode(series, it.first, it.second) }
+        return true
+    }
+
+    /** Marque un film comme vu, ou non, avec ses autres versions (4K, 1080p…) : c'est le même film. */
+    fun setMovieSeen(m: Movie, on: Boolean) {
+        markSeen(setOf(m.key), on)
+        progressStamp++
+        otherVersionsToo(m)
+    }
+
+    private fun otherVersionsToo(m: Movie) {
+        viewModelScope.launch {
+            val others = movieVersions(m).mapTo(HashSet()) { it.movie.key } - m.key
+            setSeen(others, isSeen(m.key))
+        }
+    }
+
+    /** Marque ces épisodes comme vus, ou non. [info] : tous ceux de la série. */
+    fun setEpisodesSeen(s: Series, info: com.razhalpox.iptvtablette.data.SeriesInfo, episodes: List<Episode>, on: Boolean) {
+        val back = markSeen(episodes.mapTo(LinkedHashSet()) { "ep:${it.id}" }, on, s.key)
+        val last = prefs.lastEpisode(s.key)?.takeIf { l -> episodes.any { it.id == l.first } }
+        when {
+            back || last == null || last.second == on -> {}
+            // « Reprendre » repart de l'épisode d'après
+            on -> prefs.setLastEpisode(s.key, last.first, true)
+            // Plus rien de vu : la série reprend au début. Sinon, à cet épisode
+            allEpisodes(info).none { isSeen("ep:${it.id}") } -> prefs.forgetLastEpisode(s.key)
+            else -> prefs.setLastEpisode(s.key, last.first, false)
+        }
+        syncSeriesSeen(s.key, info)
+        progressStamp++
+    }
+
+    /** Toute la série : depuis sa fiche, ou depuis son affiche (ses épisodes sont alors demandés au fournisseur). */
+    fun setSeriesSeen(s: Series, on: Boolean) {
+        viewModelScope.launch {
+            val info = seriesInfoOf(s)
+            val all = info?.let { allEpisodes(it) }.orEmpty()
+            if (info == null || all.isEmpty()) {
+                notice = "Impossible pour le moment : les épisodes de cette série n'ont pas pu être chargés."
+                return@launch
+            }
+            setEpisodesSeen(s, info, all, on)
+            notice = when {
+                on -> "Série marquée comme vue (${plural(all.size, "épisode")})."
+                all.any { isSeen("ep:${it.id}") } -> "Série remise comme avant."
+                else -> "Série marquée comme non vue."
+            }
+        }
+    }
+
+    private fun allEpisodes(info: com.razhalpox.iptvtablette.data.SeriesInfo) = info.seasons.values.flatten()
+
+    /** La série est « vue » quand tous ses épisodes le sont (hors épisodes spéciaux), et ne l'est plus quand il en arrive un nouveau. */
+    private fun syncSeriesSeen(key: String, info: com.razhalpox.iptvtablette.data.SeriesInfo) {
+        val eps = info.seasons.filterKeys { it > 0 }.ifEmpty { info.seasons }.values.flatten()
+        if (eps.isNotEmpty()) setSeen(setOf(key), eps.all { isSeen("ep:${it.id}") })
+    }
+
+    /** Film ou épisode regardé jusqu'au bout. */
+    private fun watchedToEnd(v: PlayRequest.Vod) {
+        if (isSeen(v.resumeKey)) return
+        setSeen(setOf(v.resumeKey), true)
+        if (v.resumeKey.startsWith("ep:")) seriesInfoCache[v.parentKey]?.let { syncSeriesSeen(v.parentKey, it) }
+        else movieByKeyMap[v.resumeKey]?.let { otherVersionsToo(it) }
     }
 
     // ---------- Lecture ----------
@@ -1773,7 +1913,18 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     /** Épisodes des séries déjà ouvertes (épisode suivant, et retour sur la fiche sans tout recharger). */
     private val seriesInfoCache = java.util.concurrent.ConcurrentHashMap<String, com.razhalpox.iptvtablette.data.SeriesInfo>()
     fun cachedSeriesInfo(key: String): com.razhalpox.iptvtablette.data.SeriesInfo? = seriesInfoCache[key]
-    fun rememberSeriesInfo(key: String, info: com.razhalpox.iptvtablette.data.SeriesInfo) { seriesInfoCache[key] = info }
+    fun rememberSeriesInfo(key: String, info: com.razhalpox.iptvtablette.data.SeriesInfo) {
+        seriesInfoCache[key] = info
+        syncSeriesSeen(key, info)
+    }
+
+    /** Les épisodes d'une série, gardés en mémoire après le premier chargement ; null si le fournisseur ne répond pas. */
+    private suspend fun seriesInfoOf(s: Series): com.razhalpox.iptvtablette.data.SeriesInfo? {
+        val c = config ?: return null
+        return seriesInfoCache[s.key] ?: try {
+            withContext(Dispatchers.IO) { repo.seriesInfo(c, s) }.also { seriesInfoCache[s.key] = it }
+        } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (_: Exception) { null }
+    }
 
     /** Fiches de films déjà ouvertes : elles se réaffichent aussitôt en revenant du lecteur. */
     private val movieInfoCache = java.util.concurrent.ConcurrentHashMap<String, MovieInfo>()
@@ -1789,19 +1940,15 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         if (!vod.resumeKey.startsWith("ep:")) return null
         awaitCatalog()
         val series = seriesByKey(vod.parentKey) ?: return null
-        val c = config ?: return null
-        val info = seriesInfoCache[vod.parentKey] ?: try {
-            withContext(Dispatchers.IO) { repo.seriesInfo(c, series) }.also { seriesInfoCache[vod.parentKey] = it }
-        } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (_: Exception) { return null }
-        return series to info
+        return series to (seriesInfoOf(series) ?: return null)
     }
 
     /** Bouton de la fiche série : l'épisode à lancer et son libellé. */
     class ResumeTarget(val episode: com.razhalpox.iptvtablette.data.Episode, val label: String)
 
     /**
-     * Où reprendre une série : le dernier épisode regardé s'il n'est pas fini, sinon le suivant ;
-     * le premier épisode si la série n'a jamais été commencée ; null si tout est vu.
+     * Où reprendre une série : le dernier épisode regardé s'il n'est pas fini, sinon le prochain qui n'est pas marqué
+     * comme vu ; le premier épisode si la série n'a jamais été commencée ; null si tout est vu.
      */
     fun resumeTargetFor(series: Series, info: com.razhalpox.iptvtablette.data.SeriesInfo): ResumeTarget? {
         val all = info.seasons.toSortedMap().values.flatten()
@@ -1811,11 +1958,10 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         // Mémorisé depuis cette version, sinon d'après « Continuer à regarder »
         val last = prefs.lastEpisode(series.key)
             ?: continueForCurrent().firstOrNull { it.parentKey == series.key && it.key.startsWith("ep:") }?.let { it.key.removePrefix("ep:") to false }
-            ?: return ResumeTarget(first, "Regarder · ${tag(first)}")
-        val i = all.indexOfFirst { it.id == last.first }
-        if (i < 0) return ResumeTarget(first, "Regarder · ${tag(first)}")
-        if (!last.second) return ResumeTarget(all[i], "Reprendre · ${tag(all[i])}")
-        val next = all.getOrNull(i + 1) ?: return null
+        val i = all.indexOfFirst { it.id == last?.first }
+        if (i < 0 && all.none { isSeen("ep:${it.id}") }) return ResumeTarget(first, "Regarder · ${tag(first)}")
+        if (i >= 0 && last?.second == false) return ResumeTarget(all[i], "Reprendre · ${tag(all[i])}")
+        val next = all.drop(i + 1).firstOrNull { !isSeen("ep:${it.id}") && (it.season > 0 || first.season == 0) } ?: return null
         return ResumeTarget(next, "Épisode suivant · ${tag(next)}")
     }
 
@@ -1907,6 +2053,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             continueItems = n
             prefs.continueList = n
         }
+        if (finished && (v.resumeKey.startsWith("movie:") || v.resumeKey.startsWith("ep:"))) watchedToEnd(v)
     }
 
     fun continueForCurrent(): List<ContinueItem> {
@@ -2384,25 +2531,32 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     /** Films et séries de ta playlist dans lesquels a joué cet acteur (filmographie TMDB rapprochée du catalogue). */
-    suspend fun actorWorks(person: com.razhalpox.iptvtablette.data.CastMember): Pair<List<Movie>, List<Series>>? {
+    suspend fun actorWorks(person: com.razhalpox.iptvtablette.data.CastMember, within: CategoryScope? = null): Pair<List<Movie>, List<Series>>? {
         val cat = awaitCatalog() ?: return null
         if (tmdbKey.isBlank() || person.id <= 0) return null
-        val credits = try { Tmdb.personCredits(tmdbKey, person.id) } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (_: Exception) { return null }
-        return strictMatch(cat, credits)
+        val credits = creditsCache[actorKey(person)] ?: try {
+            Tmdb.personCredits(tmdbKey, person.id, person.directs).also { if (creditsCache.size > 40) creditsCache.clear(); creditsCache[actorKey(person)] = it }
+        } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (_: Exception) { return null }
+        return strictMatch(cat, credits, within)
     }
+    private val creditsCache = HashMap<String, List<TrendItem>>()
 
     /**
      * Films et séries du catalogue qui correspondent à une liste TMDB, dans l'ordre de la liste.
      * Rapprochement plus strict que pour les tendances : même identifiant TMDB, ou même titre ET
      * même année (à un an près) ; un titre du fournisseur rattaché à une autre œuvre TMDB est écarté.
+     * [within] : seulement ce qui est dans cette catégorie (un même film est souvent dans plusieurs).
      */
-    private suspend fun strictMatch(cat: Catalog, items: List<TrendItem>): Pair<List<Movie>, List<Series>> {
+    private suspend fun strictMatch(cat: Catalog, items: List<TrendItem>, within: CategoryScope? = null): Pair<List<Movie>, List<Series>> {
         return withContext(Dispatchers.Default) {
             ensureTitleIndexes(cat)
             val lockedM = lockedNow(TYPE_MOVIE)
             val lockedS = lockedNow(TYPE_SERIES)
             val hm = effectiveHidden(TYPE_MOVIE)
             val hs = effectiveHidden(TYPE_SERIES)
+            val only = within?.let { c -> if (c.type == TYPE_MOVIE) moviesFor(c.id).mapTo(HashSet()) { it.key } else seriesFor(c.id).mapTo(HashSet()) { it.key } }
+            fun shown(m: Movie) = m.categoryId !in hm && (only == null || m.key in only)
+            fun shown(s: Series) = s.categoryId !in hs && (only == null || s.key in only)
             fun ok(itemTmdb: Int, itemYear: Int, name: String, t: TrendItem): Boolean {
                 if (itemTmdb > 0) return itemTmdb == t.tmdbId
                 val y = itemYear.takeIf { it > 1900 } ?: Tmdb.yearOf(name)?.toInt()
@@ -2410,20 +2564,20 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 return y != null && kotlin.math.abs(y - ty) <= 1
             }
             fun findMovie(t: TrendItem): Movie? {
-                movieTmdbIndex[t.tmdbId]?.firstOrNull { it.categoryId !in hm }?.let { return it }
+                movieTmdbIndex[t.tmdbId]?.firstOrNull { shown(it) }?.let { return it }
                 for (title in listOf(t.title, t.originalTitle)) {
                     val n = Tmdb.norm(title)
                     if (n.length < 2) continue
-                    movieTitleIndex[n]?.firstOrNull { it.categoryId !in hm && ok(it.tmdbId, it.year, it.name, t) }?.let { return it }
+                    movieTitleIndex[n]?.firstOrNull { shown(it) && ok(it.tmdbId, it.year, it.name, t) }?.let { return it }
                 }
                 return null
             }
             fun findSeries(t: TrendItem): Series? {
-                seriesTmdbIndex[t.tmdbId]?.firstOrNull { it.categoryId !in hs }?.let { return it }
+                seriesTmdbIndex[t.tmdbId]?.firstOrNull { shown(it) }?.let { return it }
                 for (title in listOf(t.title, t.originalTitle)) {
                     val n = Tmdb.norm(title)
                     if (n.length < 2) continue
-                    seriesTitleIndex[n]?.firstOrNull { it.categoryId !in hs && ok(it.tmdbId, it.year, it.name, t) }?.let { return it }
+                    seriesTitleIndex[n]?.firstOrNull { shown(it) && ok(it.tmdbId, it.year, it.name, t) }?.let { return it }
                 }
                 return null
             }
@@ -2597,6 +2751,58 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             cat.series.indices.asSequence().filter { cat.series[it].categoryId !in hs && idx.series[it].contains(q) }.map { cat.series[it] }.take(100).toList(),
         )
     }
+
+    /** Titres d'une seule catégorie. */
+    suspend fun searchIn(c: CategoryScope, query: String): SearchResults = withContext(Dispatchers.Default) {
+        val q = normalize(query)
+        fun ok(name: String) = q.length >= 2 && normalize(name).contains(q)
+        if (c.type == TYPE_MOVIE) SearchResults(emptyList(), moviesFor(c.id).filter { ok(it.name) }, emptyList())
+        else SearchResults(emptyList(), emptyList(), seriesFor(c.id).filter { ok(it.name) })
+    }
+
+    private val peopleCache = HashMap<String, List<com.razhalpox.iptvtablette.data.FoundPerson>>()
+
+    /**
+     * Acteurs et cinéastes dont le nom ressemble à [query]. Null : personne, ou TMDB injoignable.
+     * [titles] : des films ou des séries de la playlist portent déjà ce nom (« Rocky » est d'abord un film).
+     * [within] : leurs films et leurs séries sont cherchés dans cette catégorie seulement.
+     */
+    suspend fun searchPeople(query: String, titles: Boolean, within: CategoryScope? = null): PeopleResults? {
+        val key = tmdbKey.ifEmpty { return null }
+        val text = query.replace(ACTOR_WORDS, "").trim()
+        val q = words(text)
+        if (text.length < 3 || q.isEmpty()) return null
+        val found = peopleCache[text.lowercase()] ?: try {
+            Tmdb.searchPeople(key, text).also { if (peopleCache.size > 60) peopleCache.clear(); peopleCache[text.lowercase()] = it }
+        } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (_: Exception) { return null }
+        val list = found.filter { it.popularity >= (if (q.size > 1) 0.3 else 1.0) && nameMatches(q, words(it.member.name)) }
+            // « JCVD », « The Rock » : un surnom que TMDB connaît
+            .ifEmpty { if (titles) emptyList() else found.filter { it.popularity >= 4 } .take(1) }
+            .sortedByDescending { it.popularity }.take(12)
+        if (list.isEmpty()) return null
+        // Celui qu'on cherche : nom complet, ou bien plus connu que ceux qui portent le même nom
+        val top = list[0].takeIf {
+            q.size > 1 || (list.size == 1 || it.popularity >= 2 * list[1].popularity) && (!titles || it.popularity >= 3)
+        }
+        val works = top?.member?.let { p ->
+            val k = actorKey(p)
+            if (within != null) actorWorks(p, within) else cachedWorks(k) ?: actorWorks(p)?.also { rememberWorks(k, it) }
+        }
+        return PeopleResults(
+            list.map { it.member }, top?.member?.takeIf { works != null }, works?.first.orEmpty(), works?.second.orEmpty(),
+            sure = top != null && q.size > 1 && top.popularity >= 1,
+        )
+    }
+
+    /** Page d'un acteur déjà ouverte ou déjà cherchée (voir [cachedWorks]). */
+    fun actorKey(p: com.razhalpox.iptvtablette.data.CastMember) = "actor/${p.id}" + if (p.directs) "/films" else ""
+
+    private val notLetters = Regex("[^\\p{L}\\p{N}]+")
+    private fun words(s: String): List<String> = normalize(s).split(notLetters).filter { it.isNotEmpty() }
+
+    /** Chaque mot tapé commence un mot du nom (« tom cru » → Tom Cruise), ou il s'écrit pareil sans les espaces (« di caprio »). */
+    private fun nameMatches(q: List<String>, name: List<String>): Boolean =
+        q.all { w -> name.any { it.startsWith(w) } } || q.joinToString("") in name.joinToString("")
 
     var searches by mutableStateOf(prefs.searches)
         private set

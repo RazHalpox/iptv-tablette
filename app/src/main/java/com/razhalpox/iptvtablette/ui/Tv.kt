@@ -288,10 +288,10 @@ fun androidx.compose.foundation.text.KeyboardOptions.tvKeyboard(): androidx.comp
 /**
  * Zone de texte : quand le clavier s'ouvre, l'écran défile pour garder le champ bien visible au-dessus du clavier.
  * Sur boîtier TV, en plus : le champ peut être survolé à la télécommande sans ouvrir le clavier ;
- * le clavier s'ouvre quand on appuie sur OK.
+ * le clavier s'ouvre quand on appuie sur OK. [openNow] : on vient d'appuyer sur une loupe, il s'ouvre dès la première sélection.
  */
 @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class, androidx.compose.foundation.ExperimentalFoundationApi::class)
-fun Modifier.okShowsKeyboard(): Modifier = composed {
+fun Modifier.okShowsKeyboard(openNow: Boolean = false): Modifier = composed {
     val isTv = LocalIsTv.current
     val kb = androidx.compose.ui.platform.LocalSoftwareKeyboardController.current
     val focusManager = androidx.compose.ui.platform.LocalFocusManager.current
@@ -301,6 +301,7 @@ fun Modifier.okShowsKeyboard(): Modifier = composed {
     var focused by remember { mutableStateOf(false) }
     var armed by remember { mutableStateOf(false) } // OK a été appuyé dans ce champ
     var okDown by remember { mutableStateOf(false) }
+    val opening = remember { booleanArrayOf(openNow && isTv) }
     // Fenêtre fermée pendant la saisie : le prochain champ attendra lui aussi un OK
     androidx.compose.runtime.DisposableEffect(Unit) { onDispose { if (armed) typing.value = false } }
     val imeVisible = WindowInsets.isImeVisible
@@ -327,6 +328,11 @@ fun Modifier.okShowsKeyboard(): Modifier = composed {
         .onSizeChanged { size = it }
         .onFocusChanged { s ->
             focused = s.hasFocus || s.isFocused
+            if (focused && opening[0]) {
+                opening[0] = false
+                armed = true
+                typing.value = true
+            }
             if (!focused) {
                 if (armed) { armed = false; typing.value = false }
                 okDown = false

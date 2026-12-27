@@ -9,7 +9,11 @@ import org.json.JSONObject
 import java.io.IOException
 import java.text.Normalizer
 
-data class CastMember(val name: String, val character: String, val photo: String?, val id: Int = 0)
+/** [directs] : cinéaste plutôt qu'acteur, trouvé en cherchant son nom ; ses films sont alors aussi ceux qu'il a réalisés. */
+data class CastMember(val name: String, val character: String, val photo: String?, val id: Int = 0, val directs: Boolean = false)
+
+/** Une personne trouvée par son nom. [popularity] : autour de 1 pour un second rôle, 10 et plus pour une star. */
+class FoundPerson(val member: CastMember, val popularity: Double)
 
 data class TmdbDetails(
     val overview: String,
@@ -175,9 +179,25 @@ object Tmdb {
             .optJSONArray("results")?.optJSONObject(0)?.optInt("id")?.takeIf { it > 0 }
     }
 
-    /** Filmographie d'un acteur (films et séries), triée du plus connu au moins connu. */
-    suspend fun personCredits(key: String, personId: Int): List<TrendItem> = withContext(Dispatchers.IO) {
-        val arr = get("${API}person/$personId/combined_credits?language=fr-FR", key).optJSONArray("cast") ?: return@withContext emptyList()
+    /** Acteurs et cinéastes dont le nom répond à cette recherche. */
+    suspend fun searchPeople(key: String, name: String): List<FoundPerson> = withContext(Dispatchers.IO) {
+        val q = java.net.URLEncoder.encode(name, "UTF-8")
+        val arr = get("${API}search/person?language=fr-FR&include_adult=false&query=$q", key).optJSONArray("results") ?: return@withContext emptyList()
+        (0 until arr.length()).mapNotNull { arr.optJSONObject(it) }.mapNotNull { o ->
+            val job = o.optString("known_for_department")
+            if (job != "Acting" && job != "Directing" || o.optInt("id") <= 0) return@mapNotNull null
+            val photo = o.optString("profile_path").takeIf { it.startsWith("/") }?.let { IMG + "w185" + it }
+            FoundPerson(CastMember(o.optString("name"), "", photo, o.optInt("id"), directs = job == "Directing"), o.optDouble("popularity", 0.0))
+        }
+    }
+
+    /** Filmographie d'un acteur (films et séries), triée du plus connu au moins connu. [directs] : avec les films qu'il a réalisés. */
+    suspend fun personCredits(key: String, personId: Int, directs: Boolean = false): List<TrendItem> = withContext(Dispatchers.IO) {
+        val all = get("${API}person/$personId/combined_credits?language=fr-FR", key)
+        val arr = all.optJSONArray("cast") ?: org.json.JSONArray()
+        val crew = all.optJSONArray("crew").takeIf { directs } ?: org.json.JSONArray()
+        val directed = (0 until crew.length()).mapNotNull { crew.optJSONObject(it) }
+            .filter { it.optString("job") == "Director" && it.optString("media_type") == "movie" }
         // Genres qui ne sont pas des rôles : talk-show, journal, téléréalité, documentaire
         val notRoles = setOf(10767, 10763, 10764, 99)
         val selfRx = Regex("""\b(self|himself|herself|themselves|lui-m[eê]me|elle-m[eê]me|host|presenter|guest)\b""", RegexOption.IGNORE_CASE)
@@ -188,6 +208,7 @@ object Tmdb {
             .filterNot { o -> o.optJSONArray("genre_ids")?.let { g -> (0 until g.length()).any { g.optInt(it) in notRoles } } == true }
             // Séries : au moins 3 épisodes (on écarte les apparitions d'un ou deux épisodes)
             .filterNot { it.optString("media_type") == "tv" && it.optInt("episode_count", 0) in 0..2 }
+            .plus(directed)
             .sortedByDescending { it.optDouble("popularity", 0.0) }
             .map { parse(it, it.optString("media_type") == "tv") }
             .distinctBy { (if (it.isTv) "tv" else "m") + it.tmdbId }

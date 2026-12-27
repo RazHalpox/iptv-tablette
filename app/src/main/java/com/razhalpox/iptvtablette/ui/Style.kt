@@ -219,7 +219,7 @@ fun NxChip(
         contentAlignment = Alignment.Center,
     ) {
         Text(
-            label, fontSize = 15.sp, maxLines = 1,
+            label, fontSize = 15.sp, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
             color = when {
                 filled -> Color.White
                 outlinedAccent -> AccentBright

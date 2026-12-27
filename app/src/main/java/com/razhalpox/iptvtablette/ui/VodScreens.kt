@@ -9,6 +9,7 @@ import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.foundation.border
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -36,7 +37,11 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.Sort
+import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.CheckCircleOutline
+import androidx.compose.material.icons.filled.DoneAll
 import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.RadioButtonUnchecked
 import androidx.compose.material.icons.filled.Replay
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.filled.StarBorder
@@ -63,6 +68,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.layout
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -73,12 +80,6 @@ import com.razhalpox.iptvtablette.data.MovieInfo
 import com.razhalpox.iptvtablette.data.Series
 import com.razhalpox.iptvtablette.data.SeriesInfo
 import kotlinx.coroutines.launch
-
-private fun ratingBadge(r: String): String? {
-    val v = r.replace(',', '.').toDoubleOrNull() ?: return null
-    if (v <= 0.0) return null
-    return "★ " + if (v % 1.0 == 0.0) v.toInt().toString() else "%.1f".format(v)
-}
 
 private val yearRegex = Regex("(19|20)\\d{2}")
 private fun yearOf(date: String): String? = yearRegex.find(date)?.value
@@ -99,10 +100,11 @@ fun MoviesScreen(vm: AppViewModel) {
     val raw = remember(vm.catalog, cat, vm.favorites, vm.catHidden, vm.catLocked, vm.parentalUnlocked, vm.parentalPin) { vm.moviesFor(cat) }
     val movies = remember(raw, vm.movieSort) { vm.sortMovies(raw, vm.movieSort) }
     var editing by rememberSaveable { mutableStateOf(false) }
-    val catFocus = remember { androidx.compose.ui.focus.FocusRequester() }
-    FocusContentOnOk(vm, catFocus)
+    val here = categories.firstOrNull { it.id == cat && cat != CAT_ALL }?.let { CategoryScope(TYPE_MOVIE, it.id, it.name) }
+    val search = rememberSectionSearch(vm)
+    val state = rememberPosterGrid(cat + "/" + vm.movieSort.name)
     SplitPane(side = {
-        CategoryColumn(categories, cat, { vm.movieCategory = it }, onEdit = { editing = true }, selectedFocus = catFocus)
+        SectionCategories(search, categories, cat, { vm.movieCategory = it }, { editing = true }, "Films", vm.favoriteMovies().size)
     }) { paneMod ->
         if (editing) {
             CategoryEditor(vm, TYPE_MOVIE, "Films", { vm.moviesFor(it).size }) {
@@ -111,16 +113,13 @@ fun MoviesScreen(vm: AppViewModel) {
             }
         }
         val ready = rememberContentReady()
-        if (!ready) {
+        if (search.open) {
+            SearchPane(vm, SearchScope.MOVIES, search.field, paneMod, here?.let { WithinCategory(it, search.inCategory, search::limit) }, search::close)
+        } else if (!ready) {
             Box(paneMod)
         } else if (movies.isEmpty()) {
-            EmptyMessage(if (cat == CAT_FAV) "Aucun film en favori.\nAppuie sur l'étoile d'un film pour le retrouver ici." else "Aucun film ici.", paneMod)
+            EmptyMessage(if (cat == CAT_FAV) "Aucun film en favori.\nAppuie sur l'étoile dans la fiche d'un film, ou fais un appui long sur son affiche, pour le retrouver ici." else "Aucun film ici.", paneMod)
         } else {
-            val state = rememberLazyGridState()
-            // Retour en haut quand on change de catégorie ou de tri (mais pas en revenant d'une fiche)
-            val place = cat + "/" + vm.movieSort.name
-            var lastPlace by rememberSaveable { mutableStateOf(place) }
-            LaunchedEffect(place) { if (place != lastPlace) { state.scrollToItem(0); lastPlace = place } }
             LazyVerticalGrid(
                 columns = GridCells.Adaptive(if (LocalIsPhone.current) 120.dp else 168.dp),
                 state = state,
@@ -128,25 +127,79 @@ fun MoviesScreen(vm: AppViewModel) {
                 modifier = paneMod,
             ) {
                 item(span = { androidx.compose.foundation.lazy.grid.GridItemSpan(maxLineSpan) }, key = "tri") {
-                    SortBar(vm.movieSort) { vm.setMovieSortPref(it) }
+                    SortBar(vm.movieSort, search) { vm.setMovieSortPref(it) }
                 }
-                items(movies) { m ->
-                    val from = "gm/" + m.key
-                    PosterCard(
-                        title = m.name, image = m.poster, favorite = vm.isFavorite(m.key),
-                        badge = ratingBadge(m.rating),
-                        onClick = { vm.navigate(Screen.MovieDetail(m), from) },
-                        modifier = Modifier.returnFocus(vm, from),
-                    )
-                }
+                items(movies) { m -> MoviePoster(vm, m, "gm/" + m.key, badge = ratingBadge(m.rating)) }
             }
         }
     }
 }
 
-/** Barre de tri au-dessus des affiches : par défaut, ajout récent, note, année, A → Z. */
+/** Position dans la grille d'affiches : elle revient en haut quand [place] (catégorie et tri) change, pas en revenant d'une fiche ou de la recherche. */
 @Composable
-private fun SortBar(current: SortMode, onPick: (SortMode) -> Unit) {
+private fun rememberPosterGrid(place: String): androidx.compose.foundation.lazy.grid.LazyGridState {
+    val state = rememberLazyGridState()
+    var last by rememberSaveable { mutableStateOf(place) }
+    LaunchedEffect(place) { if (place != last) { state.scrollToItem(0); last = place } }
+    return state
+}
+
+/** Recherche ouverte dans Films ou Séries, dans la catégorie en cours ou dans toute la rubrique, et où va la sélection de la télécommande. */
+private class SectionSearch(
+    private val vm: AppViewModel, private val shown: androidx.compose.runtime.MutableState<Boolean>, private val limited: androidx.compose.runtime.MutableState<Boolean>,
+) {
+    val field = androidx.compose.ui.focus.FocusRequester()
+    val category = androidx.compose.ui.focus.FocusRequester()
+    val open: Boolean get() = shown.value
+    val inCategory: Boolean get() = limited.value
+
+    fun limit(on: Boolean) { limited.value = on }
+
+    fun start(inCategory: Boolean) {
+        limited.value = inCategory
+        if (open) vm.focusContent++ else shown.value = true
+    }
+
+    /** Retour aux affiches ; à la télécommande, la sélection revient sur la catégorie en cours. */
+    fun close() {
+        shown.value = false
+        vm.focusContent++
+    }
+
+    /** Une catégorie a été choisie pendant la recherche. */
+    fun leave() { shown.value = false }
+}
+
+@Composable
+private fun rememberSectionSearch(vm: AppViewModel): SectionSearch {
+    val shown = rememberSaveable { mutableStateOf(false) }
+    val limited = rememberSaveable { mutableStateOf(false) }
+    val s = remember(vm, shown, limited) { SectionSearch(vm, shown, limited) }
+    FocusContentOnOk(vm, if (s.open) s.field else s.category)
+    androidx.activity.compose.BackHandler(enabled = s.open) { s.close() }
+    return s
+}
+
+/**
+ * Catégories de Films ou de Séries, avec la loupe (qui cherche dans toute la rubrique) et le nombre de favoris.
+ * Sur téléphone, la recherche prend leur place, et cette loupe est la seule : elle cherche d'abord dans la catégorie affichée.
+ */
+@Composable
+private fun SectionCategories(
+    search: SectionSearch, categories: List<com.razhalpox.iptvtablette.data.Category>, selected: String, onSelect: (String) -> Unit, onEdit: () -> Unit,
+    title: String, favorites: Int,
+) {
+    val phone = LocalIsPhone.current
+    if (search.open && phone) return
+    CategoryColumn(
+        categories, if (search.open && !search.inCategory) CAT_ALL else selected, { search.leave(); onSelect(it) }, onEdit = onEdit, selectedFocus = search.category,
+        title = title, onSearch = { search.start(phone) }, favorites = favorites,
+    )
+}
+
+/** Barre de tri au-dessus des affiches : par défaut, ajout récent, note, année, A → Z ; à droite, la loupe de cette catégorie. */
+@Composable
+private fun SortBar(current: SortMode, search: SectionSearch, onPick: (SortMode) -> Unit) {
     Row(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(10.dp),
@@ -156,9 +209,10 @@ private fun SortBar(current: SortMode, onPick: (SortMode) -> Unit) {
     ) {
         Icon(Icons.AutoMirrored.Filled.Sort, contentDescription = null, tint = TextDim, modifier = Modifier.size(22.dp))
         Text("Trier", color = TextDim, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
-        LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.weight(1f)) {
             items(SortMode.entries) { m -> NxChip(m.label, { onPick(m) }, filled = m == current) }
         }
+        if (!LocalIsPhone.current) SearchButton("Chercher dans cette catégorie") { search.start(true) }
     }
 }
 
@@ -244,6 +298,7 @@ fun MovieDetailScreen(vm: AppViewModel, movie: Movie) {
     val chosen = versions.firstOrNull { it.movie.key == chosenKey }?.movie ?: movie
     val resume = vm.resumeOf(chosen.key)
     val fav = vm.isFavorite(movie.key)
+    val seen = vm.isSeen(chosen.key)
     val playFocus = remember { androidx.compose.ui.focus.FocusRequester() }
     ScreenFocus(vm, playFocus)
 
@@ -296,10 +351,11 @@ fun MovieDetailScreen(vm: AppViewModel, movie: Movie) {
                             icon = Icons.Filled.AutoAwesome, height = if (phone) 45.dp else 58.dp, modifier = Modifier.returnFocus(vm, "similar"),
                         )
                     }
+                    SeenButton(seen, { vm.setMovieSeen(chosen, !seen) }, height = if (phone) 45.dp else 58.dp)
                     IconButton(onClick = { vm.toggleFavorite(movie.key) }, modifier = Modifier.focusRing(100.dp).then(Modifier.size(if (phone) 48.dp else 56.dp))) {
                         Icon(
                             if (fav) Icons.Filled.Star else Icons.Filled.StarBorder, contentDescription = if (fav) "Retirer des favoris" else "Ajouter aux favoris",
-                            tint = if (fav) Color(0xFFFFC94D) else Color.White, modifier = Modifier.size(34.dp),
+                            tint = if (fav) Gold else Color.White, modifier = Modifier.size(34.dp),
                         )
                     }
                 }
@@ -373,10 +429,11 @@ fun SeriesScreen(vm: AppViewModel) {
     val raw = remember(vm.catalog, cat, vm.favorites, vm.catHidden, vm.catLocked, vm.parentalUnlocked, vm.parentalPin) { vm.seriesFor(cat) }
     val list = remember(raw, vm.seriesSort) { vm.sortSeries(raw, vm.seriesSort) }
     var editing by rememberSaveable { mutableStateOf(false) }
-    val catFocus = remember { androidx.compose.ui.focus.FocusRequester() }
-    FocusContentOnOk(vm, catFocus)
+    val here = categories.firstOrNull { it.id == cat && cat != CAT_ALL }?.let { CategoryScope(TYPE_SERIES, it.id, it.name) }
+    val search = rememberSectionSearch(vm)
+    val state = rememberPosterGrid(cat + "/" + vm.seriesSort.name)
     SplitPane(side = {
-        CategoryColumn(categories, cat, { vm.seriesCategory = it }, onEdit = { editing = true }, selectedFocus = catFocus)
+        SectionCategories(search, categories, cat, { vm.seriesCategory = it }, { editing = true }, "Séries", vm.favoriteSeries().size)
     }) { paneMod ->
         if (editing) {
             CategoryEditor(vm, TYPE_SERIES, "Séries", { vm.seriesFor(it).size }) {
@@ -385,16 +442,13 @@ fun SeriesScreen(vm: AppViewModel) {
             }
         }
         val ready = rememberContentReady()
-        if (!ready) {
+        if (search.open) {
+            SearchPane(vm, SearchScope.SERIES, search.field, paneMod, here?.let { WithinCategory(it, search.inCategory, search::limit) }, search::close)
+        } else if (!ready) {
             Box(paneMod)
         } else if (list.isEmpty()) {
-            EmptyMessage(if (cat == CAT_FAV) "Aucune série en favori.\nAppuie sur « Ajouter aux favoris » dans la fiche d'une série." else "Aucune série ici.", paneMod)
+            EmptyMessage(if (cat == CAT_FAV) "Aucune série en favori.\nAppuie sur « Favori » dans la fiche d'une série, ou fais un appui long sur son affiche, pour la retrouver ici." else "Aucune série ici.", paneMod)
         } else {
-            val state = rememberLazyGridState()
-            // Retour en haut quand on change de catégorie ou de tri (mais pas en revenant d'une fiche)
-            val place = cat + "/" + vm.seriesSort.name
-            var lastPlace by rememberSaveable { mutableStateOf(place) }
-            LaunchedEffect(place) { if (place != lastPlace) { state.scrollToItem(0); lastPlace = place } }
             LazyVerticalGrid(
                 columns = GridCells.Adaptive(if (LocalIsPhone.current) 120.dp else 168.dp),
                 state = state,
@@ -402,17 +456,9 @@ fun SeriesScreen(vm: AppViewModel) {
                 modifier = paneMod,
             ) {
                 item(span = { androidx.compose.foundation.lazy.grid.GridItemSpan(maxLineSpan) }, key = "tri") {
-                    SortBar(vm.seriesSort) { vm.setSeriesSortPref(it) }
+                    SortBar(vm.seriesSort, search) { vm.setSeriesSortPref(it) }
                 }
-                items(list) { s ->
-                    val from = "gs/" + s.key
-                    PosterCard(
-                        title = s.name, image = s.cover, favorite = vm.isFavorite(s.key),
-                        badge = ratingBadge(s.rating),
-                        onClick = { vm.navigate(Screen.SeriesDetail(s), from) },
-                        modifier = Modifier.returnFocus(vm, from),
-                    )
-                }
+                items(list) { s -> SeriesPoster(vm, s, "gs/" + s.key, badge = ratingBadge(s.rating)) }
             }
         }
     }
@@ -443,6 +489,7 @@ fun SeriesDetailScreen(vm: AppViewModel, series: Series) {
         }
     }
     val fav = vm.isFavorite(series.key)
+    val seen = vm.isSeen(series.key)
     val phone = LocalIsPhone.current
     // Bouton « Reprendre » : relu à chaque retour sur la fiche
     val resumeTarget = remember(info, vm.progressStamp) { info?.let { vm.resumeTargetFor(series, it) } }
@@ -475,7 +522,7 @@ fun SeriesDetailScreen(vm: AppViewModel, series: Series) {
     ScreenFocus(vm, mainFocus, ready = info != null || failed)
 
     if (phone) {
-        SeriesDetailPhone(vm, series, info, failed, { attempt++ }, extra, fav, seasonIdx, onSeason, resumeTarget, listState)
+        SeriesDetailPhone(vm, series, info, failed, { attempt++ }, extra, fav, seen, seasonIdx, onSeason, resumeTarget, listState)
         return
     }
 
@@ -500,13 +547,15 @@ fun SeriesDetailScreen(vm: AppViewModel, series: Series) {
                         )
                         Spacer(Modifier.height(12.dp))
                     }
-                    GhostButton(
-                        if (fav) "Dans mes favoris" else "Ajouter aux favoris",
-                        { vm.toggleFavorite(series.key) },
-                        icon = if (fav) Icons.Filled.Star else Icons.Filled.StarBorder,
-                        accent = true, height = 50.dp,
-                        modifier = Modifier.fillMaxWidth(),
-                    )
+                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        GhostButton(
+                            "Favori", { vm.toggleFavorite(series.key) },
+                            icon = if (fav) Icons.Filled.Star else Icons.Filled.StarBorder,
+                            accent = fav, height = 50.dp,
+                            modifier = Modifier.weight(1f).semantics { contentDescription = if (fav) "Retirer des favoris" else "Ajouter aux favoris" },
+                        )
+                        SeenButton(seen, { vm.setSeriesSeen(series, !seen) }, height = 50.dp, what = "toute la série", feminine = true)
+                    }
                     extra?.trailerKey?.let { k ->
                         val ctx = androidx.compose.ui.platform.LocalContext.current
                         Spacer(Modifier.height(12.dp))
@@ -560,7 +609,7 @@ fun SeriesDetailScreen(vm: AppViewModel, series: Series) {
                                 }
                                 itemsIndexed(episodes, key = { _, e -> e.id }) { n, e ->
                                     EpisodeRow(
-                                        vm, series, e,
+                                        vm, series, i, e,
                                         if (n == 0 && resumeTarget == null) Modifier.focusRequester(mainFocus) else Modifier,
                                     )
                                 }
@@ -618,60 +667,129 @@ private fun SeasonRow(seasons: List<Int>, current: Int, onSeason: (Int) -> Unit)
     }
 }
 
-/** Un épisode de la liste : image, numéro et titre, durée, reprise, résumé. */
+/** Petit bouton « Vu » d'une fiche : rond vide, puis coche une fois que c'est vu. [what] : ce qu'il marque, pour les lecteurs d'écran. */
 @Composable
-private fun EpisodeRow(vm: AppViewModel, series: Series, e: com.razhalpox.iptvtablette.data.Episode, modifier: Modifier = Modifier) {
+private fun SeenButton(seen: Boolean, onToggle: () -> Unit, height: androidx.compose.ui.unit.Dp, what: String = "", feminine: Boolean = false) = GhostButton(
+    "Vu", onToggle, Modifier.semantics { contentDescription = seenLabel(seen, what, feminine) },
+    icon = if (seen) Icons.Filled.CheckCircle else Icons.Filled.RadioButtonUnchecked, accent = seen, height = height,
+)
+
+private fun seenLabel(seen: Boolean, what: String, feminine: Boolean) =
+    "Marquer " + (if (what.isEmpty()) "" else "$what ") + "comme " + (if (seen) "non vu" else "vu") + if (feminine) "e" else ""
+
+/** La même coche, sans texte (épisodes, fiche série du téléphone). */
+@Composable
+private fun SeenCheck(seen: Boolean, what: String, feminine: Boolean, modifier: Modifier = Modifier, onToggle: () -> Unit) {
+    IconButton(onClick = onToggle, modifier = modifier.focusRing(100.dp).size(48.dp)) {
+        Icon(
+            if (seen) Icons.Filled.CheckCircle else Icons.Filled.CheckCircleOutline, contentDescription = seenLabel(seen, what, feminine),
+            tint = if (seen) AccentBright else Color.White.copy(alpha = 0.45f), modifier = Modifier.size(28.dp),
+        )
+    }
+}
+
+/** Appui long sur un épisode : le marquer comme vu, lui seul, avec tous ceux d'avant, ou avec sa saison. */
+@Composable
+private fun EpisodeMenu(vm: AppViewModel, series: Series, info: SeriesInfo, e: com.razhalpox.iptvtablette.data.Episode, title: String, onDismiss: () -> Unit) {
+    val seen = vm.isSeen("ep:${e.id}")
+    // Les épisodes spéciaux (saison 0) ne comptent pas parmi « ceux d'avant »
+    val before = remember(info, e.id) {
+        val all = info.seasons.toSortedMap().filterKeys { it > 0 || e.season == 0 }.values.flatten()
+        all.take(all.indexOfFirst { it.id == e.id } + 1)
+    }
+    val season = info.seasons[e.season].orEmpty()
+    val seasonSeen = season.all { vm.isSeen("ep:${it.id}") }
+    fun mark(list: List<com.razhalpox.iptvtablette.data.Episode>, on: Boolean) {
+        onDismiss()
+        vm.setEpisodesSeen(series, info, list, on)
+    }
+    NxDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(title, maxLines = 2, overflow = TextOverflow.Ellipsis) },
+        text = {
+            Column {
+                ActionRow(
+                    if (seen) Icons.Filled.RadioButtonUnchecked else Icons.Filled.CheckCircle, if (seen) "Marquer comme non vu" else "Marquer comme vu",
+                    modifier = Modifier.initialFocus(),
+                ) { mark(listOf(e), !seen) }
+                if (before.size > 1 && before.any { !vm.isSeen("ep:${it.id}") }) {
+                    ActionRow(Icons.Filled.DoneAll, "Marquer comme vus tous les épisodes jusqu'à celui-ci", state = plural(before.size, "épisode")) { mark(before, true) }
+                }
+                if (season.size > 1) ActionRow(
+                    if (seasonSeen) Icons.Filled.RadioButtonUnchecked else Icons.Filled.DoneAll,
+                    if (seasonSeen) "Marquer toute la saison comme non vue" else "Marquer toute la saison comme vue",
+                    state = seasonLabel(e.season) + " · " + plural(season.size, "épisode"),
+                ) { mark(season, !seasonSeen) }
+            }
+        },
+        confirmButton = { androidx.compose.material3.TextButton(modifier = Modifier.focusRing(100.dp), onClick = onDismiss) { Text("Fermer") } },
+    )
+}
+
+/** Un épisode de la liste : image, numéro et titre, durée, reprise, résumé ; à droite, la coche « vu ». */
+@Composable
+private fun EpisodeRow(vm: AppViewModel, series: Series, info: SeriesInfo, e: com.razhalpox.iptvtablette.data.Episode, modifier: Modifier = Modifier) {
     val phone = LocalIsPhone.current
     val from = FROM_EPISODE + e.id
     val resume = vm.resumeOf("ep:${e.id}")
+    val seen = vm.isSeen("ep:${e.id}")
+    var menu by remember { mutableStateOf(false) }
+    val play = { vm.playEpisode(series, e, from) }
     // Le nom de la série et « S01E03 », souvent répétés dans le titre par le fournisseur, prenaient toute la place
     val title = remember(e.id, e.title) { com.razhalpox.iptvtablette.data.Tmdb.episodeTitle(e.title, series.name) }
+    val label = if (title.isEmpty()) "Épisode ${e.number}" else "${e.number}. $title"
+    if (menu) EpisodeMenu(vm, series, info, e, label) { menu = false }
     Column(modifier) {
-        Row(
-            Modifier
-                .fillMaxWidth()
-                .returnFocus(vm, from)
-                .clip(RoundedCornerShape(10.dp))
-                .clickable { vm.playEpisode(series, e, from) }
-                .padding(horizontal = if (phone) 0.dp else 8.dp, vertical = 8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            val thumbShape = RoundedCornerShape(12.dp)
-            Box(
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Row(
                 Modifier
-                    .width(if (phone) 140.dp else 210.dp)
-                    .aspectRatio(16f / 9f)
-                    .clip(thumbShape)
-                    .background(Surface2)
-                    .border(1.dp, Color.White.copy(alpha = 0.12f), thumbShape),
-                contentAlignment = Alignment.Center,
+                    .weight(1f)
+                    .returnFocus(vm, from)
+                    .clip(RoundedCornerShape(10.dp))
+                    .okPress(play) { menu = true }
+                    .combinedClickable(onClick = play, onLongClick = { menu = true })
+                    .padding(horizontal = if (phone) 0.dp else 8.dp, vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
             ) {
-                if (!e.image.isNullOrBlank()) {
-                    AsyncImage(model = e.image, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
-                }
+                val thumbShape = RoundedCornerShape(12.dp)
                 Box(
                     Modifier
-                        .align(Alignment.BottomEnd)
-                        .padding(8.dp)
-                        .size(if (phone) 30.dp else 36.dp)
-                        .clip(androidx.compose.foundation.shape.CircleShape)
-                        .background(Color.Black.copy(alpha = 0.65f)),
+                        .width(if (phone) 140.dp else 210.dp)
+                        .aspectRatio(16f / 9f)
+                        .clip(thumbShape)
+                        .background(Surface2)
+                        .border(1.dp, Color.White.copy(alpha = 0.12f), thumbShape),
                     contentAlignment = Alignment.Center,
-                ) { Icon(Icons.Filled.PlayArrow, contentDescription = null, tint = Color.White, modifier = Modifier.size(if (phone) 20.dp else 24.dp)) }
-            }
-            Spacer(Modifier.width(if (phone) 12.dp else 20.dp))
-            Column(Modifier.weight(1f)) {
-                Text(
-                    if (title.isEmpty()) "Épisode ${e.number}" else "${e.number}. $title",
-                    fontSize = if (phone) 15.sp else 18.sp, lineHeight = if (phone) 20.sp else 24.sp, fontWeight = FontWeight.SemiBold,
-                    maxLines = if (phone) 2 else 1, overflow = TextOverflow.Ellipsis, color = Color.White,
-                )
-                if (e.duration.isNotBlank()) Text(e.duration, color = Color(0xFFC9D1DC), fontSize = if (phone) 13.sp else 14.sp)
-                if (resume > 0) Text("Reprendre à ${formatDuration(resume)}", color = AccentBright, fontSize = if (phone) 13.sp else 14.sp)
-                if (!phone && e.plot.isNotBlank()) {
-                    Text(e.plot, color = Color(0xFFC9D1DC), fontSize = 15.sp, lineHeight = 21.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                ) {
+                    if (!e.image.isNullOrBlank()) {
+                        // Déjà vu : l'image s'éteint un peu, le prochain à voir ressort
+                        AsyncImage(model = e.image, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize().alpha(if (seen) 0.45f else 1f))
+                    }
+                    Box(
+                        Modifier
+                            .align(Alignment.BottomEnd)
+                            .padding(8.dp)
+                            .size(if (phone) 30.dp else 36.dp)
+                            .clip(androidx.compose.foundation.shape.CircleShape)
+                            .background(Color.Black.copy(alpha = 0.65f)),
+                        contentAlignment = Alignment.Center,
+                    ) { Icon(Icons.Filled.PlayArrow, contentDescription = null, tint = Color.White, modifier = Modifier.size(if (phone) 20.dp else 24.dp)) }
+                }
+                Spacer(Modifier.width(if (phone) 12.dp else 20.dp))
+                Column(Modifier.weight(1f)) {
+                    Text(
+                        label,
+                        fontSize = if (phone) 15.sp else 18.sp, lineHeight = if (phone) 20.sp else 24.sp, fontWeight = FontWeight.SemiBold,
+                        maxLines = if (phone) 2 else 1, overflow = TextOverflow.Ellipsis, color = if (seen) TextDim else Color.White,
+                    )
+                    if (e.duration.isNotBlank()) Text(e.duration, color = Color(0xFFC9D1DC), fontSize = if (phone) 13.sp else 14.sp)
+                    if (resume > 0) Text("Reprendre à ${formatDuration(resume)}", color = AccentBright, fontSize = if (phone) 13.sp else 14.sp)
+                    if (!phone && e.plot.isNotBlank()) {
+                        Text(e.plot, color = Color(0xFFC9D1DC), fontSize = 15.sp, lineHeight = 21.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                    }
                 }
             }
+            SeenCheck(seen, "l'épisode ${e.number}", false) { vm.setEpisodesSeen(series, info, listOf(e), !seen) }
         }
         HorizontalDivider(color = Separator)
     }
@@ -715,6 +833,7 @@ private fun SeriesDetailPhone(
     onRetry: () -> Unit,
     extra: com.razhalpox.iptvtablette.data.TmdbDetails?,
     fav: Boolean,
+    seen: Boolean,
     seasonIdx: Int,
     onSeason: (Int) -> Unit,
     resumeTarget: AppViewModel.ResumeTarget?,
@@ -744,11 +863,12 @@ private fun SeriesDetailPhone(
                             t.label, { vm.playEpisode(series, t.episode, "resume") },
                             icon = Icons.Filled.PlayArrow, height = 50.dp, modifier = Modifier.weight(1f),
                         ) else Spacer(Modifier.weight(1f))
-                        IconButton(onClick = { vm.toggleFavorite(series.key) }, modifier = Modifier.padding(start = 8.dp).size(52.dp)) {
+                        SeenCheck(seen, "toute la série", true, Modifier.padding(start = 4.dp)) { vm.setSeriesSeen(series, !seen) }
+                        IconButton(onClick = { vm.toggleFavorite(series.key) }, modifier = Modifier.size(52.dp)) {
                             Icon(
                                 if (fav) Icons.Filled.Star else Icons.Filled.StarBorder,
                                 contentDescription = if (fav) "Retirer des favoris" else "Ajouter aux favoris",
-                                tint = if (fav) Color(0xFFFFC94D) else Color.White, modifier = Modifier.size(32.dp),
+                                tint = if (fav) Gold else Color.White, modifier = Modifier.size(32.dp),
                             )
                         }
                     }
@@ -778,7 +898,7 @@ private fun SeriesDetailPhone(
                     } else {
                         val idx = seasonIdx.coerceIn(0, seasons.lastIndex)
                         item { SeasonRow(seasons, idx, onSeason) }
-                        items(i.seasons[seasons[idx]] ?: emptyList(), key = { it.id }) { e -> EpisodeRow(vm, series, e) }
+                        items(i.seasons[seasons[idx]] ?: emptyList(), key = { it.id }) { e -> EpisodeRow(vm, series, i, e) }
                     }
                 }
             }
@@ -806,53 +926,8 @@ private fun openTrailer(ctx: android.content.Context, key: String) {
 /** Casting avec photos. */
 @Composable
 private fun CastRow(vm: AppViewModel, cast: List<com.razhalpox.iptvtablette.data.CastMember>, big: Boolean) {
-    val photo = if (big) 96.dp else 64.dp
     Column(Modifier.padding(top = 6.dp)) {
         Text("Casting", color = Color.White, fontSize = if (big) 20.sp else 17.sp, fontWeight = FontWeight.SemiBold)
-        LazyRow(
-            contentPadding = PaddingValues(vertical = 8.dp),
-            horizontalArrangement = Arrangement.spacedBy(if (big) 18.dp else 12.dp),
-        ) {
-            items(cast) { c ->
-                // Appui sur un acteur : ses films et séries disponibles dans ta playlist
-                val from = "cast/${c.id}"
-                Column(
-                    Modifier
-                        .width(photo + 18.dp)
-                        .returnFocus(vm, from)
-                        .clip(RoundedCornerShape(14.dp))
-                        .then(if (c.id > 0) Modifier.clickable { vm.navigate(Screen.Actor(c), from) } else Modifier)
-                        .padding(vertical = 4.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                ) {
-                    Box(
-                        Modifier
-                            .size(photo)
-                            .clip(androidx.compose.foundation.shape.CircleShape)
-                            .background(Surface2)
-                            .border(1.dp, Color.White.copy(alpha = 0.15f), androidx.compose.foundation.shape.CircleShape),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Text(
-                            c.name.split(' ').filter { it.isNotBlank() }.take(2).joinToString("") { it.take(1) },
-                            color = TextDim, fontSize = (photo.value / 3).sp, fontWeight = FontWeight.Bold,
-                        )
-                        if (c.photo != null) {
-                            AsyncImage(model = c.photo, contentDescription = c.name, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
-                        }
-                    }
-                    Text(
-                        c.name, color = Color.White, fontSize = if (big) 14.sp else 12.sp, maxLines = 2, lineHeight = 17.sp,
-                        textAlign = androidx.compose.ui.text.style.TextAlign.Center, modifier = Modifier.padding(top = 6.dp),
-                    )
-                    if (big && c.character.isNotBlank()) {
-                        Text(
-                            c.character, color = TextDim, fontSize = 12.sp, maxLines = 2, lineHeight = 15.sp,
-                            textAlign = androidx.compose.ui.text.style.TextAlign.Center,
-                        )
-                    }
-                }
-            }
-        }
+        PeopleRow(vm, cast, "cast", big)
     }
 }

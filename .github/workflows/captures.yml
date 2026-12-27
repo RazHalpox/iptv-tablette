@@ -46,15 +46,6 @@ jobs:
           path: apk/*.apk
           retention-days: 1
 
-  noms:
-    if: contains(inputs.partie, 'noms')
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      - env:
-          TMDB_KEY: ${{ secrets.TMDB_KEY }}
-        run: python3 .github/captures/noms.py
-
   captures:
     needs: apk
     runs-on: ubuntu-latest

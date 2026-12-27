@@ -51,7 +51,6 @@ import androidx.compose.material.icons.filled.RadioButtonUnchecked
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.filled.SwapHoriz
 import androidx.compose.material.icons.filled.Tv
-import androidx.compose.material.icons.filled.DateRange
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
@@ -165,6 +164,8 @@ fun AppRoot(vm: AppViewModel) {
         if ((screen is Screen.Main || screen is Screen.Setup) && vm.sortWizard == 0 && reminder == null) UpdateDialog(vm)
         if (reminder != null) ReminderDialog(vm, reminder) { com.razhalpox.iptvtablette.data.Recordings.due.value = null }
         if (leaveAsked) BottomNotice("Appuie encore sur Retour pour quitter")
+        else vm.notice?.let { BottomNotice(it) }
+        LaunchedEffect(vm.notice) { if (vm.notice != null) { kotlinx.coroutines.delay(4000); vm.notice = null } }
         if (vm.sleepSoon && !vm.inPip) {
             BottomNotice(
                 if (LocalIsTv.current) "Minuterie : Lunar TV se ferme dans moins d'une minute. OK pour continuer." else "Minuterie : Lunar TV se ferme dans moins d'une minute.",

@@ -31,8 +31,10 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material3.Icon
 import androidx.compose.material3.SegmentedButton
@@ -107,6 +109,7 @@ private val langRegex = Regex("""\b(VOSTFR|VOST|MULTI)\b""", RegexOption.IGNORE_
 /** « VOST » ou « MULTI » si le titre le précise. */
 fun langTag(title: String): String? = langRegex.find(title)?.value?.uppercase()?.let { if (it == "VOSTFR") "VOST" else it }
 
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
 fun PosterCard(
     title: String,
@@ -115,12 +118,15 @@ fun PosterCard(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     badge: String? = null,
+    seen: Boolean = false,
+    onLongClick: (() -> Unit)? = null,
 ) {
     val shape = RoundedCornerShape(14.dp)
     Column(
         modifier
             .clip(RoundedCornerShape(14.dp))
-            .clickable(onClick = onClick)
+            .okPress(onClick, onLongClick)
+            .combinedClickable(onClick = onClick, onLongClick = onLongClick)
             .padding(7.dp)
     ) {
         Box(
@@ -152,14 +158,11 @@ fun PosterCard(
                         .padding(horizontal = 12.dp, vertical = 2.dp),
                 )
             }
-            if (favorite) {
-                Icon(
-                    Icons.Filled.Star, contentDescription = "Favori", tint = Color(0xFFFFC94D),
-                    modifier = Modifier
-                        .align(Alignment.TopEnd)
-                        .padding(8.dp)
-                        .size(22.dp),
-                )
+            if (favorite || seen) Column(
+                Modifier.align(Alignment.TopEnd).padding(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                if (favorite) Icon(Icons.Filled.Star, contentDescription = "Favori", tint = Gold, modifier = Modifier.size(22.dp))
+                if (seen) SeenBadge()
             }
             if (!badge.isNullOrBlank()) {
                 Text(
@@ -178,7 +181,20 @@ fun PosterCard(
     }
 }
 
-/** Colonne des catégories, à gauche des listes (panneau premium). */
+/** Coche posée sur l'affiche de ce qui a été vu. */
+@Composable
+fun SeenBadge(modifier: Modifier = Modifier) {
+    Icon(
+        Icons.Filled.CheckCircle, contentDescription = "Vu", tint = AccentBright,
+        // Fond sombre dans le rond : la coche reste lisible sur une affiche claire
+        modifier = modifier.size(22.dp).background(Color.Black.copy(alpha = 0.8f), androidx.compose.foundation.shape.CircleShape),
+    )
+}
+
+/**
+ * Colonne des catégories, à gauche des listes (panneau premium). [title] : nom de la rubrique ; [onSearch] : loupe pour
+ * chercher dans toute la rubrique ; [favorites] : nombre de favoris, affiché à côté de l'étoile.
+ */
 @Composable
 @OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 fun CategoryColumn(
@@ -190,9 +206,12 @@ fun CategoryColumn(
     selectedFocus: androidx.compose.ui.focus.FocusRequester? = null,
     onLongPress: ((Category) -> Unit)? = null,
     onAddGroup: (() -> Unit)? = null,
+    title: String = "",
+    onSearch: (() -> Unit)? = null,
+    favorites: Int = 0,
 ) {
     if (LocalIsPhone.current) {
-        PhoneCategoryBar(categories, selected, onSelect, onEdit, onLongPress, onAddGroup)
+        PhoneCategoryBar(categories, selected, onSelect, onEdit, onLongPress, onAddGroup, title, onSearch, favorites)
         return
     }
     val menu = LocalRailMenu.current
@@ -210,18 +229,19 @@ fun CategoryColumn(
                 true
             },
     ) {
-        if (menu != null) {
-            // Menu effacé : bouton pour le faire revenir + nom de la rubrique
+        if (menu != null || onSearch != null) {
+            // Nom de la rubrique, avec le bouton du menu quand il est effacé et la loupe
             Row(
                 Modifier
                     .fillMaxWidth()
-                    .padding(start = 8.dp, end = 12.dp, top = 10.dp),
+                    .padding(start = if (menu != null) 8.dp else 22.dp, end = 12.dp, top = 10.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                IconButton(onClick = menu.open, modifier = Modifier.focusRing(24.dp)) {
+                if (menu != null) IconButton(onClick = menu.open, modifier = Modifier.focusRing(24.dp)) {
                     Icon(Icons.Filled.Menu, contentDescription = "Menu principal", tint = AccentBright)
                 }
-                Text(menu.title, color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+                Text(menu?.title ?: title, color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.Bold, maxLines = 1, modifier = Modifier.weight(1f))
+                if (onSearch != null) SearchButton("Chercher dans $title", onSearch)
             }
         }
         CapTextScale {
@@ -269,6 +289,7 @@ fun CategoryColumn(
                         fontSize = 16.sp, lineHeight = 20.sp,
                         modifier = Modifier.weight(1f),
                     )
+                    if (c.id == CAT_FAV) FavoriteMark(favorites)
                 }
             }
             if (onAddGroup != null) item {
@@ -288,6 +309,22 @@ fun CategoryColumn(
             }
         }
     }
+}
+
+/** Loupe d'une rubrique ou d'une catégorie. [label] : où elle cherche, pour les lecteurs d'écran. */
+@Composable
+fun SearchButton(label: String, onClick: () -> Unit) {
+    IconButton(
+        onClick = onClick,
+        modifier = Modifier.focusRing(22.dp).size(44.dp).background(Color.White.copy(alpha = 0.08f), androidx.compose.foundation.shape.CircleShape),
+    ) { Icon(Icons.Filled.Search, contentDescription = label, tint = AccentBright) }
+}
+
+/** « 3 ★ », à droite de la catégorie Favoris : elle se repère d'un coup d'œil parmi celles du fournisseur. */
+@Composable
+fun FavoriteMark(count: Int) {
+    if (count > 0) Text(count.toString(), color = TextMain, fontSize = 14.sp, modifier = Modifier.padding(start = 8.dp, end = 5.dp))
+    Icon(Icons.Filled.Star, contentDescription = null, tint = Gold, modifier = Modifier.size(20.dp))
 }
 
 @Composable

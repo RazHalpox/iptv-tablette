@@ -82,7 +82,7 @@ fun LiveScreen(vm: AppViewModel) {
     SplitPane(side = {
         CategoryColumn(
             categories, cat, { vm.saveLiveCategory(it) }, onEdit = { editing = true }, selectedFocus = catFocus,
-            onLongPress = { if (it.id != CAT_REC) catMenu = it }, onAddGroup = { newGroup = true },
+            onLongPress = { if (it.id != CAT_REC) catMenu = it }, onAddGroup = { newGroup = true }, favorites = vm.favoriteChannels().size,
         )
     }) { paneMod ->
         if (editing) {
