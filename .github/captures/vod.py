@@ -561,6 +561,9 @@ def essai_historique():
     historique("Films")
     notes = [x for x in textes() if x in ("Aujourd'hui", "Hier") or re.match(r"(Lun|Mar|Mer|Jeu|Ven|Sam|Dim)\. \d", x)]
     print("dates affichées :", notes, flush=True)
+    if not PHONE:
+        f = find("Chercher dans l'historique", True)
+        print("loupe de l'historique :", f, "écran :", size(), flush=True)
     dit("hier", True, "Hier" in notes)
     shot("hi_dates", 0)
     if TV:
@@ -598,6 +601,10 @@ def essai_historique():
     historique("Séries")
     dit("celui des séries reste", True, carte("Zz essai des fins") is not None)
     ouvrir("Accueil", wait=2)
+    for _ in range(14):  # rangée plus bas dans l'accueil
+        if vu("Reprendre la lecture"):
+            break
+        key("down", wait=0.6) if TV else scroll(0.4)
     dit("« Reprendre la lecture » reste", True, vu("Reprendre la lecture", essais=2))
     fermer_appli()
     rouvrir(60)

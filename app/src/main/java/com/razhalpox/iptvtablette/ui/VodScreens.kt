@@ -249,21 +249,19 @@ private fun HistoryBar(search: SectionSearch, movies: Boolean, onClear: () -> Un
     var asking by remember { mutableStateOf(false) }
     Row(
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(10.dp),
         modifier = Modifier
             .fillMaxWidth()
             .padding(start = 4.dp, bottom = 10.dp),
     ) {
-        Icon(Icons.Filled.History, contentDescription = null, tint = TextDim, modifier = Modifier.size(22.dp))
-        Text(
-            if (movies) "Le dernier regardé en premier" else "La dernière regardée en premier", color = TextDim, fontSize = 15.sp, fontWeight = FontWeight.SemiBold,
-            maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false),
-        )
-        NxChip("Effacer", { asking = true }, Modifier.arrowTo(android.view.KeyEvent.KEYCODE_DPAD_LEFT, search.category))
-        if (!LocalIsPhone.current) {
-            Spacer(Modifier.weight(1f))
-            SearchButton("Chercher dans l'historique") { search.start(true) }
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.weight(1f)) {
+            Icon(Icons.Filled.History, contentDescription = null, tint = TextDim, modifier = Modifier.size(22.dp))
+            Text(
+                if (movies) "Le dernier regardé en premier" else "La dernière regardée en premier", color = TextDim, fontSize = 15.sp, fontWeight = FontWeight.SemiBold,
+                maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false),
+            )
+            NxChip("Effacer", { asking = true }, Modifier.arrowTo(android.view.KeyEvent.KEYCODE_DPAD_LEFT, search.category))
         }
+        if (!LocalIsPhone.current) SearchButton("Chercher dans l'historique") { search.start(true) }
     }
     if (asking) NxDialog(
         onDismissRequest = { asking = false },
