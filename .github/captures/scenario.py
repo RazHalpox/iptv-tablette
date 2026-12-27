@@ -662,7 +662,9 @@ def rail(label, wait=3):
         if f and f[1][2] <= 260:
             break
         key("left")
-    go(label, exact=True, ok=True, wait=wait)
+    # « Films » est aussi le titre de la rubrique ouverte : c'est celui du menu qu'il faut viser
+    i = next((k for k, b in enumerate(find(label, True)) if b[2] <= 260), 0)
+    go(label, exact=True, ok=True, wait=wait, index=i)
 
 
 def tele_connexion():

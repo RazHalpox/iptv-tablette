@@ -472,6 +472,11 @@ def legende(titre):
     return c[1][-1] if c else None
 
 
+def sur_categorie(nom, s):
+    """La sélection [s] est-elle sur cette catégorie, dans la colonne de gauche ?"""
+    return bool(s) and any(s[1][0] <= b[0] and b[2] <= s[1][2] and s[1][1] <= b[1] and b[3] <= s[1][3] for b in find(nom, True) if b[2] < 700)
+
+
 def ecrire_historique(lignes):
     """Remplace l'historique de l'appli (fermée) : dates choisies."""
     import xml.sax.saxutils as x
@@ -571,7 +576,7 @@ def essai_historique():
         where("Effacer")
         key("left", wait=1)
         s = where("◀ depuis Effacer")
-        dit("◀ depuis Effacer : la catégorie", True, bool(s and s[1][0] < 450 and "Historique" in s[0]))
+        dit("◀ depuis Effacer : la catégorie", True, sur_categorie("Historique", s))
     historique("Séries")
     shot("hi_dates_series", 0)
     # Version d'avant : l'historique part de ce que l'appli savait déjà
@@ -597,7 +602,7 @@ def essai_historique():
     dit("effacé", True, vu("Aucun film regardé"))
     if TV:
         s = where("après avoir effacé")
-        dit("sélection sur la catégorie", True, bool(s and "Historique" in s[0]))
+        dit("sélection sur la catégorie", True, sur_categorie("Historique", s))
     historique("Séries")
     dit("celui des séries reste", True, carte("Zz essai des fins") is not None)
     ouvrir("Accueil", wait=2)
