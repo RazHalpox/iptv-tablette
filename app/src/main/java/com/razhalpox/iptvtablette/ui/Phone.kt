@@ -8,11 +8,13 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -100,6 +102,9 @@ fun PhoneCategoryBar(
     onEdit: (() -> Unit)?,
     onLongPress: ((Category) -> Unit)? = null,
     onAddGroup: (() -> Unit)? = null,
+    title: String = "",
+    onSearch: (() -> Unit)? = null,
+    favorites: Int = 0,
 ) {
     var open by remember { mutableStateOf(false) }
     val current = categories.firstOrNull { it.id == selected }?.name ?: "Catégories"
@@ -124,6 +129,10 @@ fun PhoneCategoryBar(
             )
             Icon(Icons.Filled.ArrowDropDown, contentDescription = "Choisir la catégorie", tint = AccentBright, modifier = Modifier.size(28.dp))
         }
+        if (onSearch != null) {
+            Spacer(Modifier.width(8.dp))
+            SearchButton("Chercher dans $title", onSearch)
+        }
         if (onEdit != null) {
             IconButton(modifier = Modifier.focusRing(100.dp), onClick = onEdit) {
                 Icon(Icons.Filled.Edit, contentDescription = "Organiser les catégories", tint = AccentBright)
@@ -147,7 +156,7 @@ fun PhoneCategoryBar(
                 LazyColumn(state = state) {
                     items(categories) { c ->
                         val sel = c.id == selected
-                        Box(
+                        Row(
                             Modifier
                                 .padding(horizontal = 10.dp, vertical = 2.dp)
                                 .fillMaxWidth()
@@ -157,11 +166,13 @@ fun PhoneCategoryBar(
                                     onLongClick = onLongPress?.let { f -> { open = false; f(c) } },
                                 )
                                 .padding(horizontal = 14.dp, vertical = 13.dp),
+                            verticalAlignment = Alignment.CenterVertically,
                         ) {
                             Text(
                                 c.name, fontSize = 16.sp, maxLines = 2, overflow = TextOverflow.Ellipsis,
-                                color = Color.White, fontWeight = if (sel) FontWeight.SemiBold else FontWeight.Normal,
+                                color = Color.White, fontWeight = if (sel) FontWeight.SemiBold else FontWeight.Normal, modifier = Modifier.weight(1f),
                             )
+                            if (c.id == CAT_FAV) FavoriteMark(favorites)
                         }
                     }
                     if (onAddGroup != null) item {

@@ -106,7 +106,7 @@ fun HomeScreen(vm: AppViewModel) {
                 LazyRow(contentPadding = ROW_PAD, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     itemsIndexed(trendM.take(10)) { n, (t, m) ->
                         val from = "topm/" + m.key
-                        TopCard(n + 1, t.poster ?: m.poster, m.name, Modifier.returnFocus(vm, from)) { vm.navigate(Screen.MovieDetail(m), from) }
+                        TopCard(n + 1, t.poster ?: m.poster, m.name, vm.isSeen(m.key), Modifier.returnFocus(vm, from)) { vm.navigate(Screen.MovieDetail(m), from) }
                     }
                 }
             }
@@ -116,7 +116,7 @@ fun HomeScreen(vm: AppViewModel) {
                 LazyRow(contentPadding = ROW_PAD, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     itemsIndexed(trendS.take(10)) { n, (t, se) ->
                         val from = "tops/" + se.key
-                        TopCard(n + 1, t.poster ?: se.cover, se.name, Modifier.returnFocus(vm, from)) { vm.navigate(Screen.SeriesDetail(se), from) }
+                        TopCard(n + 1, t.poster ?: se.cover, se.name, vm.isSeen(se.key), Modifier.returnFocus(vm, from)) { vm.navigate(Screen.SeriesDetail(se), from) }
                     }
                 }
             }
@@ -427,7 +427,7 @@ private fun HeroBanner(vm: AppViewModel, hero: List<HeroItem>) {
 
 /** Carte « Top 10 » : grand chiffre de classement à côté de l'affiche. */
 @Composable
-private fun TopCard(rank: Int, poster: String?, title: String, modifier: Modifier = Modifier, onClick: () -> Unit) {
+private fun TopCard(rank: Int, poster: String?, title: String, seen: Boolean, modifier: Modifier = Modifier, onClick: () -> Unit) {
     // Pas de cadre autour du chiffre : seule l'affiche s'illumine quand elle est sélectionnée
     val source = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
     val focused by source.collectIsFocusedAsState()
@@ -475,6 +475,7 @@ private fun TopCard(rank: Int, poster: String?, title: String, modifier: Modifie
             if (!poster.isNullOrBlank()) {
                 AsyncImage(model = poster, contentDescription = title, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
             }
+            if (seen) SeenBadge(Modifier.align(Alignment.TopEnd).padding(8.dp))
         }
     }
 }
@@ -567,24 +568,12 @@ private fun MovieRow(vm: AppViewModel, title: String, movies: List<Movie>, row: 
 /** [row] : nom de la rangée (un même film peut être dans plusieurs), pour y ramener la sélection au retour. */
 @Composable
 private fun MovieCard(vm: AppViewModel, m: Movie, row: String) {
-    val from = "$row/${m.key}"
-    PosterCard(
-        title = m.name, image = m.poster, favorite = vm.isFavorite(m.key),
-        badge = ratingValue(m.rating)?.let { "★ " + if (it % 1.0 == 0.0) it.toInt() else "%.1f".format(it) },
-        onClick = { vm.navigate(Screen.MovieDetail(m), from) },
-        modifier = Modifier.returnFocus(vm, from).width(158.dp),
-    )
+    MoviePoster(vm, m, "$row/${m.key}", Modifier.width(158.dp), badge = ratingBadge(m.rating))
 }
 
 @Composable
 private fun SeriesCard(vm: AppViewModel, s: Series, row: String) {
-    val from = "$row/${s.key}"
-    PosterCard(
-        title = s.name, image = s.cover, favorite = vm.isFavorite(s.key),
-        badge = "SÉRIE",
-        onClick = { vm.navigate(Screen.SeriesDetail(s), from) },
-        modifier = Modifier.returnFocus(vm, from).width(158.dp),
-    )
+    SeriesPoster(vm, s, "$row/${s.key}", Modifier.width(158.dp), badge = "SÉRIE")
 }
 
 @Composable
@@ -715,17 +704,7 @@ private fun RecRowSection(vm: AppViewModel, r: RecRow) {
 @Composable
 private fun RecCard(vm: AppViewModel, e: RecEntry, row: String) {
     val from = "$row/${e.key}"
-    val name = e.movie?.name ?: e.series?.name.orEmpty()
-    PosterCard(
-        title = name,
-        image = e.t.poster ?: e.movie?.poster ?: e.series?.cover,
-        favorite = vm.isFavorite(e.key),
-        badge = e.t.rating.takeIf { it > 0 }?.let { "★ " + "%.1f".format(it) },
-        onClick = {
-            val m = e.movie
-            val s = e.series
-            if (m != null) vm.navigate(Screen.MovieDetail(m), from) else if (s != null) vm.navigate(Screen.SeriesDetail(s), from)
-        },
-        modifier = Modifier.returnFocus(vm, from).width(158.dp),
-    )
+    val badge = e.t.rating.takeIf { it > 0 }?.let { "★ " + "%.1f".format(it) }
+    e.movie?.let { MoviePoster(vm, it, from, Modifier.width(158.dp), badge, e.t.poster ?: it.poster) }
+        ?: e.series?.let { SeriesPoster(vm, it, from, Modifier.width(158.dp), badge, e.t.poster ?: it.cover) }
 }

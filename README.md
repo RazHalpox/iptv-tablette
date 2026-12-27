@@ -45,13 +45,17 @@ L'interface s'adapte toute seule à l'appareil :
 - Fiches détaillées enrichies par **TMDB** : résumé, casting, bande-annonce.
 - Choix entre les **différentes versions** d'un même film (4K, 1080p, MULTI…).
 - Saisons et épisodes, avec la barre des saisons qui reste en haut.
-- **Recherche par acteur** : un appui sur sa photo liste ses films et séries présents dans la playlist.
+- **Loupe** à côté du titre pour chercher dans tous les films (ou toutes les séries), et loupe en haut à droite pour chercher seulement dans la catégorie ouverte.
+- **Recherche par acteur** : tape son nom dans une recherche, ou appuie sur sa photo dans une fiche, pour voir ses films et séries présents dans la playlist.
+- Bouton **« Vu »** sur les fiches et une coche à droite de chaque épisode ; un film ou un épisode regardé jusqu'au bout est coché tout seul. « Reprendre » saute les épisodes vus. En cas d'erreur, un deuxième appui remet tout comme avant.
+- Catégorie **Favoris** en deuxième place, avec une étoile et le nombre de titres.
+- **Appui long** sur une affiche : favori ou vu. Sur un épisode : le marquer comme vu, avec tous ceux d'avant ou toute la saison.
 - Boutons **« Films similaires » / « Séries similaires »** (recommandations TMDB présentes dans la playlist).
 - **Passer le générique** de début, le résumé et le générique de fin (minutages de TheIntroDB et d'IntroDB). S'il y a une scène après le générique de fin, on y va directement ; sinon l'épisode suivant démarre.
 - **Reprise de lecture** là où tu t'étais arrêté.
 
 ### Partout
-- **Favoris** (chaînes, films, séries) et **recherche** dans tout le catalogue, sans tenir compte des accents.
+- **Favoris** (chaînes, films, séries) et **recherche** dans tout le catalogue (chaînes, films, séries, acteurs, réalisateurs), sans tenir compte des accents.
 - Recherche à la voix, et rappel des dernières recherches.
 - **Thèmes de couleur**, dont « Cosmos » aux couleurs du logo, et taille du texte réglable.
 - **Sauvegarde** de tous les réglages dans un fichier, ou envoi direct d'un appareil à l'autre sur le même Wi-Fi avec un code à 7 chiffres.
@@ -100,7 +104,7 @@ Si le message revient, vérifie la version d'Android (réglages de l'appareil �
 - Workflow « Vérification du code » (`verif.yml`), à lancer à la main : contrôle Android Lint.
 - Workflow « Captures d'écran » (`captures.yml`), à lancer à la main : fait tourner l'appli sur des appareils simulés (tablette, télé avec télécommande, téléphone) avec un faux fournisseur, et photographie les écrans. Les images sont dans le journal du workflow.
   - `appareils` accepte aussi des boîtiers plus anciens : `tele11` (Android 11), `tele9` (Android 9) et `tele8` (Android 8.0).
-  - `partie` ne rejoue que certains morceaux : `accueil`, `tv`, `sport`, `films`, `series`, `reprendre`, `recherche`, `reglages`, `coupure`, `maj`, `fins`, `sauts`, `chaines`, `confort`, `sauvegarde`, `enreg`, `multi`, `demarrage`, `migration`, `message` (fichier d'installation abîmé, appareil plein), `appui` (OK tenu longtemps sur une vraie télécommande), `installation` (le fichier publié est-il lu par cet Android ?), `ouverture` (accueil immédiat quoi que fasse le fournisseur), `reprise` (données laissées par la version publiée), `vitesse` (temps d'affichage de l'accueil avec une grosse playlist, ex. `vitesse,v1.0.106,essai` ; ajouter `lent` pour un fournisseur lent, `trace` pour voir où passe le temps), `memoire` (mémoire occupée pendant la mise à jour d'une grosse playlist, ex. `memoire,v1.0.106,essai,enorme,petit` sur la tablette).
+  - `partie` ne rejoue que certains morceaux : `accueil`, `tv`, `sport`, `films`, `series`, `reprendre`, `recherche`, `reglages`, `coupure`, `maj`, `fins`, `sauts`, `chaines`, `confort`, `sauvegarde`, `enreg`, `multi`, `demarrage`, `migration`, `message` (fichier d'installation abîmé, appareil plein), `appui` (OK tenu longtemps sur une vraie télécommande), `installation` (le fichier publié est-il lu par cet Android ?), `ouverture` (accueil immédiat quoi que fasse le fournisseur), `reprise` (données laissées par la version publiée), `vitesse` (temps d'affichage de l'accueil avec une grosse playlist, ex. `vitesse,v1.0.106,essai` ; ajouter `lent` pour un fournisseur lent, `trace` pour voir où passe le temps), `memoire` (mémoire occupée pendant la mise à jour d'une grosse playlist, ex. `memoire,v1.0.106,essai,enorme,petit` sur la tablette), `vod` (recherche dans Films et Séries, par acteur, « Vu » et favoris).
 - Workflow « menage » (`menage.yml`), à lancer à la main : supprime toutes les versions publiées sauf celle indiquée.
 
 ### Secrets GitHub nécessaires

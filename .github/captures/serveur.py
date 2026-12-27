@@ -127,6 +127,14 @@ for i, r in enumerate(MOVIES_RAW):
 for i, r in enumerate(MOVIES_RAW[:8]):
     MOVIES.append(dict(MOVIES[i], stream_id=9000 + i, name=f"|FR| {r.get('title', '?')} 4K (MULTI)", category_id="22"))
 
+# Toujours là, pour chercher un acteur (les listes de TMDB changent chaque semaine) : titre, numéro TMDB, année, catégorie
+FIXES = [("Edge of Tomorrow", 137113, 2014, "20"), ("Oblivion", 75612, 2013, "21"), ("Top Gun : Maverick", 361743, 2022, "21"), ("Jungle Cruise", 451048, 2021, "24"), ("Inception", 27205, 2010, "23")]
+for i, (t, n, y, c) in enumerate(FIXES):
+    MOVIES.append({
+        "num": 900 + i, "name": f"|FR| {t} ({y})", "stream_id": 9500 + i, "stream_icon": "", "rating": "7.5", "added": "1500000000", "category_id": c,
+        "container_extension": "mkv", "tmdb": str(n),
+    })
+
 SERIES = []
 for i, r in enumerate(SERIES_RAW):
     SERIES.append({
@@ -200,6 +208,9 @@ def logo(i):
 
 
 def vod_info(sid):
+    if sid >= 9500:
+        t, _, y, _ = FIXES[(sid - 9500) % len(FIXES)]
+        return {"info": {"plot": f"{t}, un film toujours présent dans la playlist d'essai.", "genre": "Action", "releasedate": f"{y}-06-01", "duration": "01:52:00", "rating": "7.5"}, "movie_data": {"stream_id": sid}}
     k = sid - 5000 if sid < 9000 else sid - 9000
     r = MOVIES_RAW[k % len(MOVIES_RAW)]
     return {"info": {

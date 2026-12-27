@@ -151,11 +151,14 @@ def essai_ouverture():
     fermer_appli()
     rouvrir()
     choisir("Plus d'infos", wait=4)
-    verifier("fiche ouverte sans la playlist", True, vu("Ajouter aux favoris", essais=3))
+    verifier("fiche ouverte sans la playlist", True, vu("aux favoris", essais=2) or vu("des favoris"))  # (le film mis en avant peut être un favori)
     shot("ou_fiche", 0)
     key("back", wait=2)
     ouvrir("Favoris", wait=2)
     verifier("Favoris : attend la playlist", [True, False], [vu("Chargement de ta playlist"), vu("Pas encore de favoris")])
+    if TV:  # à la télécommande, on arrive ici après les 90 s
+        fermer_appli()
+        rouvrir()
     ouvrir("TV en direct", wait=2)
     verifier("TV en direct : attend la playlist", True, vu("Chargement de ta playlist"))
     shot("ou_tv_attend", 0)
@@ -286,4 +289,44 @@ def essai_ouverture():
     vus = titres_accueil(26 if TV else 8)
     verifier("ses chaînes favorites", True, "FR - Une FHD" in vus)
     sans_internet(False)
+    crashed()
+
+
+def reste_sur_logo():
+    """L'appli n'a rien affiché : que fait son programme ?"""
+    adb("root")
+    time.sleep(3)
+    pid = sh(f"pidof {PKG}").strip()
+    print(f"resté sur le logo, programme {pid or 'arrêté'}", flush=True)
+    shot("la_bloque", 0)
+    if pid:
+        print(sh(f"debuggerd -j {pid} 2>&1 | head -90", timeout=30), flush=True)
+        print(sh(f"debuggerd -b {pid} 2>&1 | grep -A14 -E 'RenderThread|sysTid={pid},' | head -60", timeout=30), flush=True)
+    print(sh(f"dumpsys activity activities | grep -iE '{PKG}' | head -12"), flush=True)
+    print(sh(f"logcat -d -v time | grep -iE '{PKG}|ActivityManager|ActivityTaskManager|{pid or 'zygote'}' | tail -60"), flush=True)
+
+
+def essai_lancements():
+    """L'appli s'ouvre-t-elle à chaque fois ? (données effacées puis relancée, 24 fois). Si elle reste sur son logo : ce que fait son programme."""
+    print("administrateur :", adb("root").strip(), flush=True)
+    time.sleep(3)
+    durees = []
+    for k in range(24):
+        sh(f"am force-stop {PKG}")
+        if k % 2 == 0:
+            sh(f"pm clear {PKG}")
+        if k % 4 >= 2:
+            time.sleep(2)  # une fois sur deux, sans laisser au système le temps de finir l'arrêt
+        t = time.time()
+        sh(f"am start -n {PKG}/.MainActivity")
+        ok = False
+        while time.time() - t < 45 and not ok:
+            ok = bool(find("Ajouter") or find("Nouvelle version") or find("Playlist"))
+        durees.append(round(time.time() - t, 1))
+        if ok:
+            continue
+        print("lancement", k + 1, end=" : ")
+        reste_sur_logo()
+    dit("24 lancements", True, all(d < 45 for d in durees))
+    print("durées :", durees, flush=True)
     crashed()

@@ -1,6 +1,5 @@
 package com.razhalpox.iptvtablette.ui
 
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -11,13 +10,11 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.itemsIndexed
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Refresh
@@ -34,16 +31,13 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import coil.compose.AsyncImage
 import com.razhalpox.iptvtablette.data.CastMember
 import com.razhalpox.iptvtablette.data.Movie
 import com.razhalpox.iptvtablette.data.Series
@@ -56,7 +50,7 @@ private typealias Works = Pair<List<Movie>, List<Series>>
 fun ActorScreen(vm: AppViewModel, person: CastMember) {
     val size = if (LocalIsPhone.current) 64.dp else 88.dp
     WorksPage(
-        vm, "actor/${person.id}", person.name,
+        vm, vm.actorKey(person), person.name,
         load = { vm.actorWorks(person) },
         subtitle = { w ->
             if (w.first.isEmpty() && w.second.isEmpty()) "Aucun de ses films ou séries n'est dans ta playlist."
@@ -66,15 +60,7 @@ fun ActorScreen(vm: AppViewModel, person: CastMember) {
             ).joinToString(" · ") + " dans ta playlist"
         },
         photo = {
-            Box(Modifier.size(size).clip(CircleShape).background(Surface2), contentAlignment = Alignment.Center) {
-                Text(
-                    person.name.split(' ').filter { it.isNotBlank() }.take(2).joinToString("") { it.take(1) },
-                    color = TextDim, fontSize = (size.value / 3).sp, fontWeight = FontWeight.Bold,
-                )
-                if (person.photo != null) {
-                    AsyncImage(model = person.photo, contentDescription = person.name, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
-                }
-            }
+            PersonPhoto(person, size)
             Spacer(Modifier.width(16.dp))
         },
     )
@@ -164,19 +150,11 @@ private fun WorksGrid(vm: AppViewModel, w: Works, phone: Boolean, firstFocus: Fo
     ) {
         if (both) item(span = { GridItemSpan(maxLineSpan) }) { GroupTitle("Films") }
         itemsIndexed(w.first, key = { _, m -> "m" + m.key }) { i, m ->
-            val from = "wm/" + m.key
-            PosterCard(
-                m.name, m.poster, vm.isFavorite(m.key), { vm.navigate(Screen.MovieDetail(m), from) },
-                (if (i == 0) Modifier.focusRequester(firstFocus) else Modifier).returnFocus(vm, from),
-            )
+            MoviePoster(vm, m, "wm/" + m.key, if (i == 0) Modifier.focusRequester(firstFocus) else Modifier)
         }
         if (both) item(span = { GridItemSpan(maxLineSpan) }) { GroupTitle("Séries") }
         itemsIndexed(w.second, key = { _, s -> "s" + s.key }) { i, s ->
-            val from = "ws/" + s.key
-            PosterCard(
-                s.name, s.cover, vm.isFavorite(s.key), { vm.navigate(Screen.SeriesDetail(s), from) },
-                (if (i == 0 && !both) Modifier.focusRequester(firstFocus) else Modifier).returnFocus(vm, from),
-            )
+            SeriesPoster(vm, s, "ws/" + s.key, if (i == 0 && !both) Modifier.focusRequester(firstFocus) else Modifier)
         }
     }
 }

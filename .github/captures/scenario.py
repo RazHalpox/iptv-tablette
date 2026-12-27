@@ -1506,8 +1506,8 @@ def sauts():
     crashed()
 
 
-NOUVEAUTES = {"confort", "chaines", "sauvegarde", "enreg", "multi", "demarrage", "ouverture"}
-for _f in ("nouveautes.py", "vitesse.py", "ouverture.py", "memoire.py"):
+NOUVEAUTES = {"confort", "chaines", "sauvegarde", "enreg", "multi", "demarrage", "ouverture", "vod"}
+for _f in ("nouveautes.py", "vitesse.py", "ouverture.py", "memoire.py", "vod.py"):
     exec(compile(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), _f)).read(), _f, "exec"))
 
 adb("wait-for-device")
@@ -1525,6 +1525,8 @@ try:
         essai_installation()
     elif PARTS == ["champ"]:
         essai_champ()
+    elif PARTS == ["lancements"]:
+        essai_lancements()
     elif PARTS == ["message"]:
         essai_message()
     elif PARTS == ["reprise"]:

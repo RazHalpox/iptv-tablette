@@ -8,6 +8,8 @@ class Prefs(context: Context) {
     private val isTv = com.razhalpox.iptvtablette.ui.isTvDevice(context)
     private val sp = context.getSharedPreferences("reglages", Context.MODE_PRIVATE)
     private val resume = context.getSharedPreferences("reprises", Context.MODE_PRIVATE)
+    /** À part : cette liste peut être longue, et « reprises » est réécrit toutes les 10 secondes pendant un film. */
+    private val seenFile = context.getSharedPreferences("vus", Context.MODE_PRIVATE)
 
     /** Toutes les playlists enregistrées. */
     var playlists: List<PlaylistConfig>
@@ -327,6 +329,11 @@ class Prefs(context: Context) {
         get() = sp.getStringSet("favoris", emptySet())?.toSet() ?: emptySet()
         set(value) = sp.edit().putStringSet("favoris", value).apply()
 
+    /** Films, séries et épisodes vus (mêmes identifiants que les favoris et les reprises). */
+    var seen: Set<String>
+        get() = seenFile.getStringSet("vus", emptySet())?.toSet() ?: emptySet()
+        set(value) = seenFile.edit().putStringSet("vus", value).apply()
+
     /** Dernières chaînes regardées, la plus récente en premier. */
     var recents: List<String>
         get() = sp.getString("recents", "")!!.split('\n').filter { it.isNotBlank() }
@@ -447,6 +454,24 @@ class Prefs(context: Context) {
 
     fun setLastEpisode(seriesKey: String, episodeId: String, finished: Boolean) {
         resume.edit().putString("dernier_ep:$seriesKey", "$episodeId|${if (finished) 1 else 0}").apply()
+    }
+
+    /** La série repart de zéro. */
+    fun forgetLastEpisode(seriesKey: String) = resume.edit().remove("dernier_ep:$seriesKey").apply()
+
+    fun restoreResumes(positions: Map<String, Long>) {
+        val e = resume.edit()
+        positions.forEach { (k, v) -> e.putLong(k, v) }
+        e.apply()
+    }
+
+    /** Oublie où on s'était arrêté dans ces vidéos. */
+    fun forgetResumes(keys: Collection<String>) {
+        val there = keys.filter { resume.contains(it) }
+        if (there.isEmpty()) return
+        val e = resume.edit()
+        there.forEach { e.remove(it) }
+        e.apply()
     }
 
     fun setResume(key: String, positionMs: Long, durationMs: Long) {
