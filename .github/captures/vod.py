@@ -81,11 +81,26 @@ def amener(titre, n=8):
     return False
 
 
+def viser(titre):
+    """Télécommande : va sur cette affiche (« go » s'arrêterait sur le champ où l'on a tapé ce titre)."""
+    for _ in range(24):
+        c, s = carte(titre), selected()
+        if c and s and s[1] == c[0]:
+            return True
+        if not c or not s or s[1][3] <= c[0][1] + 20:
+            key("down")
+        elif s[1][1] >= c[0][3] - 20:
+            key("up")
+        else:
+            key("right" if s[1][0] < c[0][0] else "left")
+    print("affiche pas atteinte :", titre, flush=True)
+    return False
+
+
 def ouvrir_carte(titre, long=False, wait=5):
     """Appuie (ou appuie longtemps) sur une affiche."""
     if TV:
-        c = carte(titre)
-        ok = bool(c) and go(titre, steps=30)
+        ok = viser(titre)
         if long:
             ok_long()
             time.sleep(wait)
