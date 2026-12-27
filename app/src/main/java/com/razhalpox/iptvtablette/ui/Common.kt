@@ -33,6 +33,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Star
@@ -67,6 +68,10 @@ fun ratingValue(r: String): Double? = r.replace(',', '.').trim().toDoubleOrNull(
 
 fun formatTime(ms: Long): String = timeFmt.format(localTime(ms))
 fun formatDay(ms: Long): String = dayFmt.format(localTime(ms))
+
+/** « Aujourd'hui », « Hier », « Mar. 23 déc. » ; vide si la date n'est pas connue (0). */
+fun pastDay(ms: Long): String =
+    if (ms <= 0) "" else dayLabel(-java.time.temporal.ChronoUnit.DAYS.between(localTime(ms).toLocalDate(), java.time.LocalDate.now()).toInt())
 
 fun formatDuration(ms: Long): String {
     if (ms <= 0) return "0:00"
@@ -109,6 +114,7 @@ private val langRegex = Regex("""\b(VOSTFR|VOST|MULTI)\b""", RegexOption.IGNORE_
 /** « VOST » ou « MULTI » si le titre le précise. */
 fun langTag(title: String): String? = langRegex.find(title)?.value?.uppercase()?.let { if (it == "VOSTFR") "VOST" else it }
 
+/** Affiche avec son titre. [note] : petite ligne sous le titre ; [progress] : déjà regardé jusque-là, de 0 à 1. */
 @OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
 fun PosterCard(
@@ -119,6 +125,8 @@ fun PosterCard(
     modifier: Modifier = Modifier,
     badge: String? = null,
     seen: Boolean = false,
+    note: String = "",
+    progress: Float = 0f,
     onLongClick: (() -> Unit)? = null,
 ) {
     val shape = RoundedCornerShape(14.dp)
@@ -175,9 +183,15 @@ fun PosterCard(
                         .padding(horizontal = 7.dp, vertical = 2.dp),
                 )
             }
+            if (progress > 0f) androidx.compose.material3.LinearProgressIndicator(
+                progress = { progress },
+                modifier = Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(4.dp),
+                color = AccentBright, trackColor = Steel, drawStopIndicator = {}, gapSize = 0.dp,
+            )
         }
         Spacer(Modifier.height(8.dp))
         Text(title, fontSize = 14.sp, maxLines = 2, overflow = TextOverflow.Ellipsis, color = TextMain, lineHeight = 18.sp)
+        if (note.isNotEmpty()) Text(note, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, color = TextDim, modifier = Modifier.padding(top = 2.dp))
     }
 }
 
@@ -289,7 +303,7 @@ fun CategoryColumn(
                         fontSize = 16.sp, lineHeight = 20.sp,
                         modifier = Modifier.weight(1f),
                     )
-                    if (c.id == CAT_FAV) FavoriteMark(favorites)
+                    if (c.id == CAT_FAV) FavoriteMark(favorites) else if (c.id == CAT_HIST) HistoryMark(isSel)
                 }
             }
             if (onAddGroup != null) item {
@@ -325,6 +339,12 @@ fun SearchButton(label: String, onClick: () -> Unit) {
 fun FavoriteMark(count: Int) {
     if (count > 0) Text(count.toString(), color = TextMain, fontSize = 14.sp, modifier = Modifier.padding(start = 8.dp, end = 5.dp))
     Icon(Icons.Filled.Star, contentDescription = null, tint = Gold, modifier = Modifier.size(20.dp))
+}
+
+/** Petite horloge à droite de la catégorie Historique. */
+@Composable
+fun HistoryMark(selected: Boolean) {
+    Icon(Icons.Filled.History, contentDescription = null, tint = if (selected) Color.White else AccentBright, modifier = Modifier.size(20.dp))
 }
 
 @Composable

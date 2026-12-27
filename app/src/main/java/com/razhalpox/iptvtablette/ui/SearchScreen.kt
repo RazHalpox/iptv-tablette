@@ -104,8 +104,8 @@ fun SearchPane(
     val typeNow = remember { onClose != null && query.isEmpty() }
     LaunchedEffect(Unit) { if (typeNow) field.requestWhenReady() }
     var found by remember { mutableStateOf<Found?>(null) }
-    // (recherche dans Favoris : un titre qu'on en retire doit disparaître aussitôt)
-    LaunchedEffect(query, category, if (category?.id == CAT_FAV) vm.favorites else null, vm.catalog, vm.parentalUnlocked, vm.catLocked, vm.parentalPin, vm.channelPrefs) {
+    // (recherche dans Favoris ou Historique : un titre qu'on en retire doit disparaître aussitôt)
+    LaunchedEffect(query, category, when (category?.id) { CAT_FAV -> vm.favorites; CAT_HIST -> vm.history; else -> null }, vm.catalog, vm.parentalUnlocked, vm.catLocked, vm.parentalPin, vm.channelPrefs) {
         val q = query.trim()
         val typing = q != last[0]
         last[0] = q

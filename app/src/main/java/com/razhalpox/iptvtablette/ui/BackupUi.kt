@@ -89,7 +89,7 @@ fun BackupSettings(vm: AppViewModel) {
     }
 
     Group("Sauvegarde")
-    Hint("Playlists, favoris, films et épisodes vus, groupes, tri, reprises et réglages. La sauvegarde contient tes identifiants : ne la donne à personne.")
+    Hint("Playlists, favoris, films et épisodes vus, historique, groupes, tri, reprises et réglages. La sauvegarde contient tes identifiants : ne la donne à personne.")
     SetAction("Envoyer vers un autre appareil", "Tablette, téléphone et boîtier TV reliés à la même box") { sending = true }
     SetAction("Recevoir d'un autre appareil", "Affiche un code à taper sur l'autre appareil") { receiving = true }
     SetAction("Enregistrer dans un fichier") {
