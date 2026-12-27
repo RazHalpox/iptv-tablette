@@ -546,6 +546,7 @@ def essai_sauvegarde():
     # Premier écran : bouton pour tout récupérer
     sh(f"am force-stop {PKG}")
     sh(f"pm clear {PKG}")
+    time.sleep(4)  # relancée dans la même seconde, Android arrête la nouvelle en croyant finir d'arrêter l'ancienne : logo figé
     sh(f"am start -n {PKG}/.MainActivity")
     if not wait_for("Plus tard", 25) and not nodes():
         reste_sur_logo()
