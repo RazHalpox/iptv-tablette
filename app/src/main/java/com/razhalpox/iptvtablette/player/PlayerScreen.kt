@@ -1,6 +1,7 @@
 package com.razhalpox.iptvtablette.player
 
 import com.razhalpox.iptvtablette.ui.AccentBright
+import com.razhalpox.iptvtablette.ui.AccentText
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.border
 import android.view.KeyEvent as AndroidKey
@@ -1844,7 +1845,7 @@ private fun ChannelPanel(
                         ChannelLogo(ch.logo, ch.name, 40.dp)
                         Spacer(Modifier.width(10.dp))
                         Column(Modifier.weight(1f)) {
-                            Text(ch.name, color = if (i == current) Accent else Color.White, fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Text(ch.name, color = if (i == current) AccentText else Color.White, fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                             if (p != null) Text(p.title, color = TextDim, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         }
                         if (i == current) {
@@ -1988,7 +1989,7 @@ private fun EpisodePanel(
                         }
                         Spacer(Modifier.width(12.dp))
                         Column(Modifier.weight(1f)) {
-                            Text("Épisode ${e.number}", color = if (cur) Accent else Color.White, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+                            Text("Épisode ${e.number}", color = if (cur) AccentText else Color.White, fontSize = 15.sp, fontWeight = FontWeight.Bold)
                             val t = remember(e.id) { com.razhalpox.iptvtablette.data.Tmdb.episodeTitle(e.title, list.series.name) }
                             if (t.isNotEmpty()) Text(t, color = TextDim, fontSize = 12.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
                             if (resume > 0 && !cur) Text("Reprise à ${formatDuration(resume)}", color = AccentBright, fontSize = 12.sp)
@@ -2021,7 +2022,7 @@ private fun TracksDialog(engine: Engine, version: Int, onStyle: () -> Unit, onDi
             // Chaque colonne défile : certains films ont plus de vingt pistes (la fin de la liste était coupée)
             Row(horizontalArrangement = Arrangement.spacedBy(24.dp)) {
                 Column(Modifier.weight(1f)) {
-                    Text("Audio", color = Accent, fontWeight = FontWeight.Bold, modifier = Modifier.padding(bottom = 6.dp))
+                    Text("Audio", color = AccentText, fontWeight = FontWeight.Bold, modifier = Modifier.padding(bottom = 6.dp))
                     if (audio.isEmpty()) Text("Aucune piste", color = TextDim)
                     Column(Modifier.verticalScroll(androidx.compose.foundation.rememberScrollState())) {
                         audio.forEachIndexed { i, o ->
@@ -2030,7 +2031,7 @@ private fun TracksDialog(engine: Engine, version: Int, onStyle: () -> Unit, onDi
                     }
                 }
                 Column(Modifier.weight(1f)) {
-                    Text("Sous-titres", color = Accent, fontWeight = FontWeight.Bold, modifier = Modifier.padding(bottom = 6.dp))
+                    Text("Sous-titres", color = AccentText, fontWeight = FontWeight.Bold, modifier = Modifier.padding(bottom = 6.dp))
                     Column(Modifier.verticalScroll(androidx.compose.foundation.rememberScrollState())) {
                         TrackLine("Désactivés", textOff || text.none { it.selected }) { engine.disableText(); local++ }
                         text.forEach { o ->

@@ -16,7 +16,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.SystemUpdate
-import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.Text
@@ -100,12 +99,12 @@ fun UpdateBanner(vm: AppViewModel) {
     val buttons: @Composable () -> Unit = {
         when (s) {
             is UpdateState.Available -> {
-                Button(modifier = Modifier.focusRing(100.dp), onClick = { vm.downloadUpdate() }) { Text("Installer${sizeMo(s.info.size)}") }
+                FilledButton(modifier = Modifier.focusRing(100.dp), onClick = { vm.downloadUpdate() }) { Text("Installer${sizeMo(s.info.size)}") }
                 TextButton(modifier = Modifier.focusRing(100.dp), onClick = { vm.updateBannerHidden = true }) { Text("Plus tard") }
             }
-            is UpdateState.Ready -> Button(modifier = Modifier.focusRing(100.dp), onClick = { installApk(context, s.file) }) { Text("Installer maintenant") }
+            is UpdateState.Ready -> FilledButton(modifier = Modifier.focusRing(100.dp), onClick = { installApk(context, s.file) }) { Text("Installer maintenant") }
             is UpdateState.Failed -> {
-                Button(modifier = Modifier.focusRing(100.dp), onClick = { vm.downloadUpdate() }) { Text("Réessayer") }
+                FilledButton(modifier = Modifier.focusRing(100.dp), onClick = { vm.downloadUpdate() }) { Text("Réessayer") }
                 TextButton(modifier = Modifier.focusRing(100.dp), onClick = { vm.updateBannerHidden = true }) { Text("Plus tard") }
             }
             else -> Unit
@@ -118,7 +117,7 @@ fun UpdateBanner(vm: AppViewModel) {
             .padding(horizontal = 16.dp, vertical = 8.dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Icon(Icons.Filled.SystemUpdate, contentDescription = null, tint = Accent)
+            Icon(Icons.Filled.SystemUpdate, contentDescription = null, tint = AccentText)
             Spacer(Modifier.width(12.dp))
             message(Modifier.weight(1f))
             if (!phone) buttons()
@@ -142,7 +141,7 @@ fun UpdateDialog(vm: AppViewModel) {
     }
     NxDialog(
         onDismissRequest = { if (s !is UpdateState.Downloading) close() },
-        icon = { Icon(Icons.Filled.SystemUpdate, contentDescription = null, tint = Accent) },
+        icon = { Icon(Icons.Filled.SystemUpdate, contentDescription = null, tint = AccentText) },
         title = {
             Text(
                 when (s) {
@@ -180,12 +179,12 @@ fun UpdateDialog(vm: AppViewModel) {
         confirmButton = {
             when (s) {
                 // Boîtier TV : la sélection est sur « Installer » dès l'ouverture, et suit d'une étape à l'autre
-                is UpdateState.Available -> Button(modifier = Modifier.initialFocus().focusRing(100.dp), onClick = { vm.downloadUpdate() }) { Text("Installer") }
-                is UpdateState.Ready -> Button(modifier = Modifier.initialFocus().focusRing(100.dp), onClick = { installApk(context, s.file) }) { Text("Installer") }
+                is UpdateState.Available -> FilledButton(modifier = Modifier.initialFocus().focusRing(100.dp), onClick = { vm.downloadUpdate() }) { Text("Installer") }
+                is UpdateState.Ready -> FilledButton(modifier = Modifier.initialFocus().focusRing(100.dp), onClick = { installApk(context, s.file) }) { Text("Installer") }
                 is UpdateState.Downloading -> Unit
                 else -> {
                     val retry = s is UpdateState.Failed && s.info != null
-                    Button(modifier = Modifier.initialFocus().focusRing(100.dp), onClick = { if (retry) vm.downloadUpdate() else close() }) {
+                    FilledButton(modifier = Modifier.initialFocus().focusRing(100.dp), onClick = { if (retry) vm.downloadUpdate() else close() }) {
                         Text(if (retry) "Réessayer" else "Fermer")
                     }
                 }
@@ -204,7 +203,7 @@ fun UpdateDialog(vm: AppViewModel) {
 fun UpdateSettings(vm: AppViewModel) {
     val context = LocalContext.current
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        Button(modifier = Modifier.focusRing(100.dp), onClick = { vm.checkForUpdate() }) {
+        FilledButton(modifier = Modifier.focusRing(100.dp), onClick = { vm.checkForUpdate() }) {
             Text("Vérifier maintenant")
         }
         val s = vm.updateState
@@ -212,9 +211,9 @@ fun UpdateSettings(vm: AppViewModel) {
             UpdateState.Idle -> "Vérification automatique à chaque ouverture de l'appli." to TextDim
             UpdateState.Checking -> "Recherche d'une nouvelle version…" to TextDim
             UpdateState.UpToDate -> "Lunar TV est à jour." to Color(0xFF2ED47A)
-            is UpdateState.Available -> "Version ${s.info.versionName} disponible." to Accent
-            is UpdateState.Downloading -> "Téléchargement… ${(s.progress * 100).toInt()} %" to Accent
-            is UpdateState.Ready -> "Version ${s.info.versionName} téléchargée." to Accent
+            is UpdateState.Available -> "Version ${s.info.versionName} disponible." to AccentText
+            is UpdateState.Downloading -> "Téléchargement… ${(s.progress * 100).toInt()} %" to AccentText
+            is UpdateState.Ready -> "Version ${s.info.versionName} téléchargée." to AccentText
             is UpdateState.Failed -> s.message to Color(0xFFFF7B7B)
         }
         Text(msg, color = color, fontSize = 15.sp)
@@ -230,11 +229,11 @@ fun UpdateSettings(vm: AppViewModel) {
                             .padding(14.dp),
                     )
                 }
-                Button(modifier = Modifier.focusRing(100.dp), onClick = { vm.downloadUpdate() }) { Text("Télécharger et installer${sizeMo(s.info.size)}") }
+                FilledButton(modifier = Modifier.focusRing(100.dp), onClick = { vm.downloadUpdate() }) { Text("Télécharger et installer${sizeMo(s.info.size)}") }
             }
-            is UpdateState.Ready -> Button(modifier = Modifier.focusRing(100.dp), onClick = { installApk(context, s.file) }) { Text("Installer maintenant") }
+            is UpdateState.Ready -> FilledButton(modifier = Modifier.focusRing(100.dp), onClick = { installApk(context, s.file) }) { Text("Installer maintenant") }
             is UpdateState.Failed -> if (s.info != null) {
-                Button(modifier = Modifier.focusRing(100.dp), onClick = { vm.downloadUpdate() }) { Text("Réessayer") }
+                FilledButton(modifier = Modifier.focusRing(100.dp), onClick = { vm.downloadUpdate() }) { Text("Réessayer") }
             }
             else -> Unit
         }

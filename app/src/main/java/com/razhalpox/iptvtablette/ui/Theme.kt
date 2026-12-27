@@ -30,7 +30,11 @@ val AzurBlue = Color(0xFF2F6BFF)
 /** Thème « Miel » : miel doré sur une nuit violette. */
 val MielHoney = Color(0xFFF2A93B)
 
-/** Couleurs de thème proposées dans Réglages → Apparence. */
+/** Thèmes « Noir violet » et « Noir bleu » : fond entièrement noir, avec une seule couleur vive. */
+val NoirViolet = Color(0xFF8F3DFF)
+val NoirBlue = Color(0xFF0F6BFF)
+
+/** Couleurs de thème proposées dans Réglages → Apparence. Le numéro choisi est enregistré : toujours ajouter à la fin. */
 val ACCENTS = listOf(
     "Cyan" to NexoraCyan,
     "Bleu" to Color(0xFF4C7DFF),
@@ -41,13 +45,20 @@ val ACCENTS = listOf(
     "Cosmos" to CosmosViolet,
     "Azur" to AzurBlue,
     "Miel" to MielHoney,
+    "Noir violet" to NoirViolet,
+    "Noir bleu" to NoirBlue,
 )
+
+/** Coche posée sur la pastille d'un thème : blanche sur les couleurs foncées. */
+fun checkColor(c: Color): Color = if (c == CosmosViolet || c == AzurBlue || c == NoirViolet || c == NoirBlue) Color.White else Color.Black
 
 /** Pastille d'un thème dans les réglages : un dégradé pour les thèmes à deux couleurs, sinon null. */
 fun swatchFor(c: Color): androidx.compose.ui.graphics.Brush? = when (c) {
     CosmosViolet -> androidx.compose.ui.graphics.Brush.linearGradient(listOf(Color(0xFFB23CFF), Color(0xFF5B5BFF), Color(0xFF00E5FF)))
     AzurBlue -> androidx.compose.ui.graphics.Brush.linearGradient(0.0f to Color(0xFF1E4BDB), 0.6f to AzurBlue, 0.6f to Color(0xFFFFC93C), 1f to Color(0xFFFFC93C))
     MielHoney -> androidx.compose.ui.graphics.Brush.linearGradient(0.0f to Color(0xFF7B3FE4), 0.5f to Color(0xFF7B3FE4), 0.5f to MielHoney, 1f to Color(0xFFFFC861))
+    NoirViolet -> androidx.compose.ui.graphics.Brush.linearGradient(0.0f to Color.Black, 0.5f to Color.Black, 0.5f to NoirViolet, 1f to Color(0xFFB06CFF))
+    NoirBlue -> androidx.compose.ui.graphics.Brush.linearGradient(0.0f to Color.Black, 0.5f to Color.Black, 0.5f to NoirBlue, 1f to Color(0xFF4A9DFF))
     else -> null
 }
 
@@ -79,6 +90,10 @@ class Palette(
     val playColors: List<Color>? = null,
     /** Texte et icône du bouton Lecture. */
     val onPlay: Color = onAccent,
+    /** Textes et icônes de la couleur du thème (« Fermer », « Organiser », chaîne en cours) : à éclaircir si l'accent est trop foncé pour être lu. */
+    val accentText: Color = accent,
+    /** Dégradé derrière le logo d'une chaîne. */
+    val logoTile: List<Color> = listOf(Color(0xFF1B2633), Color(0xFF0B1118)),
 )
 
 private val COSMOS_PALETTE = Palette(
@@ -189,6 +204,66 @@ private val MIEL_PALETTE = Palette(
     playColors = listOf(Color(0xFFE8912A), Color(0xFFFFC861)),
 )
 
+/** Noir violet : fond noir pur, panneaux anthracite, tout le reste en violet. */
+private val NOIR_VIOLET_PALETTE = Palette(
+    accent = NoirViolet,
+    accentDeep = Color(0xFF3B0F7A),
+    accentBright = Color(0xFFC491FF),      // violet clair : titres, icônes, contour de la sélection à la télécommande
+    accentStart = Color(0xFF6A1FE0),
+    bg = Color.Black,
+    rail = Color(0xFF08070B),
+    surface2 = Color(0xFF1A1722),
+    separator = Color(0xFF2C2836),
+    abyss = Color(0xFF030204),
+    petrol = Color(0xFF0C0A12),
+    petrolLight = Color(0xFF1D1828),
+    steel = Color(0xFF514A66),
+    onAccent = Color.White,
+    guideSelected = NoirViolet,
+    guideNow = Color(0xFF3A1A78),
+    glowCore = Color(0xFFF1E6FF),
+    cardTop = Color(0xFF16131D),
+    cardBottom = Color(0xFF08070A),
+    switchTrack = Color(0xFF1F1B28),
+    mutedBorder = Color(0xFF423C50),
+    mutedText = Color(0xFFA29CB2),
+    logoHueShift = 0f,
+    selectionColors = listOf(Color(0xFF8433F5), Color(0xFF5E1DD0), Color(0xFF3F1190)),
+    playColors = listOf(Color(0xFF6A1FE0), Color(0xFF9D42FF)),
+    accentText = Color(0xFFC491FF),
+    logoTile = listOf(Color(0xFF211D2B), Color(0xFF0D0B12)),
+)
+
+/** Noir bleu : la même chose en bleu électrique. */
+private val NOIR_BLUE_PALETTE = Palette(
+    accent = NoirBlue,
+    accentDeep = Color(0xFF0A2F7A),
+    accentBright = Color(0xFF66B5FF),      // bleu clair : titres, icônes, contour de la sélection à la télécommande
+    accentStart = Color(0xFF0B4FE0),
+    bg = Color.Black,
+    rail = Color(0xFF07080B),
+    surface2 = Color(0xFF151A23),
+    separator = Color(0xFF272D39),
+    abyss = Color(0xFF020304),
+    petrol = Color(0xFF090C12),
+    petrolLight = Color(0xFF141C29),
+    steel = Color(0xFF485368),
+    onAccent = Color.White,
+    guideSelected = NoirBlue,
+    guideNow = Color(0xFF123B80),
+    glowCore = Color(0xFFE3F1FF),
+    cardTop = Color(0xFF12161E),
+    cardBottom = Color(0xFF07080B),
+    switchTrack = Color(0xFF1A1F29),
+    mutedBorder = Color(0xFF3A4252),
+    mutedText = Color(0xFF98A1B3),
+    logoHueShift = 0f,
+    selectionColors = listOf(Color(0xFF1262F0), Color(0xFF0C45BE), Color(0xFF082C80)),
+    playColors = listOf(Color(0xFF0B4FE0), Color(0xFF1473FF)),
+    accentText = Color(0xFF66B5FF),
+    logoTile = listOf(Color(0xFF1B212C), Color(0xFF0A0D12)),
+)
+
 private val CYAN_PALETTE = Palette(
     accent = NexoraCyan, accentDeep = Color(0xFF005B78), accentBright = Color(0xFF00E5FF), accentStart = Color(0xFF168BFF),
     bg = Color(0xFF080A0F), rail = Color(0xFF10141D), surface2 = Color(0xFF191F2B), separator = Color(0xFF252C38),
@@ -213,6 +288,8 @@ private fun paletteFor(accent: Color): Palette {
     if (accent == CosmosViolet) return COSMOS_PALETTE
     if (accent == AzurBlue) return AZUR_PALETTE
     if (accent == MielHoney) return MIEL_PALETTE
+    if (accent == NoirViolet) return NOIR_VIOLET_PALETTE
+    if (accent == NoirBlue) return NOIR_BLUE_PALETTE
     val h = hueOf(accent)
     return Palette(
         accent = accent,
@@ -253,6 +330,9 @@ val AccentDeep: Color get() = paletteState.accentDeep
 
 /** Accent lumineux : contours et effets lumineux (#00E5FF pour le cyan). */
 val AccentBright: Color get() = paletteState.accentBright
+
+/** Accent des textes et des icônes : le même, sauf sur les thèmes où il serait trop foncé pour être lu. */
+val AccentText: Color get() = paletteState.accentText
 
 /** Début du dégradé du bouton Lecture (#168BFF pour le cyan). */
 val AccentStart: Color get() = paletteState.accentStart
@@ -307,7 +387,7 @@ private val NexoraTypography = Typography().run {
 fun AppTheme(content: @Composable () -> Unit) {
     MaterialTheme(
         colorScheme = darkColorScheme(
-            primary = Accent,
+            primary = AccentText, // liens, champs de texte, boutons ronds ; les boutons pleins gardent l'accent (FilledButton)
             onPrimary = OnAccent,
             secondary = Accent,
             onSecondary = OnAccent,

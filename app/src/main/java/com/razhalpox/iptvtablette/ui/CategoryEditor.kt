@@ -24,7 +24,6 @@ import androidx.compose.material.icons.filled.VerticalAlignTop
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material.icons.filled.VisibilityOff
-import androidx.compose.material3.Button
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -142,7 +141,7 @@ private fun OrderEditor(
                         fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f),
                     )
                     Spacer(Modifier.width(10.dp))
-                    Button(onClick = { save(); onClose() }, modifier = Modifier.focusRing(24.dp)) { Text(doneLabel) }
+                    FilledButton(onClick = { save(); onClose() }, modifier = Modifier.focusRing(24.dp)) { Text(doneLabel) }
                 }
                 // Tout le reste défile d'un bloc : sur téléphone, l'en-tête laisse ensuite la place à la liste
                 LazyColumn(Modifier.fillMaxSize()) {
@@ -172,7 +171,7 @@ private fun OrderEditor(
                             }) { Text(if (q.isEmpty()) "Tout masquer" else "Masquer ces résultats") }
                             // Filtre « FR » + ce bouton = ne garder que le français, en un geste
                             if (canHide && q.isNotEmpty()) {
-                                Button(modifier = Modifier.focusRing(24.dp), onClick = {
+                                FilledButton(modifier = Modifier.focusRing(24.dp), onClick = {
                                     hidden = order.map { it.id }.toSet() - shown.map { it.id }.toSet(); save()
                                 }) { Text("Garder uniquement ces résultats") }
                             }
@@ -230,7 +229,7 @@ private fun OrderEditor(
                                 Icon(
                                     if (isHidden) Icons.Filled.VisibilityOff else Icons.Filled.Visibility,
                                     contentDescription = if (isHidden) "Afficher" else "Masquer",
-                                    tint = if (isHidden) TextDim else Accent,
+                                    tint = if (isHidden) TextDim else AccentText,
                                 )
                             }
                             Text(
