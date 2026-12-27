@@ -376,6 +376,7 @@ def vod_recherche():
 def vod_fin():
     # Film regardé jusqu'au bout, puis appli fermée et rouverte
     ouvrir("Films")
+    choisir_categorie("Tous les films")
     loupe("Chercher dans Films")
     chercher("edge of")
     ouvrir_carte("Edge of Tomorrow")

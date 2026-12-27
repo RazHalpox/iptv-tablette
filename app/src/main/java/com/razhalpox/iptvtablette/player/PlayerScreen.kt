@@ -1993,6 +1993,7 @@ private fun EpisodePanel(
                             if (t.isNotEmpty()) Text(t, color = TextDim, fontSize = 12.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
                             if (resume > 0 && !cur) Text("Reprise à ${formatDuration(resume)}", color = AccentBright, fontSize = 12.sp)
                         }
+                        if (vm.isSeen("ep:${e.id}")) com.razhalpox.iptvtablette.ui.SeenBadge(Modifier.padding(start = 8.dp))
                     }
                     HorizontalDivider(color = Surface2)
                 }
