@@ -266,6 +266,9 @@ def vod_films():
     ouvrir("Accueil", wait=2)
     ouvrir("Films")
     dit("Films rouvert : plus de recherche", [True, False], [vu("Ajout récent"), vu("Fermer la recherche", True)])
+    loupe("Chercher dans Films")
+    dit("nouvelle recherche : champ vide", False, vu("oblivion", True))
+    fermer_recherche()
 
 
 def etats(n):

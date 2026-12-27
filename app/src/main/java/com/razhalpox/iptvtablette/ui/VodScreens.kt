@@ -53,6 +53,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -114,7 +115,7 @@ fun MoviesScreen(vm: AppViewModel) {
         }
         val ready = rememberContentReady()
         if (search.open) {
-            SearchPane(vm, SearchScope.MOVIES, search.field, paneMod, here?.let { WithinCategory(it, search.inCategory, search::limit) }, search::close)
+            key(search.session) { SearchPane(vm, SearchScope.MOVIES, search.field, paneMod, here?.let { WithinCategory(it, search.inCategory, search::limit) }, search::close) }
         } else if (!ready) {
             Box(paneMod)
         } else if (movies.isEmpty()) {
@@ -152,6 +153,8 @@ private class SectionSearch(
     val category = androidx.compose.ui.focus.FocusRequester()
     /** Ouverte depuis que cette rubrique a été choisie. Rouvrir « Films » par le menu ou l'accueil montre les films, pas l'ancienne recherche. */
     val open: Boolean get() = openedAt.intValue == vm.tabPicks
+    /** Une recherche abandonnée en changeant de rubrique ne doit pas remplir la suivante : chacune a sa propre mémoire. */
+    val session: Int get() = openedAt.intValue
     val inCategory: Boolean get() = limited.value
 
     fun limit(on: Boolean) { limited.value = on }
@@ -353,12 +356,15 @@ fun MovieDetailScreen(vm: AppViewModel, movie: Movie) {
                             icon = Icons.Filled.AutoAwesome, height = if (phone) 45.dp else 58.dp, modifier = Modifier.returnFocus(vm, "similar"),
                         )
                     }
-                    SeenButton(seen, { vm.setMovieSeen(chosen, !seen) }, height = if (phone) 45.dp else 58.dp)
-                    IconButton(onClick = { vm.toggleFavorite(movie.key) }, modifier = Modifier.focusRing(100.dp).then(Modifier.size(if (phone) 48.dp else 56.dp))) {
-                        Icon(
-                            if (fav) Icons.Filled.Star else Icons.Filled.StarBorder, contentDescription = if (fav) "Retirer des favoris" else "Ajouter aux favoris",
-                            tint = if (fav) Gold else Color.White, modifier = Modifier.size(34.dp),
-                        )
+                    // Ensemble : l'étoile ne se retrouve pas seule sur une ligne
+                    Row(horizontalArrangement = Arrangement.spacedBy(if (phone) 10.dp else 16.dp), verticalAlignment = Alignment.CenterVertically) {
+                        SeenButton(seen, { vm.setMovieSeen(chosen, !seen) }, height = if (phone) 45.dp else 58.dp)
+                        IconButton(onClick = { vm.toggleFavorite(movie.key) }, modifier = Modifier.focusRing(100.dp).then(Modifier.size(if (phone) 48.dp else 56.dp))) {
+                            Icon(
+                                if (fav) Icons.Filled.Star else Icons.Filled.StarBorder, contentDescription = if (fav) "Retirer des favoris" else "Ajouter aux favoris",
+                                tint = if (fav) Gold else Color.White, modifier = Modifier.size(34.dp),
+                            )
+                        }
                     }
                 }
                 info?.let { i ->
@@ -445,7 +451,7 @@ fun SeriesScreen(vm: AppViewModel) {
         }
         val ready = rememberContentReady()
         if (search.open) {
-            SearchPane(vm, SearchScope.SERIES, search.field, paneMod, here?.let { WithinCategory(it, search.inCategory, search::limit) }, search::close)
+            key(search.session) { SearchPane(vm, SearchScope.SERIES, search.field, paneMod, here?.let { WithinCategory(it, search.inCategory, search::limit) }, search::close) }
         } else if (!ready) {
             Box(paneMod)
         } else if (list.isEmpty()) {
