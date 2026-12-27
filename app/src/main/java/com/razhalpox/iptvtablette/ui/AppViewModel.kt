@@ -600,7 +600,15 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    var tab by mutableStateOf(Tab.HOME)
+    /** Rubrique affichée. */
+    var tab: Tab
+        get() = shownTab
+        set(t) { shownTab = t; tabPicks++ }
+    private var shownTab by mutableStateOf(Tab.HOME)
+
+    /** Change à chaque rubrique choisie, même si c'est déjà la bonne : une recherche laissée ouverte dans Films ou Séries se referme. */
+    var tabPicks by androidx.compose.runtime.mutableIntStateOf(0)
+        private set
     var liveCategory by mutableStateOf(prefs.lastLiveCategory.ifBlank { CAT_ALL })
     /** Façon TiviMate : dans TV en direct, Films et Séries, le menu de gauche s'efface au profit des catégories. */
     var railCollapsed by mutableStateOf(false)
@@ -2029,6 +2037,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     /** Appelé régulièrement par le lecteur : position de reprise + rangée « Reprendre la lecture ». */
     fun recordProgress(v: PlayRequest.Vod, position: Long, duration: Long) {
         if (v.resumeKey.isEmpty()) return
+        if (beforeSeen?.keys?.contains(v.resumeKey) == true) beforeSeen = null // regardé depuis : on ne revient plus à l'ancienne position
         prefs.setResume(v.resumeKey, position, duration)
         progressStamp++
         if (duration <= 0) return

@@ -260,6 +260,12 @@ def vod_films():
     dit("appui long : menu", [True, True], [vu("Retirer des favoris", True), vu("Marquer comme non vu", True)])
     shot("vod_menu_affiche", 0)
     key("back", wait=1.5)
+    # Recherche laissée ouverte : rouvrir la rubrique montre les films
+    loupe("Chercher dans Films")
+    chercher("oblivion")
+    ouvrir("Accueil", wait=2)
+    ouvrir("Films")
+    dit("Films rouvert : plus de recherche", [True, False], [vu("Ajout récent"), vu("Fermer la recherche", True)])
 
 
 def etats(n):

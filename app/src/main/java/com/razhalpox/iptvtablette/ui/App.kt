@@ -164,12 +164,12 @@ fun AppRoot(vm: AppViewModel) {
         if ((screen is Screen.Main || screen is Screen.Setup) && vm.sortWizard == 0 && reminder == null) UpdateDialog(vm)
         if (reminder != null) ReminderDialog(vm, reminder) { com.razhalpox.iptvtablette.data.Recordings.due.value = null }
         if (leaveAsked) BottomNotice("Appuie encore sur Retour pour quitter")
-        else vm.notice?.let { BottomNotice(it) }
+        else vm.notice?.let { BottomNotice(it, bottom = if (LocalIsPhone.current && screen is Screen.Main) 92.dp else 34.dp) } // au-dessus du menu du téléphone
         LaunchedEffect(vm.notice) { if (vm.notice != null) { kotlinx.coroutines.delay(4000); vm.notice = null } }
         if (vm.sleepSoon && !vm.inPip) {
             BottomNotice(
                 if (LocalIsTv.current) "Minuterie : Lunar TV se ferme dans moins d'une minute. OK pour continuer." else "Minuterie : Lunar TV se ferme dans moins d'une minute.",
-                "Continuer".takeIf { !LocalIsTv.current }, raised = screen is Screen.Player,
+                "Continuer".takeIf { !LocalIsTv.current }, bottom = if (screen is Screen.Player) 124.dp else 34.dp, // au-dessus des commandes du lecteur
             ) { vm.setSleep(0) }
         }
         // Assistant de tri après l'ajout d'une playlist
@@ -193,11 +193,11 @@ fun AppRoot(vm: AppViewModel) {
     }
 }
 
-/** Message en bas de l'écran, par-dessus tout le reste, avec un bouton facultatif. [raised] : au-dessus des commandes du lecteur. */
+/** Message en bas de l'écran, par-dessus tout le reste, avec un bouton facultatif. */
 @Composable
-private fun BottomNotice(text: String, action: String? = null, raised: Boolean = false, onAction: () -> Unit = {}) {
+private fun BottomNotice(text: String, action: String? = null, bottom: androidx.compose.ui.unit.Dp = 34.dp, onAction: () -> Unit = {}) {
     Box(
-        Modifier.fillMaxSize().safeDrawingPadding().padding(start = 24.dp, end = 24.dp, bottom = if (raised) 124.dp else 34.dp),
+        Modifier.fillMaxSize().safeDrawingPadding().padding(start = 24.dp, end = 24.dp, bottom = bottom),
         contentAlignment = Alignment.BottomCenter,
     ) {
         val shape = RoundedCornerShape(16.dp)

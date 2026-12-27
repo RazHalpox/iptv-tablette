@@ -146,35 +146,36 @@ private fun rememberPosterGrid(place: String): androidx.compose.foundation.lazy.
 
 /** Recherche ouverte dans Films ou Séries, dans la catégorie en cours ou dans toute la rubrique, et où va la sélection de la télécommande. */
 private class SectionSearch(
-    private val vm: AppViewModel, private val shown: androidx.compose.runtime.MutableState<Boolean>, private val limited: androidx.compose.runtime.MutableState<Boolean>,
+    private val vm: AppViewModel, private val openedAt: androidx.compose.runtime.MutableIntState, private val limited: androidx.compose.runtime.MutableState<Boolean>,
 ) {
     val field = androidx.compose.ui.focus.FocusRequester()
     val category = androidx.compose.ui.focus.FocusRequester()
-    val open: Boolean get() = shown.value
+    /** Ouverte depuis que cette rubrique a été choisie. Rouvrir « Films » par le menu ou l'accueil montre les films, pas l'ancienne recherche. */
+    val open: Boolean get() = openedAt.intValue == vm.tabPicks
     val inCategory: Boolean get() = limited.value
 
     fun limit(on: Boolean) { limited.value = on }
 
     fun start(inCategory: Boolean) {
         limited.value = inCategory
-        if (open) vm.focusContent++ else shown.value = true
+        if (open) vm.focusContent++ else openedAt.intValue = vm.tabPicks
     }
 
     /** Retour aux affiches ; à la télécommande, la sélection revient sur la catégorie en cours. */
     fun close() {
-        shown.value = false
+        leave()
         vm.focusContent++
     }
 
     /** Une catégorie a été choisie pendant la recherche. */
-    fun leave() { shown.value = false }
+    fun leave() { openedAt.intValue = -1 }
 }
 
 @Composable
 private fun rememberSectionSearch(vm: AppViewModel): SectionSearch {
-    val shown = rememberSaveable { mutableStateOf(false) }
+    val openedAt = rememberSaveable { mutableIntStateOf(-1) }
     val limited = rememberSaveable { mutableStateOf(false) }
-    val s = remember(vm, shown, limited) { SectionSearch(vm, shown, limited) }
+    val s = remember(vm, openedAt, limited) { SectionSearch(vm, openedAt, limited) }
     FocusContentOnOk(vm, if (s.open) s.field else s.category)
     androidx.activity.compose.BackHandler(enabled = s.open) { s.close() }
     return s
