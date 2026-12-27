@@ -209,7 +209,8 @@ private fun SortBar(current: SortMode, search: SectionSearch, onPick: (SortMode)
     ) {
         Icon(Icons.AutoMirrored.Filled.Sort, contentDescription = null, tint = TextDim, modifier = Modifier.size(22.dp))
         Text("Trier", color = TextDim, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
-        LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.weight(1f)) {
+        // Marge de côté : la lueur du tri choisi n'est pas coupée au bord
+        LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp), contentPadding = PaddingValues(horizontal = 8.dp), modifier = Modifier.weight(1f)) {
             items(SortMode.entries) { m -> NxChip(m.label, { onPick(m) }, filled = m == current) }
         }
         if (!LocalIsPhone.current) SearchButton("Chercher dans cette catégorie") { search.start(true) }
@@ -683,7 +684,7 @@ private fun SeenCheck(seen: Boolean, what: String, feminine: Boolean, modifier: 
     IconButton(onClick = onToggle, modifier = modifier.focusRing(100.dp).size(48.dp)) {
         Icon(
             if (seen) Icons.Filled.CheckCircle else Icons.Filled.CheckCircleOutline, contentDescription = seenLabel(seen, what, feminine),
-            tint = if (seen) AccentBright else Color.White.copy(alpha = 0.45f), modifier = Modifier.size(28.dp),
+            tint = if (seen) AccentBright else Color.White.copy(alpha = 0.6f), modifier = Modifier.size(28.dp),
         )
     }
 }
@@ -713,7 +714,7 @@ private fun EpisodeMenu(vm: AppViewModel, series: Series, info: SeriesInfo, e: c
                     modifier = Modifier.initialFocus(),
                 ) { mark(listOf(e), !seen) }
                 if (before.size > 1 && before.any { !vm.isSeen("ep:${it.id}") }) {
-                    ActionRow(Icons.Filled.DoneAll, "Marquer comme vus tous les épisodes jusqu'à celui-ci", state = plural(before.size, "épisode")) { mark(before, true) }
+                    ActionRow(Icons.Filled.DoneAll, "Tout marquer jusqu'à celui-ci", state = plural(before.size, "épisode")) { mark(before, true) }
                 }
                 if (season.size > 1) ActionRow(
                     if (seasonSeen) Icons.Filled.RadioButtonUnchecked else Icons.Filled.DoneAll,

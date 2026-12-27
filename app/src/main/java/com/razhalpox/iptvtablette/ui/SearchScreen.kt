@@ -127,6 +127,12 @@ fun SearchPane(
     val isTv = LocalIsTv.current
     val phone = LocalIsPhone.current
     val coroutines = rememberCoroutineScope()
+    // À la télécommande, on descend du champ sur le premier résultat (et pas sur celui du milieu, juste en dessous)
+    val first = remember { FocusRequester() }
+    val toResults = {
+        val there = try { first.requestFocus() } catch (_: IllegalStateException) { false }
+        if (!there) focusManager.moveFocus(FocusDirection.Down)
+    }
     // Rien dans la catégorie : le bouton pour chercher partout disparaît une fois utilisé, la sélection revient au champ
     val widen = within?.takeIf { it.on }?.let { w -> { w.limit(false); if (isTv) coroutines.launch { field.requestWhenReady() }; Unit } }
     BoxWithConstraints(modifier.fillMaxSize()) {
@@ -148,13 +154,13 @@ fun SearchPane(
                     // Touche « loupe » du clavier : le clavier se ferme et laisse voir les résultats
                     keyboardActions = KeyboardActions(onSearch = {
                         keyboard?.hide()
-                        if (isTv) focusManager.moveFocus(FocusDirection.Down) else focusManager.clearFocus()
+                        if (isTv) toResults() else focusManager.clearFocus()
                     }),
                     modifier = Modifier
                         .weight(1f)
                         .padding(start = if (onClose != null) 6.dp else 16.dp, end = 16.dp, top = 16.dp, bottom = 16.dp)
                         .focusRequester(field)
-                        .okShowsKeyboard(openNow = typeNow),
+                        .okShowsKeyboard(openNow = typeNow, onDown = { toResults() }),
                 )
                 if (within != null && !narrow) ScopeChips(within, scope.everything, Modifier.padding(end = 16.dp).widthIn(max = 380.dp))
                 VoiceButton(vm, scope.spoken) { query = it }
@@ -174,9 +180,9 @@ fun SearchPane(
                 else -> {
                     val used = { vm.rememberSearch(query) }
                     when (scope) {
-                        SearchScope.ALL -> AllResults(vm, f, used)
-                        SearchScope.MOVIES -> GridResults(vm, f, f.results.movies, f.people?.movies.orEmpty(), "Films", "Aucun film", scope.everything, widen, used) { m, from -> MoviePoster(vm, m, from, badge = ratingBadge(m.rating), onOpen = used) }
-                        SearchScope.SERIES -> GridResults(vm, f, f.results.series, f.people?.series.orEmpty(), "Séries", "Aucune série", scope.everything, widen, used) { s, from -> SeriesPoster(vm, s, from, badge = ratingBadge(s.rating), onOpen = used) }
+                        SearchScope.ALL -> AllResults(vm, f, first, used)
+                        SearchScope.MOVIES -> GridResults(vm, f, f.results.movies, f.people?.movies.orEmpty(), "Films", "Aucun film", scope.everything, widen, first, used) { m, from, mod -> MoviePoster(vm, m, from, mod, badge = ratingBadge(m.rating), onOpen = used) }
+                        SearchScope.SERIES -> GridResults(vm, f, f.results.series, f.people?.series.orEmpty(), "Séries", "Aucune série", scope.everything, widen, first, used) { s, from, mod -> SeriesPoster(vm, s, from, mod, badge = ratingBadge(s.rating), onOpen = used) }
                     }
                 }
             }
@@ -229,16 +235,24 @@ private fun NothingFound(f: Found, everything: String = "", widen: (() -> Unit)?
 }
 
 @Composable
-private fun WidenButton(everything: String, widen: () -> Unit) =
-    GhostButton("Chercher dans ${everything.replaceFirstChar { it.lowercase() }}", widen, Modifier.padding(vertical = 16.dp), icon = Icons.Filled.Search, accent = true, height = 50.dp)
+private fun WidenButton(everything: String, widen: () -> Unit, modifier: Modifier = Modifier) =
+    GhostButton("Chercher dans ${everything.replaceFirstChar { it.lowercase() }}", widen, modifier.padding(vertical = 16.dp), icon = Icons.Filled.Search, accent = true, height = 50.dp)
 
-/** « Films avec Tom Cruise (34) », à côté de sa photo ; « Films de » pour un cinéaste. */
+/** À côté de la photo de la personne trouvée : « Films avec Tom Cruise (34) », « Films de » pour un cinéaste, ou « Aucun film avec… ». */
 @Composable
-private fun WorksTitle(kind: String, person: CastMember, n: Int) = Row(Modifier.padding(start = 16.dp, top = 14.dp, bottom = 6.dp, end = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+private fun WorksTitle(kind: String, person: CastMember, end: String, found: Boolean = true) = Row(
+    Modifier.padding(start = 16.dp, top = 14.dp, bottom = 6.dp, end = 16.dp), verticalAlignment = Alignment.CenterVertically,
+) {
     PersonPhoto(person, 48.dp)
     Spacer(Modifier.width(14.dp))
-    Text("$kind ${if (person.directs) "de" else "avec"} ${person.name} ($n)", fontSize = 20.sp, lineHeight = 26.sp, fontWeight = FontWeight.Bold)
+    Text(
+        "$kind ${if (person.directs) "de" else "avec"} ${person.name} $end",
+        fontSize = if (found) 20.sp else 17.sp, lineHeight = 26.sp, fontWeight = if (found) FontWeight.Bold else FontWeight.Normal, color = if (found) TextMain else TextDim,
+    )
 }
+
+/** D'autres personnes répondent à ce nom, ou on ne sait pas laquelle est cherchée : leurs photos ouvrent leur page. */
+private val PeopleResults.others: Boolean get() = people.size > 1 || best == null
 
 /** Photos des acteurs trouvés ; un appui ouvre leur page. */
 @Composable
@@ -247,9 +261,12 @@ private fun PeopleSection(vm: AppViewModel, p: PeopleResults, onUsed: () -> Unit
     PeopleRow(vm, p.people, "rp", big = !LocalIsPhone.current, PaddingValues(horizontal = 16.dp, vertical = 8.dp), onUsed)
 }
 
-/** Rubrique Recherche : une rangée par sorte de résultat. */
+/** Celui des résultats qui reçoit la sélection en descendant du champ : le premier de la première rangée. */
+private fun Modifier.firstResult(first: FocusRequester, on: Boolean) = if (on) focusRequester(first) else this
+
+/** Rubrique Recherche : une rangée par sorte de résultat. [first] : voir [firstResult]. */
 @Composable
-private fun AllResults(vm: AppViewModel, f: Found, onUsed: () -> Unit) {
+private fun AllResults(vm: AppViewModel, f: Found, first: FocusRequester, onUsed: () -> Unit) {
     val r = f.results
     val p = f.people
     var chMenu by remember { mutableStateOf<Channel?>(null) }
@@ -258,65 +275,63 @@ private fun AllResults(vm: AppViewModel, f: Found, onUsed: () -> Unit) {
         NothingFound(f)
         return
     }
+    val works = p != null && (p.movies.isNotEmpty() || p.series.isNotEmpty())
+    val worksFirst = works && p?.sure == true
+    val channelsFirst = !worksFirst && r.channels.isNotEmpty()
+    val moviesFirst = !worksFirst && r.channels.isEmpty() && r.movies.isNotEmpty()
+    val seriesFirst = !worksFirst && r.channels.isEmpty() && r.movies.isEmpty() && r.series.isNotEmpty()
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 20.dp)) {
         // Toujours là, même vide : un acteur trouvé après coup pousse la liste au lieu d'apparaître au-dessus de l'écran
-        item(key = "acteur") { Box(Modifier.heightIn(min = 1.dp)) { if (p?.sure == true) WorksRows(vm, p, onUsed) } }
+        item(key = "acteur") { Box(Modifier.heightIn(min = 1.dp)) { if (p?.sure == true) WorksRows(vm, p, first, worksFirst, onUsed) } }
         if (r.channels.isNotEmpty()) {
             item(key = "chaines") { SectionTitle("Chaînes (${count(r.channels.size)})") }
             itemsIndexed(r.channels, key = { i, _ -> "c$i" }) { index, ch ->
                 val from = FROM_LIVE + ch.key
-                ChannelRow(vm, ch, Modifier.returnFocus(vm, from), onLongClick = { chMenu = ch }) { onUsed(); vm.playChannel(r.channels, index, from) }
+                ChannelRow(vm, ch, Modifier.firstResult(first, index == 0 && channelsFirst).returnFocus(vm, from), onLongClick = { chMenu = ch }) { onUsed(); vm.playChannel(r.channels, index, from) }
             }
         }
         if (r.movies.isNotEmpty()) item(key = "films") {
             Column {
                 SectionTitle("Films (${count(r.movies.size)})")
-                MoviesRow(vm, r.movies, "rm/", onUsed)
+                MoviesRow(vm, r.movies, "rm/", first, moviesFirst, onUsed)
             }
         }
         if (r.series.isNotEmpty()) item(key = "series") {
             Column {
                 SectionTitle("Séries (${count(r.series.size)})")
-                SeriesRow(vm, r.series, "rs/", onUsed)
+                SeriesRow(vm, r.series, "rs/", first, seriesFirst, onUsed)
             }
         }
         if (p != null) {
-            if (!p.sure) item(key = "avec") { WorksRows(vm, p, onUsed) }
-            item(key = "acteurs") { PeopleSection(vm, p, onUsed) }
+            if (!p.sure) item(key = "avec") { WorksRows(vm, p, first, works && !channelsFirst && !moviesFirst && !seriesFirst, onUsed) }
+            if (p.others) item(key = "acteurs") { PeopleSection(vm, p, onUsed) }
         }
     }
 }
 
 @Composable
-private fun MoviesRow(vm: AppViewModel, movies: List<Movie>, row: String, onUsed: () -> Unit) = LazyRow(contentPadding = PaddingValues(horizontal = 10.dp)) {
-    items(movies) { m -> MoviePoster(vm, m, row + m.key, Modifier.width(150.dp), onOpen = onUsed) }
+private fun MoviesRow(vm: AppViewModel, movies: List<Movie>, row: String, first: FocusRequester, lead: Boolean, onUsed: () -> Unit) = LazyRow(contentPadding = PaddingValues(horizontal = 10.dp)) {
+    itemsIndexed(movies) { i, m -> MoviePoster(vm, m, row + m.key, Modifier.firstResult(first, i == 0 && lead).width(150.dp), onOpen = onUsed) }
 }
 
 @Composable
-private fun SeriesRow(vm: AppViewModel, series: List<Series>, row: String, onUsed: () -> Unit) = LazyRow(contentPadding = PaddingValues(horizontal = 10.dp)) {
-    items(series) { s -> SeriesPoster(vm, s, row + s.key, Modifier.width(150.dp), onOpen = onUsed) }
+private fun SeriesRow(vm: AppViewModel, series: List<Series>, row: String, first: FocusRequester, lead: Boolean, onUsed: () -> Unit) = LazyRow(contentPadding = PaddingValues(horizontal = 10.dp)) {
+    itemsIndexed(series) { i, s -> SeriesPoster(vm, s, row + s.key, Modifier.firstResult(first, i == 0 && lead).width(150.dp), onOpen = onUsed) }
 }
 
-/** L'acteur est bien celui-là, mais il n'y a rien de lui ici ([where]). */
+/** Les films et les séries de l'acteur trouvé. [lead] : ils sont en tête des résultats. */
 @Composable
-private fun NoWorks(none: String, person: CastMember, where: String) = Text(
-    "$none ${if (person.directs) "de" else "avec"} ${person.name} $where.",
-    color = TextDim, fontSize = 16.sp, modifier = Modifier.padding(16.dp),
-)
-
-/** Les films et les séries de l'acteur trouvé. */
-@Composable
-private fun WorksRows(vm: AppViewModel, p: PeopleResults, onUsed: () -> Unit) {
+private fun WorksRows(vm: AppViewModel, p: PeopleResults, first: FocusRequester, lead: Boolean, onUsed: () -> Unit) {
     val who = p.best ?: return
     Column {
-        if (p.movies.isEmpty() && p.series.isEmpty()) NoWorks("Aucun film ni série", who, "dans ta playlist")
+        if (p.movies.isEmpty() && p.series.isEmpty()) WorksTitle("Aucun film ni série", who, "dans ta playlist.", found = false)
         if (p.movies.isNotEmpty()) {
-            WorksTitle("Films", who, p.movies.size)
-            MoviesRow(vm, p.movies, "pm/", onUsed)
+            WorksTitle("Films", who, "(${p.movies.size})")
+            MoviesRow(vm, p.movies, "pm/", first, lead, onUsed)
         }
         if (p.series.isNotEmpty()) {
-            WorksTitle("Séries", who, p.series.size)
-            SeriesRow(vm, p.series, "ps/", onUsed)
+            WorksTitle("Séries", who, "(${p.series.size})")
+            SeriesRow(vm, p.series, "ps/", first, lead && p.movies.isEmpty(), onUsed)
         }
     }
 }
@@ -328,19 +343,20 @@ private fun WorksRows(vm: AppViewModel, p: PeopleResults, onUsed: () -> Unit) {
  */
 @Composable
 private fun <T> GridResults(
-    vm: AppViewModel, f: Found, titles: List<T>, works: List<T>, kind: String, none: String, everything: String, widen: (() -> Unit)?, onUsed: () -> Unit,
-    poster: @Composable (T, String) -> Unit,
+    vm: AppViewModel, f: Found, titles: List<T>, works: List<T>, kind: String, none: String, everything: String, widen: (() -> Unit)?, first: FocusRequester, onUsed: () -> Unit,
+    poster: @Composable (T, String, Modifier) -> Unit,
 ) {
     val p = f.people
     if (p == null && titles.isEmpty()) {
         NothingFound(f, everything, widen)
         return
     }
+    val worksFirst = works.isNotEmpty() && (p?.sure == true || titles.isEmpty())
     fun LazyGridScope.wide(key: String, content: @Composable () -> Unit) = item(span = { GridItemSpan(maxLineSpan) }, key = key) { content() }
     fun LazyGridScope.works() {
         val who = p?.best?.takeIf { works.isNotEmpty() } ?: return
-        wide("avec") { WorksTitle(kind, who, works.size) }
-        items(works.size, key = { "w$it" }) { poster(works[it], "pg$it/") }
+        wide("avec") { WorksTitle(kind, who, "(${works.size})") }
+        items(works.size, key = { "w$it" }) { poster(works[it], "pg$it/", Modifier.firstResult(first, it == 0 && worksFirst)) }
     }
     LazyVerticalGrid(
         columns = GridCells.Adaptive(if (LocalIsPhone.current) 120.dp else 168.dp),
@@ -350,20 +366,20 @@ private fun <T> GridResults(
         // Toujours là, même vide : un acteur trouvé après coup pousse la grille au lieu d'apparaître au-dessus de l'écran
         wide("haut") {
             Box(Modifier.heightIn(min = 1.dp)) {
-                if (titles.isEmpty() && works.isEmpty()) Column(Modifier.padding(start = 6.dp)) {
+                if (titles.isEmpty() && works.isEmpty()) Column {
                     val who = p?.best
-                    if (who != null) NoWorks(none, who, f.where)
-                    else Text("Aucun titre ne correspond ${f.where}.", color = TextDim, fontSize = 16.sp, modifier = Modifier.padding(16.dp))
-                    if (widen != null) WidenButton(everything, widen)
+                    if (who != null) WorksTitle(none, who, f.where + ".", found = false)
+                    else Text("Aucun titre ne correspond ${f.where}.", color = TextDim, fontSize = 17.sp, modifier = Modifier.padding(16.dp))
+                    if (widen != null) WidenButton(everything, widen, Modifier.padding(start = 16.dp))
                 }
             }
         }
         if (p?.sure == true) works()
         if (titles.isNotEmpty()) {
             if (works.isNotEmpty()) wide("titres") { SectionTitle("Dans le titre (${count(titles.size)})") }
-            items(titles.size, key = { "t$it" }) { poster(titles[it], "tg$it/") }
+            items(titles.size, key = { "t$it" }) { poster(titles[it], "tg$it/", Modifier.firstResult(first, it == 0 && !worksFirst)) }
         }
         if (p != null && !p.sure) works()
-        if (p != null) wide("acteurs") { PeopleSection(vm, p, onUsed) }
+        if (p != null && p.others) wide("acteurs") { PeopleSection(vm, p, onUsed) }
     }
 }

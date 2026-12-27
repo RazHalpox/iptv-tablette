@@ -289,9 +289,10 @@ fun androidx.compose.foundation.text.KeyboardOptions.tvKeyboard(): androidx.comp
  * Zone de texte : quand le clavier s'ouvre, l'écran défile pour garder le champ bien visible au-dessus du clavier.
  * Sur boîtier TV, en plus : le champ peut être survolé à la télécommande sans ouvrir le clavier ;
  * le clavier s'ouvre quand on appuie sur OK. [openNow] : on vient d'appuyer sur une loupe, il s'ouvre dès la première sélection.
+ * [onDown] : où mène ▼ (par défaut, sur ce qui est juste en dessous).
  */
 @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class, androidx.compose.foundation.ExperimentalFoundationApi::class)
-fun Modifier.okShowsKeyboard(openNow: Boolean = false): Modifier = composed {
+fun Modifier.okShowsKeyboard(openNow: Boolean = false, onDown: (() -> Unit)? = null): Modifier = composed {
     val isTv = LocalIsTv.current
     val kb = androidx.compose.ui.platform.LocalSoftwareKeyboardController.current
     val focusManager = androidx.compose.ui.platform.LocalFocusManager.current
@@ -367,7 +368,9 @@ fun Modifier.okShowsKeyboard(openNow: Boolean = false): Modifier = composed {
             code in ARROWS -> {
                 val sideways = code == android.view.KeyEvent.KEYCODE_DPAD_LEFT || code == android.view.KeyEvent.KEYCODE_DPAD_RIGHT
                 if (sideways && armed && keyboardOpen) return@onPreviewKeyEvent false
-                if (e.nativeKeyEvent.action == android.view.KeyEvent.ACTION_DOWN) focusManager.moveFocus(ARROWS.getValue(code))
+                if (e.nativeKeyEvent.action == android.view.KeyEvent.ACTION_DOWN) {
+                    if (code == android.view.KeyEvent.KEYCODE_DPAD_DOWN && onDown != null) onDown() else focusManager.moveFocus(ARROWS.getValue(code))
+                }
                 true
             }
             else -> false

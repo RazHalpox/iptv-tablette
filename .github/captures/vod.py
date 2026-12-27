@@ -9,7 +9,7 @@ def carte(titre):
     x = adb("exec-out", "cat", "/sdcard/u.xml", binary=True)
     trouvee = None
     for n in ET.fromstring(x).iter("node") if x.startswith(b"<?xml") else []:
-        if n.get("clickable") != "true":
+        if n.get("clickable") != "true" or "EditText" in n.get("class", ""):  # le champ où l'on a tapé ce titre n'est pas une affiche
             continue
         l = [v.replace("\u00a0", " ") for m in n.iter("node") for v in (m.get("text", ""), m.get("content-desc", "")) if v]
         b = tuple(int(v) for v in re.findall(r"-?\d+", n.get("bounds", "")))
@@ -201,6 +201,7 @@ def vod_films():
     if TV:
         key("down")
         s = where("sous le champ")
+        dit("▼ mène au premier résultat", True, bool(s and s[1][0] < 520))
     dit("acteur : son film déjà vu est marqué", ["Favori", "Vu"], marques("Oblivion") if amener("Oblivion") else None)
     # Ouvrir un film et revenir : même endroit
     ouvrir_carte("Oblivion")
@@ -254,8 +255,8 @@ def etats(n):
 
 
 def vers_episodes():
-    """Téléphone : les épisodes sont sous la fiche."""
-    if PHONE:
+    """Au doigt : descend jusqu'à voir les trois premiers épisodes."""
+    if not TV:
         for _ in range(4):
             if find("Marquer l'épisode 3 comme"):
                 break
@@ -295,7 +296,7 @@ def vod_series():
         tap("3. Une rencontre", long=True, wait=1.5)
     shot("vod_menu_episode", 0)
     choisir("jusqu'à celui-ci")
-    dit("épisodes 1 à 3 vus", [1, 1, 1, 0], (scroll(0.2) if PHONE else None, etats(4))[1])
+    dit("épisodes jusqu'au 3 vus", [1, 1], etats(3)[1:])
     shot("vod_episodes_vus", 0)
     vers_haut()
     dit("la suite", "Épisode suivant · S1 É4", principal())
@@ -386,7 +387,9 @@ def vod_fin():
     shot("vod_film_fini", 0)
     key("home", wait=2)
     relance()
-    wait_for("Top 10", 40)
+    if wait_for("Plus tard", 40):
+        choisir("Plus tard", exact=True)
+    wait_for("Top 10", 30)
     time.sleep(3)
     ouvrir("Films")
     choisir_categorie("Favoris")
