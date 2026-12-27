@@ -444,14 +444,15 @@ def touch_series(phone):
     tap("Saison 2", exact=True, required=False)
     scroll(0.6)
     shot("fiche_serie_saison_2")
-    if tap("Épisode 4", required=False, wait=8) or tap("4. ", required=False, wait=8):
+    # (« Épisode 4 » tout court : sa coche porte aussi son nom)
+    if tap("Épisode 4", exact=True, required=False, wait=8) or tap("4. ", required=False, wait=8):
         show_controls()
         shot("lecteur_episode", 0.3)
         seek(0.3)
         time.sleep(4)
         player_button("Épisodes", "Épisode 5")
         shot("panneau_episodes", 0.5)
-        tap("Épisode 6", required=False, wait=8)
+        tap("Épisode 6", exact=True, required=False, wait=8)
         show_controls()
         shot("lecteur_episode_6", 0.3)
         # Fin de l'épisode : carte « Épisode suivant », compte à rebours, puis lancement
