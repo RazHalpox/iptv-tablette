@@ -139,8 +139,8 @@ def choisir_categorie(nom):
             sh(f"input swipe {w // 2} {int(h * 0.7)} {w // 2} {int(h * 0.4)} 300")
             time.sleep(0.6)
         tap(nom, index=-1, wait=2)
-    else:
-        choisir(nom, wait=2)
+    else:  # (le bandeau de mise à jour peut contenir le même mot)
+        choisir(nom, exact=bool(find(nom, True)), wait=2)
 
 
 def ouvrir_loupe_categorie():
