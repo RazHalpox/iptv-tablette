@@ -547,7 +547,8 @@ def essai_sauvegarde():
     sh(f"am force-stop {PKG}")
     sh(f"pm clear {PKG}")
     sh(f"am start -n {PKG}/.MainActivity")
-    wait_for("Plus tard", 25)
+    if not wait_for("Plus tard", 25) and not nodes():
+        reste_sur_logo()
     choisir("Plus tard", wait=2)
     dit("bouton du premier écran", True, vu("Tout récupérer depuis un autre"))
     shot("sa_premier_ecran", 0)

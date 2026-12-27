@@ -292,6 +292,20 @@ def essai_ouverture():
     crashed()
 
 
+def reste_sur_logo():
+    """L'appli n'a rien affiché : que fait son programme ?"""
+    adb("root")
+    time.sleep(3)
+    pid = sh(f"pidof {PKG}").strip()
+    print(f"resté sur le logo, programme {pid or 'arrêté'}", flush=True)
+    shot("la_bloque", 0)
+    if pid:
+        print(sh(f"debuggerd -j {pid} 2>&1 | head -90", timeout=30), flush=True)
+        print(sh(f"debuggerd -b {pid} 2>&1 | grep -A14 -E 'RenderThread|sysTid={pid},' | head -60", timeout=30), flush=True)
+    print(sh(f"dumpsys activity activities | grep -iE '{PKG}' | head -12"), flush=True)
+    print(sh(f"logcat -d -v time | grep -iE '{PKG}|ActivityManager|ActivityTaskManager|{pid or 'zygote'}' | tail -60"), flush=True)
+
+
 def essai_lancements():
     """L'appli s'ouvre-t-elle à chaque fois ? (données effacées puis relancée, 24 fois). Si elle reste sur son logo : ce que fait son programme."""
     print("administrateur :", adb("root").strip(), flush=True)
@@ -311,13 +325,8 @@ def essai_lancements():
         durees.append(round(time.time() - t, 1))
         if ok:
             continue
-        pid = sh(f"pidof {PKG}").strip()
-        print(f"lancement {k + 1} : resté sur le logo, programme {pid or 'arrêté'}", flush=True)
-        shot(f"la_bloque_{k + 1}", 0)
-        if pid:
-            print(sh(f"debuggerd -j {pid} 2>&1 | head -70", timeout=30), flush=True)
-        print(sh(f"dumpsys activity activities | grep -iE '{PKG}' | head -12"), flush=True)
-        print(sh(f"logcat -d -v time | grep -iE '{PKG}|ActivityManager|ActivityTaskManager' | tail -40"), flush=True)
+        print("lancement", k + 1, end=" : ")
+        reste_sur_logo()
     dit("24 lancements", True, all(d < 45 for d in durees))
     print("durées :", durees, flush=True)
     crashed()
