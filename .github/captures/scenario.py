@@ -234,6 +234,7 @@ def choisir_theme():
     # Rouverte, l'appli garde ce thème
     relance()
     if wait_for("Plus tard", 40):
+        shot("theme_fenetre_maj", 1.5)
         go("Plus tard", exact=True, ok=True) if MODE == "tele" else tap("Plus tard", exact=True)
     wait_for("Top 10", 40)
     time.sleep(4)
