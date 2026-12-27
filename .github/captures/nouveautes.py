@@ -513,6 +513,7 @@ def essai_sauvegarde():
     d["reglages"]["taille_texte"] = ["i", 2]
     dit("les « vus » sont dans la sauvegarde", True, "vus" in d)
     d["vus"] = {"vus": ["e", ["movie:x:5001", "ep:7000101"]]}
+    d["historique"] = {"historique": ["s", "1700000000000||movie:x:5001"]}
     descendre_a("Recevoir d'un autre")
     choisir("Recevoir d'un autre", wait=2)
     shot("sa_recevoir", 0)
@@ -541,6 +542,7 @@ def essai_sauvegarde():
     shot("sa_apres", 0)
     ouvrir("Favoris", wait=2)
     dit("favoris restaurés", [True, True], [vu("Une FHD"), vu("Six FHD")])
+    dit("historique restauré", True, "1700000000000||movie:x:5001" in sh(f"run-as {PKG} cat shared_prefs/historique.xml"))
     dit("vus restaurés", ["ep:7000101", "movie:x:5001"], sorted(re.findall(r"<string>(.*?)</string>", sh(f"run-as {PKG} cat shared_prefs/vus.xml"))))
     shot("sa_favoris", 0)
     # Premier écran : bouton pour tout récupérer

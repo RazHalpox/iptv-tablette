@@ -172,7 +172,7 @@ fun PhoneCategoryBar(
                                 c.name, fontSize = 16.sp, maxLines = 2, overflow = TextOverflow.Ellipsis,
                                 color = Color.White, fontWeight = if (sel) FontWeight.SemiBold else FontWeight.Normal, modifier = Modifier.weight(1f),
                             )
-                            if (c.id == CAT_FAV) FavoriteMark(favorites)
+                            if (c.id == CAT_FAV) FavoriteMark(favorites) else if (c.id == CAT_HIST) HistoryMark(sel)
                         }
                     }
                     if (onAddGroup != null) item {

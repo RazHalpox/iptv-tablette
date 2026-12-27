@@ -198,6 +198,20 @@ data class ContinueItem(
     }
 }
 
+/** Un film ou une série regardé, pour « Historique ». [time] : 0 si la date n'est pas connue. [episode] : le dernier lancé (« S2 É7 »). */
+data class Watched(val key: String, val time: Long, val episode: String = "") {
+    val isMovie: Boolean get() = key.startsWith("movie:")
+
+    fun toLine(): String = "$time|$episode|$key"
+
+    companion object {
+        fun fromLine(line: String): Watched? {
+            val p = line.split('|', limit = 3)
+            return if (p.size == 3 && p[2].isNotEmpty()) Watched(p[2], p[0].toLongOrNull() ?: 0L, p[1]) else null
+        }
+    }
+}
+
 /** Apparence des sous-titres choisie par l'utilisateur. */
 data class SubtitleStyle(
     val size: Int = 1,          // 0 petit, 1 normal, 2 grand, 3 très grand, 4 énorme

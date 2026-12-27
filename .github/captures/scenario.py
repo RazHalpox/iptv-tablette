@@ -444,14 +444,15 @@ def touch_series(phone):
     tap("Saison 2", exact=True, required=False)
     scroll(0.6)
     shot("fiche_serie_saison_2")
-    if tap("Épisode 4", required=False, wait=8) or tap("4. ", required=False, wait=8):
+    # (« Épisode 4 » tout court : sa coche porte aussi son nom)
+    if tap("Épisode 4", exact=True, required=False, wait=8) or tap("4. ", required=False, wait=8):
         show_controls()
         shot("lecteur_episode", 0.3)
         seek(0.3)
         time.sleep(4)
         player_button("Épisodes", "Épisode 5")
         shot("panneau_episodes", 0.5)
-        tap("Épisode 6", required=False, wait=8)
+        tap("Épisode 6", exact=True, required=False, wait=8)
         show_controls()
         shot("lecteur_episode_6", 0.3)
         # Fin de l'épisode : carte « Épisode suivant », compte à rebours, puis lancement
@@ -662,7 +663,9 @@ def rail(label, wait=3):
         if f and f[1][2] <= 260:
             break
         key("left")
-    go(label, exact=True, ok=True, wait=wait)
+    # « Films » est aussi le titre de la rubrique ouverte : c'est celui du menu qu'il faut viser
+    i = next((k for k, b in enumerate(find(label, True)) if b[2] <= 260), 0)
+    go(label, exact=True, ok=True, wait=wait, index=i)
 
 
 def tele_connexion():
@@ -1506,7 +1509,7 @@ def sauts():
     crashed()
 
 
-NOUVEAUTES = {"confort", "chaines", "sauvegarde", "enreg", "multi", "demarrage", "ouverture", "vod"}
+NOUVEAUTES = {"confort", "chaines", "sauvegarde", "enreg", "multi", "demarrage", "ouverture", "vod", "historique"}
 for _f in ("nouveautes.py", "vitesse.py", "ouverture.py", "memoire.py", "vod.py"):
     exec(compile(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), _f)).read(), _f, "exec"))
 

@@ -10,6 +10,7 @@ class Prefs(context: Context) {
     private val resume = context.getSharedPreferences("reprises", Context.MODE_PRIVATE)
     /** À part : cette liste peut être longue, et « reprises » est réécrit toutes les 10 secondes pendant un film. */
     private val seenFile = context.getSharedPreferences("vus", Context.MODE_PRIVATE)
+    private val historyFile = context.getSharedPreferences("historique", Context.MODE_PRIVATE)
 
     /** Toutes les playlists enregistrées. */
     var playlists: List<PlaylistConfig>
@@ -454,6 +455,16 @@ class Prefs(context: Context) {
 
     fun setLastEpisode(seriesKey: String, episodeId: String, finished: Boolean) {
         resume.edit().putString("dernier_ep:$seriesKey", "$episodeId|${if (finished) 1 else 0}").apply()
+    }
+
+    /** Films et séries regardés, du plus récent au plus ancien. Null : jamais rempli (versions d'avant l'historique). */
+    var history: List<Watched>?
+        get() = historyFile.getString("historique", null)?.split('\n')?.mapNotNull { Watched.fromLine(it) }
+        set(value) = historyFile.edit().putString("historique", value.orEmpty().joinToString("\n") { it.toLine() }).apply()
+
+    /** Films commencés et séries dont un épisode a été lancé, sans date ni ordre. */
+    fun startedBefore(): List<String> = resume.all.keys.mapNotNull { k ->
+        if (k.startsWith("movie:")) k else k.removePrefix("dernier_ep:").takeIf { it != k }
     }
 
     /** La série repart de zéro. */

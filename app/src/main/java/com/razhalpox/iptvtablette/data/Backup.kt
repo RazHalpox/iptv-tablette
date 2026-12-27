@@ -6,12 +6,12 @@ import org.json.JSONArray
 import org.json.JSONObject
 
 /**
- * Sauvegarde de tout ce que l'appli retient : playlists, favoris, « vus », groupes, tri, reprises et réglages.
+ * Sauvegarde de tout ce que l'appli retient : playlists, favoris, « vus », historique, groupes, tri, reprises et réglages.
  * Elle contient les identifiants des playlists : elle ne va que là où l'utilisateur l'envoie.
  */
 object Backup {
     private const val APP = "Lunar TV"
-    private val FILES = listOf("reglages", "reprises", "vus")
+    private val FILES = listOf("reglages", "reprises", "vus", "historique")
 
     /** Réglages liés au matériel : ils ne passent pas d'une tablette à un boîtier TV. */
     private val HARDWARE = setOf(

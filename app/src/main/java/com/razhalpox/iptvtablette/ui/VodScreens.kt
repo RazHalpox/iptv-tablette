@@ -40,6 +40,7 @@ import androidx.compose.material.icons.automirrored.filled.Sort
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.CheckCircleOutline
 import androidx.compose.material.icons.filled.DoneAll
+import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.RadioButtonUnchecked
 import androidx.compose.material.icons.filled.Replay
@@ -98,12 +99,14 @@ fun MoviesScreen(vm: AppViewModel) {
     }
     val categories = remember(vm.catalog, vm.favorites, vm.catOrders, vm.catHidden, vm.catLocked, vm.parentalUnlocked, vm.parentalPin) { vm.movieCategories() }
     val cat = vm.movieCategory.takeIf { id -> categories.any { it.id == id } } ?: categories.firstOrNull()?.id ?: CAT_ALL
-    val raw = remember(vm.catalog, cat, vm.favorites, vm.catHidden, vm.catLocked, vm.parentalUnlocked, vm.parentalPin) { vm.moviesFor(cat) }
-    val movies = remember(raw, vm.movieSort) { vm.sortMovies(raw, vm.movieSort) }
+    val watched = rememberWatched(vm, cat)
+    val raw = remember(vm.catalog, cat, vm.favorites, watched, vm.catHidden, vm.catLocked, vm.parentalUnlocked, vm.parentalPin) { vm.moviesFor(cat) }
+    // L'historique garde son ordre : le dernier regardé en premier
+    val movies = remember(raw, vm.movieSort, cat) { if (cat == CAT_HIST) raw else vm.sortMovies(raw, vm.movieSort) }
     var editing by rememberSaveable { mutableStateOf(false) }
     val here = categories.firstOrNull { it.id == cat && cat != CAT_ALL }?.let { CategoryScope(TYPE_MOVIE, it.id, it.name) }
     val search = rememberSectionSearch(vm)
-    val state = rememberPosterGrid(cat + "/" + vm.movieSort.name)
+    val state = rememberPosterGrid(cat + "/" + if (cat == CAT_HIST) raw.firstOrNull()?.key else vm.movieSort.name)
     SplitPane(side = {
         SectionCategories(search, categories, cat, { vm.movieCategory = it }, { editing = true }, "Films", vm.favoriteMovies().size)
     }) { paneMod ->
@@ -119,7 +122,13 @@ fun MoviesScreen(vm: AppViewModel) {
         } else if (!ready) {
             Box(paneMod)
         } else if (movies.isEmpty()) {
-            EmptyMessage(if (cat == CAT_FAV) "Aucun film en favori.\nAppuie sur l'étoile dans la fiche d'un film, ou fais un appui long sur son affiche, pour le retrouver ici." else "Aucun film ici.", paneMod)
+            EmptyMessage(
+                when (cat) {
+                    CAT_FAV -> "Aucun film en favori.\nAppuie sur l'étoile dans la fiche d'un film, ou fais un appui long sur son affiche, pour le retrouver ici."
+                    CAT_HIST -> "Aucun film regardé pour l'instant.\nLes films que tu lances s'afficheront ici, le dernier en premier."
+                    else -> "Aucun film ici."
+                }, paneMod,
+            )
         } else {
             LazyVerticalGrid(
                 columns = GridCells.Adaptive(if (LocalIsPhone.current) 120.dp else 168.dp),
@@ -128,15 +137,26 @@ fun MoviesScreen(vm: AppViewModel) {
                 modifier = paneMod,
             ) {
                 item(span = { androidx.compose.foundation.lazy.grid.GridItemSpan(maxLineSpan) }, key = "tri") {
-                    SortBar(vm.movieSort, search) { vm.setMovieSortPref(it) }
+                    if (cat == CAT_HIST) HistoryBar(search, movies = true) { vm.clearHistory(movies = true) }
+                    else SortBar(vm.movieSort, search) { vm.setMovieSortPref(it) }
                 }
-                items(movies) { m -> MoviePoster(vm, m, "gm/" + m.key, badge = ratingBadge(m.rating)) }
+                items(movies) { m -> MoviePoster(vm, m, FROM_MOVIES + m.key, badge = ratingBadge(m.rating), watched = watched[m.key]) }
             }
         }
     }
 }
 
-/** Position dans la grille d'affiches : elle revient en haut quand [place] (catégorie et tri) change, pas en revenant d'une fiche ou de la recherche. */
+/** Ce qui a été regardé, et quand, si c'est la catégorie Historique qui est affichée. */
+@Composable
+private fun rememberWatched(vm: AppViewModel, cat: String): Map<String, com.razhalpox.iptvtablette.data.Watched> {
+    val history = if (cat == CAT_HIST) vm.history else emptyList()
+    return remember(history) { history.associateBy { it.key } }
+}
+
+/**
+ * Position dans la grille d'affiches : elle revient en haut quand [place] change (catégorie, tri, ou nouveau titre en tête de
+ * l'historique), pas en revenant d'une fiche ou de la recherche.
+ */
 @Composable
 private fun rememberPosterGrid(place: String): androidx.compose.foundation.lazy.grid.LazyGridState {
     val state = rememberLazyGridState()
@@ -221,6 +241,37 @@ private fun SortBar(current: SortMode, search: SectionSearch, onPick: (SortMode)
         }
         if (!LocalIsPhone.current) SearchButton("Chercher dans cette catégorie") { search.start(true) }
     }
+}
+
+/** Au-dessus de l'historique, à la place du tri : « Effacer », et la loupe pour y chercher. */
+@Composable
+private fun HistoryBar(search: SectionSearch, movies: Boolean, onClear: () -> Unit) {
+    var asking by remember { mutableStateOf(false) }
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(start = 4.dp, bottom = 10.dp),
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.weight(1f)) {
+            Icon(Icons.Filled.History, contentDescription = null, tint = TextDim, modifier = Modifier.size(22.dp))
+            Text(
+                if (movies) "Le dernier regardé en premier" else "La dernière regardée en premier", color = TextDim, fontSize = 15.sp, fontWeight = FontWeight.SemiBold,
+                maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false),
+            )
+            NxChip("Effacer", { asking = true }, Modifier.arrowTo(android.view.KeyEvent.KEYCODE_DPAD_LEFT, search.category))
+        }
+        if (!LocalIsPhone.current) SearchButton("Chercher dans l'historique") { search.start(true) }
+    }
+    if (asking) NxDialog(
+        onDismissRequest = { asking = false },
+        title = { Text("Effacer l'historique des ${if (movies) "films" else "séries"} ?") },
+        text = { Text("Tes favoris, tes « vus » et tes lectures en cours ne changent pas.", lineHeight = 22.sp) },
+        confirmButton = {
+            androidx.compose.material3.TextButton(modifier = Modifier.focusRing(100.dp), onClick = { asking = false; onClear() }) { Text("Effacer", color = LiveRed) }
+        },
+        dismissButton = { androidx.compose.material3.TextButton(modifier = Modifier.initialFocus().focusRing(100.dp), onClick = { asking = false }) { Text("Non, garder") } },
+    )
 }
 
 @Composable
@@ -436,12 +487,13 @@ fun SeriesScreen(vm: AppViewModel) {
     }
     val categories = remember(vm.catalog, vm.favorites, vm.catOrders, vm.catHidden, vm.catLocked, vm.parentalUnlocked, vm.parentalPin) { vm.seriesCategories() }
     val cat = vm.seriesCategory.takeIf { id -> categories.any { it.id == id } } ?: categories.firstOrNull()?.id ?: CAT_ALL
-    val raw = remember(vm.catalog, cat, vm.favorites, vm.catHidden, vm.catLocked, vm.parentalUnlocked, vm.parentalPin) { vm.seriesFor(cat) }
-    val list = remember(raw, vm.seriesSort) { vm.sortSeries(raw, vm.seriesSort) }
+    val watched = rememberWatched(vm, cat)
+    val raw = remember(vm.catalog, cat, vm.favorites, watched, vm.catHidden, vm.catLocked, vm.parentalUnlocked, vm.parentalPin) { vm.seriesFor(cat) }
+    val list = remember(raw, vm.seriesSort, cat) { if (cat == CAT_HIST) raw else vm.sortSeries(raw, vm.seriesSort) }
     var editing by rememberSaveable { mutableStateOf(false) }
     val here = categories.firstOrNull { it.id == cat && cat != CAT_ALL }?.let { CategoryScope(TYPE_SERIES, it.id, it.name) }
     val search = rememberSectionSearch(vm)
-    val state = rememberPosterGrid(cat + "/" + vm.seriesSort.name)
+    val state = rememberPosterGrid(cat + "/" + if (cat == CAT_HIST) raw.firstOrNull()?.key else vm.seriesSort.name)
     SplitPane(side = {
         SectionCategories(search, categories, cat, { vm.seriesCategory = it }, { editing = true }, "Séries", vm.favoriteSeries().size)
     }) { paneMod ->
@@ -457,7 +509,13 @@ fun SeriesScreen(vm: AppViewModel) {
         } else if (!ready) {
             Box(paneMod)
         } else if (list.isEmpty()) {
-            EmptyMessage(if (cat == CAT_FAV) "Aucune série en favori.\nAppuie sur « Favori » dans la fiche d'une série, ou fais un appui long sur son affiche, pour la retrouver ici." else "Aucune série ici.", paneMod)
+            EmptyMessage(
+                when (cat) {
+                    CAT_FAV -> "Aucune série en favori.\nAppuie sur « Favori » dans la fiche d'une série, ou fais un appui long sur son affiche, pour la retrouver ici."
+                    CAT_HIST -> "Aucune série regardée pour l'instant.\nLes séries que tu lances s'afficheront ici, la dernière en premier."
+                    else -> "Aucune série ici."
+                }, paneMod,
+            )
         } else {
             LazyVerticalGrid(
                 columns = GridCells.Adaptive(if (LocalIsPhone.current) 120.dp else 168.dp),
@@ -466,9 +524,10 @@ fun SeriesScreen(vm: AppViewModel) {
                 modifier = paneMod,
             ) {
                 item(span = { androidx.compose.foundation.lazy.grid.GridItemSpan(maxLineSpan) }, key = "tri") {
-                    SortBar(vm.seriesSort, search) { vm.setSeriesSortPref(it) }
+                    if (cat == CAT_HIST) HistoryBar(search, movies = false) { vm.clearHistory(movies = false) }
+                    else SortBar(vm.seriesSort, search) { vm.setSeriesSortPref(it) }
                 }
-                items(list) { s -> SeriesPoster(vm, s, "gs/" + s.key, badge = ratingBadge(s.rating)) }
+                items(list) { s -> SeriesPoster(vm, s, FROM_SERIES + s.key, badge = ratingBadge(s.rating), watched = watched[s.key]) }
             }
         }
     }

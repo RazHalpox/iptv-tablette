@@ -139,8 +139,8 @@ def choisir_categorie(nom):
             sh(f"input swipe {w // 2} {int(h * 0.7)} {w // 2} {int(h * 0.4)} 300")
             time.sleep(0.6)
         tap(nom, index=-1, wait=2)
-    else:
-        choisir(nom, wait=2)
+    else:  # (le bandeau de mise à jour peut contenir le même mot)
+        choisir(nom, exact=bool(find(nom, True)), wait=2)
 
 
 def ouvrir_loupe_categorie():
@@ -180,8 +180,8 @@ def vod_films():
     if PHONE:
         tap("Choisir la catégorie", exact=True)
     h = size()[1]
-    cats = [t for _, t in sorted((b[1], t) for t, _, b, _ in nodes() if t in ("Tous les films", "Favoris", "Derniers ajouts") and b[1] < h * 0.85)]
-    dit("Favoris en deuxième", ["Tous les films", "Favoris", "Derniers ajouts"], cats[-3:])
+    cats = [t for _, t in sorted((b[1], t) for t, _, b, _ in nodes() if t in ("Tous les films", "Favoris", "Historique", "Derniers ajouts") and b[1] < h * 0.85)]
+    dit("Favoris en deuxième", ["Tous les films", "Favoris", "Historique", "Derniers ajouts"], cats[-4:])
     shot("vod_films", 0)
     if PHONE:
         key("back", wait=1)
@@ -425,3 +425,196 @@ def vod_fin():
     choisir("Retirer des favoris", exact=True, wait=2)
     dit("favori retiré", True, vu("Aucun film en favori"))
     shot("vod_favoris_vide", 0)
+
+
+# ======================= Historique (à demander : PARTIE=historique) =======================
+
+def regarder(secs=13):
+    """Dans le lecteur : passe la première minute et reste un peu (l'appli note ce qu'on regarde toutes les 10 secondes), puis revient à la fiche."""
+    if TV:
+        for _ in range(9):
+            key("right", wait=0.3)
+    else:
+        seek(0.2)
+    time.sleep(secs)
+    quitter()
+
+
+def fiche_film(titre):
+    ouvrir("Films")
+    choisir_categorie("Tous les films")
+    loupe("Chercher dans Films")
+    chercher(titre)
+    return ouvrir_carte(titre)
+
+
+def lancer_lecture():
+    """Bouton principal d'une fiche film : « Lecture » ou « Reprendre à 4:52 »."""
+    b = next((t for t in textes() if t == "Lecture" or t.startswith("Reprendre à")), "Lecture")
+    choisir(b, exact=True, wait=8)
+
+
+def historique(rubrique):
+    ouvrir(rubrique)
+    choisir_categorie("Historique")
+    time.sleep(1)
+
+
+def affiches(*titres):
+    """Ces titres, dans l'ordre où leurs affiches sont placées (celles qui manquent n'y sont pas)."""
+    places = [(c[0][1] // 60, c[0][0], t) for t in titres for c in [carte(t)] if c]
+    return [t for _, _, t in sorted(places)]
+
+
+def legende(titre):
+    """Dernière ligne sous l'affiche."""
+    c = carte(titre)
+    return c[1][-1] if c else None
+
+
+def sur_categorie(nom, s):
+    """La sélection [s] est-elle sur cette catégorie, dans la colonne de gauche ?"""
+    return bool(s) and any(s[1][0] <= b[0] and b[2] <= s[1][2] and s[1][1] <= b[1] and b[3] <= s[1][3] for b in find(nom, True) if b[2] < 700)
+
+
+def ecrire_historique(lignes):
+    """Remplace l'historique de l'appli (fermée) : dates choisies."""
+    import xml.sax.saxutils as x
+    open("/tmp/h.xml", "w").write("<?xml version='1.0' encoding='utf-8' standalone='yes' ?>\n<map>\n<string name=\"historique\">" + x.escape("\n".join(lignes)).replace("\n", "&#10;") + "</string>\n</map>\n")
+    adb("push", "/tmp/h.xml", "/data/local/tmp/h.xml")
+    sh("chmod 644 /data/local/tmp/h.xml")
+    print(sh(f"run-as {PKG} cp /data/local/tmp/h.xml shared_prefs/historique.xml 2>&1").strip(), flush=True)
+
+
+def essai_historique():
+    global demande
+    # Rien de regardé
+    historique("Films")
+    dit("rien encore", True, vu("Aucun film regardé"))
+    h = size()[1]
+    if PHONE:
+        tap("Choisir la catégorie", exact=True)
+    cats = [t for _, t in sorted((b[1], t) for t, _, b, _ in nodes() if t in ("Tous les films", "Favoris", "Historique", "Derniers ajouts") and b[1] < h * 0.85)]
+    dit("Historique sous Favoris", ["Tous les films", "Favoris", "Historique", "Derniers ajouts"], cats[-4:])
+    shot("hi_vide", 0)
+    if PHONE:
+        key("back", wait=1)
+    # Deux films regardés, un troisième lancé par erreur
+    for t in ("Oblivion", "Inception"):
+        fiche_film(t)
+        lancer_lecture()
+        regarder()
+    fiche_film("Edge of Tomorrow")
+    lancer_lecture()
+    quitter()
+    historique("Films")
+    dit("le dernier regardé en premier", ["Inception", "Oblivion"], affiches("Inception", "Oblivion", "Edge of Tomorrow"))
+    dit("date", "Aujourd'hui", legende("Inception"))
+    shot("hi_films", 0)
+    # Reprendre depuis l'historique : le film repasse en tête
+    ouvrir_carte("Oblivion")
+    lancer_lecture()
+    regarder()
+    key("back", wait=3.5)
+    dit("repris : repasse en tête", ["Oblivion", "Inception"], affiches("Inception", "Oblivion"))
+    if TV:
+        s, c = where("après avoir repris un film"), carte("Oblivion")
+        dit("sélection sur ce film", True, bool(s and c and s[1] == c[0]))
+    # Séries : le dernier épisode est écrit
+    ouvrir("Séries")
+    loupe("Chercher dans Séries")
+    chercher("zz essai")
+    ouvrir_carte("Zz essai des fins", wait=6)
+    choisir("Regarder · S1 É1", exact=True, wait=9)
+    regarder()
+    historique("Séries")
+    dit("série et épisode", "S1 É1 · Aujourd'hui", legende("Zz essai des fins"))
+    shot("hi_series", 0)
+    # Loupe : seulement dans l'historique
+    ouvrir("Films")
+    loupe("Chercher dans Films" if PHONE else "Chercher dans l'historique")
+    chercher("edge of")
+    dit("cherche dans l'historique seulement", True, vu("Aucun résultat pour « edge of » dans « Historique »"))
+    chercher("oblivion")
+    dit("trouvé dans l'historique", True, carte("Oblivion") is not None)
+    fermer_recherche()
+    # Retirer un titre
+    ouvrir_carte("Oblivion", long=True, wait=1.5)
+    dit("appui long : retirer", True, vu("Retirer de l'historique", True))
+    shot("hi_menu", 0)
+    choisir("Retirer de l'historique", exact=True, wait=2)
+    dit("retiré", ["Inception"], affiches("Inception", "Oblivion"))
+    if TV:
+        s, c = where("après avoir retiré un film"), carte("Inception")
+        dit("sélection sur le voisin", True, bool(s and c and s[1] == c[0]))
+    # Appli relancée
+    key("home", wait=2)
+    fermer_appli()
+    rouvrir(60)
+    if vu("Plus tard", True, essais=4):
+        choisir("Plus tard", exact=True)
+    historique("Films")
+    dit("gardé après fermeture", ["Inception"], affiches("Inception", "Oblivion"))
+    # Beaucoup de titres, dates différentes
+    fermer_appli()
+    t, jour = int(time.time() * 1000), 86_400_000
+    films = [f"movie:x:{5001 + k}" for k in range(20)]
+    ecrire_historique([f"{t - k * 7 * 3_600_000}||{f}" for k, f in enumerate(films[:16])] + [f"0||{f}" for f in films[16:]] + ["0||movie:x:999999"] + [f"{t - 3 * jour}|S2 É7|series:x:7001", f"0||series:x:7002"])
+    rouvrir(60)
+    if vu("Plus tard", True, essais=4):
+        choisir("Plus tard", exact=True)
+    historique("Films")
+    notes = [x for x in textes() if x in ("Aujourd'hui", "Hier") or re.match(r"(Lun|Mar|Mer|Jeu|Ven|Sam|Dim)\. \d", x)]
+    print("dates affichées :", notes, flush=True)
+    if not PHONE:
+        f = find("Chercher dans l'historique", True)
+        print("loupe de l'historique :", f, "écran :", size(), flush=True)
+    dit("hier", True, "Hier" in notes)
+    shot("hi_dates", 0)
+    if TV:
+        go("Effacer", exact=True)
+        where("Effacer")
+        key("left", wait=1)
+        s = where("◀ depuis Effacer")
+        dit("◀ depuis Effacer : la catégorie", True, sur_categorie("Historique", s))
+    historique("Séries")
+    shot("hi_dates_series", 0)
+    # Version d'avant : l'historique part de ce que l'appli savait déjà
+    fermer_appli()
+    print(sh(f"run-as {PKG} rm shared_prefs/historique.xml 2>&1").strip(), flush=True)
+    rouvrir(60)
+    if vu("Plus tard", True, essais=4):
+        choisir("Plus tard", exact=True)
+    historique("Films")
+    dit("première fois : films déjà commencés", ["Oblivion", "Inception"], affiches("Inception", "Oblivion"))
+    shot("hi_premiere_fois", 0)
+    historique("Séries")
+    dit("première fois : série déjà commencée", "S1 É1 · Aujourd'hui", legende("Zz essai des fins"))
+    # Effacer
+    historique("Films")
+    choisir("Effacer", exact=True)
+    dit("confirmation", True, vu("Effacer l'historique des films"))
+    shot("hi_effacer", 0)
+    choisir("Non, garder", exact=True)
+    dit("non : rien n'est effacé", ["Oblivion", "Inception"], affiches("Inception", "Oblivion"))
+    choisir("Effacer", exact=True)
+    choisir("Effacer", exact=True, index=-1, wait=2)
+    dit("effacé", True, vu("Aucun film regardé"))
+    if TV:
+        s = where("après avoir effacé")
+        dit("sélection sur la catégorie", True, sur_categorie("Historique", s))
+    historique("Séries")
+    dit("celui des séries reste", True, carte("Zz essai des fins") is not None)
+    ouvrir("Accueil", wait=2)
+    for _ in range(14):  # rangée plus bas dans l'accueil
+        if vu("Reprendre la lecture"):
+            break
+        key("down", wait=0.6) if TV else scroll(0.4)
+    dit("« Reprendre la lecture » reste", True, vu("Reprendre la lecture", essais=2))
+    fermer_appli()
+    rouvrir(60)
+    if vu("Plus tard", True, essais=4):
+        choisir("Plus tard", exact=True)
+    historique("Films")
+    dit("toujours vide après fermeture", True, vu("Aucun film regardé"))
+    crashed()

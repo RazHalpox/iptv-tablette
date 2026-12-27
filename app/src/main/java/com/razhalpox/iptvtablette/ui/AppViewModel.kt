@@ -39,6 +39,7 @@ import com.razhalpox.iptvtablette.data.isFinished
 import com.razhalpox.iptvtablette.data.SubtitleStyle
 import com.razhalpox.iptvtablette.data.Tmdb
 import com.razhalpox.iptvtablette.data.TrendItem
+import com.razhalpox.iptvtablette.data.Watched
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -130,11 +131,23 @@ const val CAT_REC = "__rec"
 const val FROM_LIVE = "live/"
 /** Même chose pour un épisode de la fiche série. */
 const val FROM_EPISODE = "ep/"
+/** Même chose pour les affiches des rubriques Films et Séries. */
+const val FROM_MOVIES = "gm/"
+const val FROM_SERIES = "gs/"
 /** Préfixe des groupes de chaînes créés par l'utilisateur. */
 const val GRP_PREFIX = "grp:"
 
 data class CustomGroup(val id: String, val name: String, val keys: List<String>)
 const val CAT_NEW = "__new"
+/** Films ou séries regardés dernièrement. */
+const val CAT_HIST = "__hist"
+
+/** Longueur de l'historique : autant de films, et autant de séries. */
+private const val HISTORY_MAX = 200
+
+private val EPISODE_LABEL = Regex("""Saison\D(\d+)\D+(\d+)""")
+/** « S2 É7 », d'après « Saison 2 · Épisode 7 · Titre ». */
+private fun shortEpisode(label: String): String = EPISODE_LABEL.find(label)?.let { "S${it.groupValues[1]} É${it.groupValues[2]}" }.orEmpty()
 
 /** « Films avec Tom Cruise », dit à la voix : on ne garde que le nom. */
 private val ACTOR_WORDS = Regex("^(?:(?:les |des )?(?:films?|séries?) (?:avec|de) |avec |acteur |actrice )", RegexOption.IGNORE_CASE)
@@ -1378,7 +1391,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     fun movieCategories(): List<Category> {
         if (catalog == null) return emptyList()
-        val head = mutableListOf(Category(CAT_ALL, "Tous les films"), Category(CAT_FAV, "Favoris"))
+        val head = mutableListOf(Category(CAT_ALL, "Tous les films"), Category(CAT_FAV, "Favoris"), Category(CAT_HIST, "Historique"))
         if (newestMovies.isNotEmpty()) head.add(Category(CAT_NEW, "Derniers ajouts"))
         return head + orderedCategories(TYPE_MOVIE, false)
     }
@@ -1392,13 +1405,14 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 if (hidden.isEmpty()) newestMovies else newestMovies.filter { it.categoryId !in hidden }
             }
             CAT_FAV -> cachedFavorites(TYPE_MOVIE, cat.movies, { it.key }, { it.categoryId })
+            CAT_HIST -> lockedNow(TYPE_MOVIE).let { l -> history.mapNotNull { movieByKeyMap[it.key] }.filter { it.categoryId !in l } }
             else -> moviesByCat[catId] ?: emptyList()
         }
     }
 
     fun seriesCategories(): List<Category> {
         if (catalog == null) return emptyList()
-        return listOf(Category(CAT_ALL, "Toutes les séries"), Category(CAT_FAV, "Favoris")) +
+        return listOf(Category(CAT_ALL, "Toutes les séries"), Category(CAT_FAV, "Favoris"), Category(CAT_HIST, "Historique")) +
             orderedCategories(TYPE_SERIES, false)
     }
 
@@ -1407,6 +1421,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         return when (catId) {
             CAT_ALL -> visible(TYPE_SERIES, cat.series) { it.categoryId }
             CAT_FAV -> cachedFavorites(TYPE_SERIES, cat.series, { it.key }, { it.categoryId })
+            CAT_HIST -> lockedNow(TYPE_SERIES).let { l -> history.mapNotNull { seriesByKeyMap[it.key] }.filter { it.categoryId !in l } }
             else -> seriesByCat[catId] ?: emptyList()
         }
     }
@@ -2047,6 +2062,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             prefs.setLastEpisode(v.parentKey, v.resumeKey.removePrefix("ep:"), finished)
         }
         val started = position >= 60_000
+        if (started || finished) rememberWatched(v)
         val list = continueItems.filter { it.key != v.resumeKey }.toMutableList()
         if (started && !finished) {
             list.add(
@@ -2080,6 +2096,62 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         prefs.continueList = continueItems
         prefs.setResume(key, 0, 0)
         progressStamp++
+    }
+
+    /** Où en est ce film ou cet épisode, de 0 à 1 ; 0 s'il n'est pas en cours. */
+    fun progressOf(key: String): Float = continueItems.firstOrNull { it.key == key }?.progress ?: 0f
+
+    // ---------- Historique ----------
+
+    /** Films et séries regardés dans l'appli, du plus récent au plus ancien. */
+    var history by mutableStateOf(prefs.history ?: earlierHistory())
+        private set
+
+    /** Jamais rempli : ce que l'appli savait déjà (« Reprendre la lecture », puis ce qui a été lancé un jour, sans date). */
+    private fun earlierHistory(): List<Watched> {
+        val dated = prefs.continueList.sortedByDescending { it.updated }.map { Watched(it.parentKey.ifEmpty { it.key }, it.updated, shortEpisode(it.subtitle)) }
+        val all = (dated + prefs.startedBefore().map { Watched(it, 0) }).filter { it.isMovie || it.key.startsWith("series:") }.distinctBy { it.key }
+        if (all.isNotEmpty()) prefs.history = all
+        return all
+    }
+
+    private fun saveHistory(list: List<Watched>) {
+        val (movies, series) = list.partition { it.isMovie }
+        history = movies.take(HISTORY_MAX) + series.take(HISTORY_MAX)
+        prefs.history = history
+    }
+
+    private fun rememberWatched(v: PlayRequest.Vod) {
+        // Un épisode compte pour sa série ; un replay ou un enregistrement n'est ni l'un ni l'autre
+        val key = if (v.resumeKey.startsWith("ep:")) v.parentKey else v.resumeKey.takeIf { it.startsWith("movie:") }.orEmpty()
+        if (key.isEmpty()) return
+        val w = Watched(key, System.currentTimeMillis(), if (key == v.resumeKey) "" else shortEpisode(v.subtitle))
+        // Appelé toutes les 10 secondes : rien à réécrire tant que c'est la même vidéo
+        val last = history.firstOrNull { it.isMovie == w.isMovie }
+        if (last != null && last.key == key && last.episode == w.episode && w.time - last.time in 0..600_000) return
+        saveHistory(listOf(w) + history.filter { it.key != key })
+        // Le même film dans une autre version (4K, 1080p…) n'est pas un deuxième film
+        if (w.isMovie) movieByKeyMap[key]?.let { m ->
+            viewModelScope.launch {
+                val others = movieVersions(m).mapTo(HashSet()) { it.movie.key } - key
+                if (history.any { it.key in others }) saveHistory(history.filter { it.key !in others })
+            }
+        }
+    }
+
+    /** Retire un titre de l'historique affiché ; à la télécommande, la sélection passe au voisin au lieu de repartir au menu. */
+    fun forgetWatched(key: String) {
+        val movie = key.startsWith("movie:")
+        val shown = if (movie) moviesFor(CAT_HIST).map { it.key } else seriesFor(CAT_HIST).map { it.key }
+        val i = shown.indexOf(key)
+        val next = shown.getOrNull(i + 1) ?: shown.getOrNull(i - 1)
+        if (next != null) returnTo = (if (movie) FROM_MOVIES else FROM_SERIES) + next else focusContent++
+        saveHistory(history.filter { it.key != key })
+    }
+
+    fun clearHistory(movies: Boolean) {
+        saveHistory(history.filter { it.isMovie != movies })
+        focusContent++ // boîtier TV : les affiches disparaissent, la sélection revient sur la catégorie
     }
 
     fun movieByKey(key: String): Movie? = movieByKeyMap[key]

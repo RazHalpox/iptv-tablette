@@ -17,6 +17,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.HistoryToggleOff
 import androidx.compose.material.icons.filled.RadioButtonUnchecked
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.filled.StarBorder
@@ -42,13 +43,14 @@ import coil.compose.AsyncImage
 import com.razhalpox.iptvtablette.data.CastMember
 import com.razhalpox.iptvtablette.data.Movie
 import com.razhalpox.iptvtablette.data.Series
+import com.razhalpox.iptvtablette.data.Watched
 
 // ======================= Affiches de la playlist et photos d'acteurs =======================
 
 /**
  * Affiche d'un film de la playlist : un appui ouvre sa fiche, un appui long propose « favori » et « vu ».
- * [from] : où ramener la sélection au retour (voir returnFocus) ; [star] : montrer l'étoile des favoris ; [onOpen] : juste
- * avant d'ouvrir la fiche.
+ * [from] : où ramener la sélection au retour (voir returnFocus) ; [star] : montrer l'étoile des favoris ; [watched] : dans
+ * l'historique, quand il a été regardé ; [onOpen] : juste avant d'ouvrir la fiche.
  */
 @Composable
 fun MoviePoster(
@@ -59,14 +61,18 @@ fun MoviePoster(
     badge: String? = null,
     image: String? = movie.poster,
     star: Boolean = true,
+    watched: Watched? = null,
     onOpen: () -> Unit = {},
 ) {
     var menu by remember { mutableStateOf(false) }
     PosterCard(
         movie.name, image, star && vm.isFavorite(movie.key), { onOpen(); vm.navigate(Screen.MovieDetail(movie), from) }, modifier.returnFocus(vm, from),
-        badge = badge, seen = vm.isSeen(movie.key), onLongClick = { menu = true },
+        badge = badge, seen = vm.isSeen(movie.key), note = watched.note(), progress = if (watched != null) vm.progressOf(movie.key) else 0f, onLongClick = { menu = true },
     )
-    if (menu) PosterMenu(movie.name, vm.isFavorite(movie.key), vm.isSeen(movie.key), "Marquer comme vu", "Marquer comme non vu", { vm.toggleFavorite(movie.key) }, { vm.setMovieSeen(movie, it) }) { menu = false }
+    if (menu) PosterMenu(
+        movie.name, vm.isFavorite(movie.key), vm.isSeen(movie.key), "Marquer comme vu", "Marquer comme non vu",
+        { vm.toggleFavorite(movie.key) }, { vm.setMovieSeen(movie, it) }, watched?.let { w -> { vm.forgetWatched(w.key) } },
+    ) { menu = false }
 }
 
 /** Même chose pour une série ; « vue » concerne tous ses épisodes. */
@@ -79,24 +85,31 @@ fun SeriesPoster(
     badge: String? = null,
     image: String? = series.cover,
     star: Boolean = true,
+    watched: Watched? = null,
     onOpen: () -> Unit = {},
 ) {
     var menu by remember { mutableStateOf(false) }
     PosterCard(
         series.name, image, star && vm.isFavorite(series.key), { onOpen(); vm.navigate(Screen.SeriesDetail(series), from) }, modifier.returnFocus(vm, from),
-        badge = badge, seen = vm.isSeen(series.key), onLongClick = { menu = true },
+        badge = badge, seen = vm.isSeen(series.key), note = watched.note(), onLongClick = { menu = true },
     )
-    if (menu) PosterMenu(series.name, vm.isFavorite(series.key), vm.isSeen(series.key), "Marquer toute la série comme vue", "Marquer comme non vue", { vm.toggleFavorite(series.key) }, { vm.setSeriesSeen(series, it) }) { menu = false }
+    if (menu) PosterMenu(
+        series.name, vm.isFavorite(series.key), vm.isSeen(series.key), "Marquer toute la série comme vue", "Marquer comme non vue",
+        { vm.toggleFavorite(series.key) }, { vm.setSeriesSeen(series, it) }, watched?.let { w -> { vm.forgetWatched(w.key) } },
+    ) { menu = false }
 }
+
+/** « S2 É7 · Hier », « Mar. 23 déc. » ; vide hors de l'historique. */
+private fun Watched?.note(): String = if (this == null) "" else listOf(episode, pastDay(time)).filter { it.isNotEmpty() }.joinToString(" · ")
 
 /** « ★ 7.4 », null sans note. */
 fun ratingBadge(rating: String): String? = ratingValue(rating)?.let { "★ " + if (it % 1.0 == 0.0) it.toInt().toString() else "%.1f".format(it) }
 
-/** Appui long sur une affiche : favori et « vu », sans ouvrir la fiche. */
+/** Appui long sur une affiche : favori et « vu », sans ouvrir la fiche ; [onForget], dans l'historique : l'en retirer. */
 @Composable
 private fun PosterMenu(
     title: String, favorite: Boolean, seen: Boolean, markSeen: String, unmark: String,
-    onFavorite: () -> Unit, onSeen: (Boolean) -> Unit, onDismiss: () -> Unit,
+    onFavorite: () -> Unit, onSeen: (Boolean) -> Unit, onForget: (() -> Unit)?, onDismiss: () -> Unit,
 ) = NxDialog(
     onDismissRequest = onDismiss,
     title = { Text(title, maxLines = 2, overflow = TextOverflow.Ellipsis) },
@@ -107,6 +120,7 @@ private fun PosterMenu(
                 Gold, Modifier.initialFocus(),
             ) { onDismiss(); onFavorite() }
             ActionRow(if (seen) Icons.Filled.RadioButtonUnchecked else Icons.Filled.CheckCircle, if (seen) unmark else markSeen) { onDismiss(); onSeen(!seen) }
+            if (onForget != null) ActionRow(Icons.Filled.HistoryToggleOff, "Retirer de l'historique") { onDismiss(); onForget() }
         }
     },
     confirmButton = { TextButton(modifier = Modifier.focusRing(100.dp), onClick = onDismiss) { Text("Fermer") } },
