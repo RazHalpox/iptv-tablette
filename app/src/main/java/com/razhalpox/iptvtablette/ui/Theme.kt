@@ -90,6 +90,8 @@ class Palette(
     val playColors: List<Color>? = null,
     /** Texte et icône du bouton Lecture. */
     val onPlay: Color = onAccent,
+    /** Textes et icônes de la couleur du thème (« Fermer », « Organiser », chaîne en cours) : à éclaircir si l'accent est trop foncé pour être lu. */
+    val accentText: Color = accent,
     /** Dégradé derrière le logo d'une chaîne. */
     val logoTile: List<Color> = listOf(Color(0xFF1B2633), Color(0xFF0B1118)),
 )
@@ -228,6 +230,7 @@ private val NOIR_VIOLET_PALETTE = Palette(
     logoHueShift = 0f,
     selectionColors = listOf(Color(0xFF8433F5), Color(0xFF5E1DD0), Color(0xFF3F1190)),
     playColors = listOf(Color(0xFF6A1FE0), Color(0xFF9D42FF)),
+    accentText = Color(0xFFC491FF),
     logoTile = listOf(Color(0xFF211D2B), Color(0xFF0D0B12)),
 )
 
@@ -257,6 +260,7 @@ private val NOIR_BLUE_PALETTE = Palette(
     logoHueShift = 0f,
     selectionColors = listOf(Color(0xFF1262F0), Color(0xFF0C45BE), Color(0xFF082C80)),
     playColors = listOf(Color(0xFF0B4FE0), Color(0xFF1473FF)),
+    accentText = Color(0xFF66B5FF),
     logoTile = listOf(Color(0xFF1B212C), Color(0xFF0A0D12)),
 )
 
@@ -327,6 +331,9 @@ val AccentDeep: Color get() = paletteState.accentDeep
 /** Accent lumineux : contours et effets lumineux (#00E5FF pour le cyan). */
 val AccentBright: Color get() = paletteState.accentBright
 
+/** Accent des textes et des icônes : le même, sauf sur les thèmes où il serait trop foncé pour être lu. */
+val AccentText: Color get() = paletteState.accentText
+
 /** Début du dégradé du bouton Lecture (#168BFF pour le cyan). */
 val AccentStart: Color get() = paletteState.accentStart
 
@@ -380,7 +387,7 @@ private val NexoraTypography = Typography().run {
 fun AppTheme(content: @Composable () -> Unit) {
     MaterialTheme(
         colorScheme = darkColorScheme(
-            primary = Accent,
+            primary = AccentText, // liens, champs de texte, boutons ronds ; les boutons pleins gardent l'accent (FilledButton)
             onPrimary = OnAccent,
             secondary = Accent,
             onSecondary = OnAccent,

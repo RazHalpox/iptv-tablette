@@ -11,7 +11,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.LiveTv
 import androidx.compose.material.icons.filled.Movie
 import androidx.compose.material.icons.filled.Tv
-import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -65,7 +64,7 @@ fun SortWizard(vm: AppViewModel) {
                 }
             },
             confirmButton = {
-                Button(onClick = { vm.sortWizard = after(1) }, modifier = Modifier.initialFocus().focusRing(24.dp)) { Text("Trier maintenant") }
+                FilledButton(onClick = { vm.sortWizard = after(1) }, modifier = Modifier.initialFocus().focusRing(24.dp)) { Text("Trier maintenant") }
             },
             dismissButton = {
                 TextButton(onClick = { vm.sortWizard = 0 }, modifier = Modifier.focusRing(20.dp)) { Text("Plus tard") }

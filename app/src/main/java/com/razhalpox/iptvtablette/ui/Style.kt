@@ -7,6 +7,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.composed
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -14,6 +15,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -153,6 +156,13 @@ fun PrimaryButton(
         )
     }
 }
+
+/** Bouton plein de la couleur vive du thème (celui de Material prendrait la couleur des textes). */
+@Composable
+fun FilledButton(onClick: () -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true, content: @Composable RowScope.() -> Unit) = Button(
+    onClick = onClick, modifier = modifier, enabled = enabled,
+    colors = ButtonDefaults.buttonColors(containerColor = Accent, contentColor = OnAccent), content = content,
+)
 
 /** Bouton secondaire en verre sombre (Plus d'infos, Depuis le début). */
 @Composable

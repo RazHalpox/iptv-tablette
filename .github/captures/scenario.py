@@ -214,11 +214,12 @@ def choisir_theme():
     else:
         phone = MODE == "telephone"
         rubric("Réglages", phone, wait=1.5)
+        f = find("Général", True)
         for _ in range(5):  # téléphone : les rubriques des réglages défilent en haut
-            if find("Apparence", True) or not phone:
+            if find("Apparence", True) or not phone or not f:
                 break
-            w, h = size()
-            sh(f"input swipe {int(w * 0.85)} {int(h * 0.13)} {int(w * 0.3)} {int(h * 0.13)} 400")
+            w, y = size()[0], (f[0][1] + f[0][3]) // 2
+            sh(f"input swipe {int(w * 0.85)} {y} {int(w * 0.3)} {y} 400")
             time.sleep(0.7)
         tap("Apparence", exact=True)
         shot("theme_avant", 1)

@@ -47,7 +47,6 @@ import androidx.compose.material.icons.filled.RadioButtonUnchecked
 import androidx.compose.material.icons.filled.TouchApp
 import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material.icons.filled.Visibility
-import androidx.compose.material3.Button
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.OutlinedButton
@@ -413,7 +412,7 @@ private fun accountStatus(s: String): String = when (s.trim().lowercase()) {
 private fun SaveButton(label: String, onSave: () -> Unit) {
     var saved by remember { mutableStateOf(false) }
     LaunchedEffect(saved) { if (saved) { kotlinx.coroutines.delay(2500); saved = false } }
-    Button(modifier = Modifier.padding(top = 4.dp).focusRing(100.dp), onClick = { onSave(); saved = true }) {
+    FilledButton(modifier = Modifier.padding(top = 4.dp).focusRing(100.dp), onClick = { onSave(); saved = true }) {
         if (saved) {
             Icon(Icons.Filled.Check, contentDescription = null, modifier = Modifier.size(20.dp))
             Spacer(Modifier.width(8.dp))
@@ -446,7 +445,7 @@ private fun PlaylistsSection(vm: AppViewModel) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Icon(
                     if (active) Icons.Filled.CheckCircle else Icons.Filled.RadioButtonUnchecked,
-                    contentDescription = null, tint = if (active) Accent else TextDim,
+                    contentDescription = null, tint = if (active) AccentText else TextDim,
                 )
                 Spacer(Modifier.width(12.dp))
                 Column(Modifier.weight(1f)) {
@@ -468,8 +467,8 @@ private fun PlaylistsSection(vm: AppViewModel) {
             }
             Spacer(Modifier.height(10.dp))
             androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                if (!active) Button(modifier = Modifier.focusRing(100.dp), onClick = { vm.setActivePlaylist(i) }) { Text("Activer") }
-                if (active) Button(modifier = Modifier.focusRing(100.dp), onClick = { vm.refresh(force = true) }, enabled = vm.loadingMessage == null) { Text("Mettre à jour") }
+                if (!active) FilledButton(modifier = Modifier.focusRing(100.dp), onClick = { vm.setActivePlaylist(i) }) { Text("Activer") }
+                if (active) FilledButton(modifier = Modifier.focusRing(100.dp), onClick = { vm.refresh(force = true) }, enabled = vm.loadingMessage == null) { Text("Mettre à jour") }
                 OutlinedButton(modifier = Modifier.focusRing(100.dp), onClick = { vm.error = null; vm.navigate(Screen.Setup(i)) }) { Text("Modifier") }
                 if (i > 0) OutlinedButton(modifier = Modifier.focusRing(100.dp), onClick = { vm.movePlaylist(i, -1) }) { Text("Monter") }
                 TextButton(modifier = Modifier.focusRing(100.dp), onClick = { toDelete = i }) { Text("Supprimer", color = LiveRed) }
@@ -621,7 +620,7 @@ private fun AppearanceSection(vm: AppViewModel) {
                     modifier = Modifier
                         .clip(RoundedCornerShape(14.dp))
                         .clickable { vm.setAccentPref(i) }
-                        .widthIn(min = 62.dp)
+                        .widthIn(min = if (LocalIsPhone.current) 62.dp else 80.dp) // « Noir violet » : des colonnes bien alignées
                         .padding(horizontal = 4.dp, vertical = 8.dp),
                 ) {
                     Box(
@@ -1020,7 +1019,7 @@ private fun AboutSection(vm: AppViewModel) {
     val names: @Composable () -> Unit = {
         Column {
             Text("Lunar TV", fontSize = 28.sp, fontWeight = FontWeight.Bold)
-            Text("Version $version", color = Accent, fontSize = 16.sp)
+            Text("Version $version", color = AccentText, fontSize = 16.sp)
             Text("Lecteur IPTV personnel pour tablette, téléphone et TV", color = TextDim, fontSize = 14.sp, lineHeight = 19.sp)
         }
     }

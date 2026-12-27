@@ -26,7 +26,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material.icons.filled.VisibilityOff
-import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -241,7 +240,7 @@ fun SetupScreen(vm: AppViewModel, editIndex: Int = -1) {
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
                 // Le bouton reste actif pendant la connexion (un bouton grisé perd la sélection, qui sautait
                 // alors dans « Nom d'utilisateur ») : un 2e appui pendant le chargement est simplement ignoré
-                Button(
+                FilledButton(
                     onClick = { submit() },
                     enabled = canConnect || busy,
                     modifier = Modifier.focusRing(26.dp).height(52.dp),
