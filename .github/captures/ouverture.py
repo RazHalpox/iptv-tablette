@@ -287,3 +287,34 @@ def essai_ouverture():
     verifier("ses chaînes favorites", True, "FR - Une FHD" in vus)
     sans_internet(False)
     crashed()
+
+
+def essai_lancements():
+    """L'appli s'ouvre-t-elle à chaque fois ? (données effacées puis relancée, 24 fois). Si elle reste sur son logo : ce que fait son programme."""
+    print("administrateur :", adb("root").strip(), flush=True)
+    time.sleep(3)
+    durees = []
+    for k in range(24):
+        sh(f"am force-stop {PKG}")
+        if k % 2 == 0:
+            sh(f"pm clear {PKG}")
+        if k % 4 >= 2:
+            time.sleep(2)  # une fois sur deux, sans laisser au système le temps de finir l'arrêt
+        t = time.time()
+        sh(f"am start -n {PKG}/.MainActivity")
+        ok = False
+        while time.time() - t < 45 and not ok:
+            ok = bool(find("Ajouter") or find("Nouvelle version") or find("Playlist"))
+        durees.append(round(time.time() - t, 1))
+        if ok:
+            continue
+        pid = sh(f"pidof {PKG}").strip()
+        print(f"lancement {k + 1} : resté sur le logo, programme {pid or 'arrêté'}", flush=True)
+        shot(f"la_bloque_{k + 1}", 0)
+        if pid:
+            print(sh(f"debuggerd -j {pid} 2>&1 | head -70", timeout=30), flush=True)
+        print(sh(f"dumpsys activity activities | grep -iE '{PKG}' | head -12"), flush=True)
+        print(sh(f"logcat -d -v time | grep -iE '{PKG}|ActivityManager|ActivityTaskManager' | tail -40"), flush=True)
+    dit("24 lancements", True, all(d < 45 for d in durees))
+    print("durées :", durees, flush=True)
+    crashed()

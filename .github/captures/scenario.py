@@ -1525,6 +1525,8 @@ try:
         essai_installation()
     elif PARTS == ["champ"]:
         essai_champ()
+    elif PARTS == ["lancements"]:
+        essai_lancements()
     elif PARTS == ["message"]:
         essai_message()
     elif PARTS == ["reprise"]:
