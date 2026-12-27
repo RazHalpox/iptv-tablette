@@ -511,6 +511,8 @@ def essai_sauvegarde():
     # La même, modifiée, renvoyée à l'appareil : thème Miel et un favori de plus
     d["reglages"]["favoris"][1].append("live:x:1001")
     d["reglages"]["taille_texte"] = ["i", 2]
+    dit("les « vus » sont dans la sauvegarde", True, "vus" in d)
+    d["vus"] = {"vus": ["e", ["movie:x:5001", "ep:7000101"]]}
     descendre_a("Recevoir d'un autre")
     choisir("Recevoir d'un autre", wait=2)
     shot("sa_recevoir", 0)
@@ -539,6 +541,7 @@ def essai_sauvegarde():
     shot("sa_apres", 0)
     ouvrir("Favoris", wait=2)
     dit("favoris restaurés", [True, True], [vu("Une FHD"), vu("Six FHD")])
+    dit("vus restaurés", ["ep:7000101", "movie:x:5001"], sorted(re.findall(r"<string>(.*?)</string>", sh(f"run-as {PKG} cat shared_prefs/vus.xml"))))
     shot("sa_favoris", 0)
     # Premier écran : bouton pour tout récupérer
     sh(f"am force-stop {PKG}")

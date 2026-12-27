@@ -842,7 +842,7 @@ private fun RemoteSettings(vm: AppViewModel) {
             "Films et séries :\n" +
             "• OK : pause · ◀ ▶ : reculer ou avancer · ▲ ▼ : commandes\n\n" +
             "Dans les listes :\n" +
-            "• Appui long sur OK : menu de la chaîne ou de la catégorie\n\n" +
+            "• Appui long sur OK : menu de la chaîne, de la catégorie, de l'affiche (favori, vu) ou de l'épisode (vu)\n\n" +
             "Dans le guide :\n" +
             "• OK sur un programme à venir : rappel, enregistrement\n" +
             "• Appui long sur OK : le même menu pour les autres programmes"
@@ -879,7 +879,8 @@ private fun TouchSettings(vm: AppViewModel) {
             "• Double appui à gauche / à droite : reculer / avancer\n" +
             "• Appui long sur une chaîne : favoris, groupes, enregistrer, renommer, masquer…\n" +
             "• Appui long sur une catégorie : trier, ranger ou masquer\n" +
-            "• Dans le guide, appui long sur un programme : rappel, enregistrement"
+            "• Dans le guide, appui long sur un programme : rappel, enregistrement\n" +
+            "• Appui long sur une affiche ou un épisode : favori, vu"
     )
 }
 
