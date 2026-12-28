@@ -63,8 +63,8 @@ def verifie(nom, de, a, lecture=True):
     return aff if aff is not None else de
 
 
-def aller(minute):
-    """Va à cette minute : au doigt sur la barre, ou avec ▶ ◀ à la télécommande (sauts d'une minute)."""
+def aller(minute, lecture=True):
+    """Va à cette minute : au doigt sur la barre, ou avec ▶ ◀ à la télécommande (sauts d'une minute). Relance la lecture ensuite, sauf si [lecture] est faux."""
     if TV:
         sh("input keyevent 127")
         time.sleep(1)
@@ -77,9 +77,16 @@ def aller(minute):
             sh("input keyevent" + code * k, timeout=120)
             n -= k
         time.sleep(0.8)
-        sh("input keyevent 126")
-    else:
+        if lecture:
+            sh("input keyevent 126")
+    elif lecture:
         seek(minute * 60 / MATCH)
+    else:
+        sh("input keyevent 127")
+        time.sleep(1)
+        b = bar()
+        if b:
+            sh(f"input tap {int(b[2] + 42 + (b[3] - b[2] - 84) * minute * 60 / MATCH)} {b[4]}")
 
 
 def bouton(nom, wait):
@@ -165,15 +172,11 @@ def essai_replay():
         time.sleep(3)
         verifie("toujours en pause", q, q)
         # En pause, un grand saut laisse en pause
-        sh("input keyevent 127")
-        time.sleep(1)
-        b = bar()
-        if b:
-            sh(f"input tap {int(b[2] + 42 + (b[3] - b[2] - 84) * 20 / 90)} {b[4]}")
-            time.sleep(6)
-            p = verifie("saut pendant une pause", 19 * 60 + 25, 21 * 60, lecture=False)
-            time.sleep(4)
-            verifie("la pause est gardée", p, p)
+        aller(20, lecture=False)
+        time.sleep(6)
+        p = verifie("saut pendant une pause", 19 * 60 + 25, 21 * 60, lecture=False)
+        time.sleep(4)
+        verifie("la pause est gardée", p, p)
     else:
         aller(33)
         time.sleep(5)
@@ -189,12 +192,12 @@ def essai_replay():
     time.sleep(6)
     p = verifie("à la 25e minute", 24 * 60 + 25, 26 * 60)
     fournisseur(replay_manque=50)
-    aller(55)
-    message = vu("n'a pas ce passage", essais=3)
-    shot("re_absent", 0)
-    time.sleep(5)
-    verifie("passage absent : retour où on en était", p - 5, p + 45)
-    dit("message", True, message)
+    aller(55, lecture=False)
+    shot("re_absent", 1)
+    message = any(any("n'a pas ce passage" in x for x in textes()) for _ in range(5))
+    time.sleep(3)
+    verifie("passage absent : retour où on en était", p - 5, p + 15)
+    dit("passage absent : message", True, message)
     fournisseur(replay_manque=0)
 
     # Connexion coupée en route : reprise au même endroit

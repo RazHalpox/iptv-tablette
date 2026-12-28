@@ -5,6 +5,7 @@ import androidx.media3.common.C
 import androidx.media3.common.MediaItem
 import androidx.media3.datasource.DataSource
 import androidx.media3.datasource.DataSpec
+import androidx.media3.datasource.HttpDataSource
 import androidx.media3.datasource.TransferListener
 import androidx.media3.exoplayer.source.MediaSource
 import androidx.media3.exoplayer.source.ProgressiveMediaSource
@@ -107,10 +108,13 @@ private class ReplayExtractors(private val all: ExtractorsFactory, private val r
     override fun createExtractors(uri: Uri, responseHeaders: Map<String, List<String>>): Array<Extractor> = adapt(all.createExtractors(uri, responseHeaders))
 }
 
-/** Inutile d'insister sur une demande coupée : on la refera à partir de la bonne minute. */
+/** Inutile d'insister sur une demande coupée (on la refera à partir de la bonne minute) ou sur un passage que le serveur n'a pas. */
 private object ReplayErrors : DefaultLoadErrorHandlingPolicy() {
-    override fun getRetryDelayMsFor(loadErrorInfo: LoadErrorHandlingPolicy.LoadErrorInfo): Long =
-        if (loadErrorInfo.exception is ReplayCutException) C.TIME_UNSET else super.getRetryDelayMsFor(loadErrorInfo)
+    override fun getRetryDelayMsFor(loadErrorInfo: LoadErrorHandlingPolicy.LoadErrorInfo): Long {
+        val e = loadErrorInfo.exception
+        val absent = e is HttpDataSource.InvalidResponseCodeException && (e.responseCode == 404 || e.responseCode == 410)
+        return if (e is ReplayCutException || absent) C.TIME_UNSET else super.getRetryDelayMsFor(loadErrorInfo)
+    }
 }
 
 fun replaySource(url: String, http: DataSource.Factory, extractors: ExtractorsFactory): MediaSource {

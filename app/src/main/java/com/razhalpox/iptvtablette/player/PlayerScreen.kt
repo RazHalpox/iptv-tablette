@@ -468,7 +468,7 @@ fun PlayerScreen(vm: AppViewModel, request: PlayRequest) {
     fun jumpReplay(r: Replay, ms: Long) {
         if (atLive(r, ms)) { vm.replayToLive(r); return }
         val from = if (errorText != null) lastPos else playedMs()
-        replayJump[0] = from
+        if (replayJump[0] < 0) replayJump[0] = from // sauts à la suite : on se souvient du premier point de départ
         replayJump[1] = ms
         val small = kotlin.math.abs(ms - from) <= 90_000
         if (small && engine.canSkip(ms % 60_000)) { askReplay(ms); return }
@@ -720,7 +720,8 @@ fun PlayerScreen(vm: AppViewModel, request: PlayRequest) {
          */
         fun resumeAfterCut(more: Boolean = false): Boolean {
             val max = if (cb.networkError) 6 else 2
-            if (vod == null || lastPos < 5_000 || cuts >= max) return false
+            // Au tout début, il n'y a rien à reprendre, sauf si l'on vient de sauter là (replay)
+            if (vod == null || cuts >= max || (lastPos < 5_000 && replayJump[0] < 0)) return false
             cuts++
             val quiet = more && cuts == 1
             lastCutAt = lastPos
@@ -735,7 +736,10 @@ fun PlayerScreen(vm: AppViewModel, request: PlayRequest) {
             }
             return true
         }
-        /** Replay : le serveur n'a rien donné à l'endroit demandé ; on revient là où on en était, au lieu de rester sur une erreur. */
+        /**
+         * Replay : le serveur n'a rien donné à l'endroit demandé (passage absent, ou deux coupures de suite) ; on revient là
+         * où on en était, au lieu de rester sur une erreur.
+         */
         fun undoReplayJump(reason: String): Boolean {
             val from = replayJump[0]
             if (replay == null || readySeen || from < 0) return false
@@ -809,7 +813,7 @@ fun PlayerScreen(vm: AppViewModel, request: PlayRequest) {
             } else if (moreToTry) {
                 errorFinal = false
                 errorText = "Recherche d'un format qui fonctionne…"
-            } else if (undoReplayJump(if (cb.nothingThere) NO_REPLAY_HERE else msg)) {
+            } else if ((!cb.networkError || cuts >= 2) && undoReplayJump(if (cb.nothingThere) NO_REPLAY_HERE else msg)) {
                 errorFinal = false
             } else if (!resumeAfterCut()) {
                 errorFinal = true
