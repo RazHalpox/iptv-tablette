@@ -368,7 +368,7 @@ GROS_LISTES = {"get_live_categories": "cats_live", "get_live_streams": "live", "
 ETAT = {"muet": 0, "panne": 0, "refus": 0, "ajout": 0, "fois": 1,
         # Replays : débit, en dixièmes de la vitesse de lecture (12 : à peine plus vite) ; une seule connexion à la fois ; reprise possible (« Range ») ;
         # dix minutes absentes à partir de celle-ci ; minutes données au plus par demande ; connexion coupée après tant de secondes
-        "replay_lent": 0, "replay_unique": 0, "replay_plage": 0, "replay_manque": 0, "replay_morceau": 0, "replay_coupe": 0}
+        "replay_lent": 0, "replay_unique": 0, "replay_plage": 0, "replay_manque": 0, "replay_morceau": 0, "replay_coupe": 0, "replay_fichier": ""}
 
 # ---- Replays : comme un vrai fournisseur (un fichier par minute, envoyés d'un trait, sans durée ni reprise possible) ----
 # /tmp/media/archive : 90 minutes, dont la minute et la seconde sont écrites dans l'image (voir captures.yml)
@@ -475,8 +475,8 @@ class H(BaseHTTPRequestHandler):
         fichiers = [k for k in range(premier, min(premier + minutes, int(d1 - d0) // 60)) if d0 + (k + 1) * 60 <= time.time()]
         if ETAT["replay_morceau"]:
             fichiers = fichiers[:ETAT["replay_morceau"]]
-        if ETAT["replay_manque"]:
-            fichiers = [k for k in fichiers if not ETAT["replay_manque"] <= k < ETAT["replay_manque"] + 10]
+        if ETAT["replay_manque"]:  # le fournisseur n'a rien gardé à partir de cette minute
+            fichiers = [k for k in fichiers if k < ETAT["replay_manque"]]
         REPLAYS.append({"emission": nom, "minute": premier, "duree": minutes, "ouverts": len(OUVERTS), "plage": self.headers.get("Range", "")})
         print("REPLAY", REPLAYS[-1], flush=True)
         if ETAT["replay_unique"] and OUVERTS:
@@ -484,6 +484,8 @@ class H(BaseHTTPRequestHandler):
         if not fichiers:
             return self.send(b"", "text/plain", 404)
         chemins = [os.path.join(ARCHIVE, f"arch{k:03d}.ts") for k in fichiers]
+        if ETAT["replay_fichier"]:
+            chemins = [os.path.join(ARCHIVE, ETAT["replay_fichier"] + ".ts")]
         taille = sum(os.path.getsize(c) for c in chemins)
         a = 0
         OUVERTS[id(self)] = premier

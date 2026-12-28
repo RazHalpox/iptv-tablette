@@ -324,3 +324,21 @@ def essai_replay_avant():
     time.sleep(1)
     print("AVANT, après une minute d'avance :", [x for x in textes() if re.search(r"\d:\d\d|--", x)], "image", hms(lire_image()), flush=True)
     shot("av_apres", 0)
+
+
+def essai_replay_videos():
+    """Mise au point : quelles vidéos le simulateur sait-il lire sans se figer ?"""
+    ouvrir_liste()
+    for nom in ("", "v1_480x270_10", "v2_480x270_25", "v3_640x360_10", "v4_640x360_25", "v5_640x360_25_fond", "v6_1280x720_25_fond"):
+        sh("logcat -c")
+        fournisseur(replay_fichier=nom)
+        ouvrir_match(wait=12)
+        a = point()
+        time.sleep(4)
+        b = point(lecture=False)
+        print("VIDEO", nom or "archive", ":", hms(a[0]), hms(a[2]), "puis", hms(b[0]), hms(b[2]), flush=True)
+        journal = [x for x in sh("logcat -d -v time").splitlines() if re.search(r"CCodec|C2|c2\.|goldfish|MediaCodec|ExoPlayer|BufferQueue|SurfaceFlinger|FrameRate|avc", x, re.I)]
+        for x in journal[-70:]:
+            print("JOURNAL", nom or "archive", x[:230], flush=True)
+        fermer_replay()
+    fournisseur(replay_fichier="")
