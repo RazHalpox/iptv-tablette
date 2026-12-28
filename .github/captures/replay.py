@@ -63,7 +63,7 @@ def verifie(nom, de, a, lecture=True):
     return aff if aff is not None else de
 
 
-def aller(minute, lecture=True):
+def aller_minute(minute, lecture=True):
     """Va à cette minute : au doigt sur la barre, ou avec ▶ ◀ à la télécommande (sauts d'une minute). Relance la lecture ensuite, sauf si [lecture] est faux."""
     if TV:
         sh("input keyevent 127")
@@ -89,7 +89,7 @@ def aller(minute, lecture=True):
             sh(f"input tap {int(b[2] + 42 + (b[3] - b[2] - 84) * minute * 60 / MATCH)} {b[4]}")
 
 
-def bouton(nom, wait):
+def bouton_lecteur(nom, wait):
     """Appuie sur un bouton du lecteur pendant la lecture (les commandes se masquent toutes seules)."""
     sh("input keyevent 126")
     for _ in range(4):
@@ -143,7 +143,7 @@ def essai_replay():
 
     # La demande de l'utilisateur : de la 1re à la 35e minute
     n = len(demandes())
-    aller(35)
+    aller_minute(35)
     time.sleep(6)
     verifie("à la 35e minute", 34 * 60 + 25, 36 * 60)
     shot("re_35", 0)
@@ -164,7 +164,7 @@ def essai_replay():
         verifie("encore 10 s", q - 11, q - 9)
         dit("rien redemandé au serveur", 0, len(demandes()) - n)
         # Un petit saut juste après un grand : hors de la mémoire, et pourtant juste
-        aller(60)
+        aller_minute(60)
         time.sleep(4)
         p = verifie("à la 60e minute", 59 * 60 + 25, 61 * 60, lecture=False)
         tap("Reculer de 10 secondes", exact=True, wait=6)
@@ -172,27 +172,27 @@ def essai_replay():
         time.sleep(3)
         verifie("toujours en pause", q, q)
         # En pause, un grand saut laisse en pause
-        aller(20, lecture=False)
+        aller_minute(20, lecture=False)
         time.sleep(6)
         p = verifie("saut pendant une pause", 19 * 60 + 25, 21 * 60, lecture=False)
         time.sleep(4)
         verifie("la pause est gardée", p, p)
     else:
-        aller(33)
+        aller_minute(33)
         time.sleep(5)
         verifie("deux minutes en arrière", 32 * 60 + 25, 34 * 60)
 
     # Retour au début
-    aller(0) if not TV else sh("input keyevent 88")
+    aller_minute(0) if not TV else sh("input keyevent 88")
     time.sleep(5)
     verifie("retour au début", 0, 30)
 
     # Passage que le fournisseur n'a pas : on reste où on en était
-    aller(25)
+    aller_minute(25)
     time.sleep(6)
     p = verifie("à la 25e minute", 24 * 60 + 25, 26 * 60)
     fournisseur(replay_manque=50)
-    aller(55, lecture=False)
+    aller_minute(55, lecture=False)
     shot("re_absent", 1)
     message = any(any("n'a pas ce passage" in x for x in textes()) for _ in range(5))
     time.sleep(3)
@@ -202,18 +202,18 @@ def essai_replay():
 
     # Connexion coupée en route : reprise au même endroit
     fournisseur(replay_coupe=25)
-    aller(12)
+    aller_minute(12)
     time.sleep(38)
     verifie("après une coupure", 11 * 60 + 50, 13 * 60 + 5)
     dit("pas de message d'erreur", False, vu("Réessayer", True))
 
     # Fournisseurs différents : une seule connexion à la fois ; reprise possible (« Range »)
     fournisseur(replay_unique=1)
-    aller(40)
+    aller_minute(40)
     time.sleep(9)
     verifie("une seule connexion permise", 39 * 60 + 25, 41 * 60)
     fournisseur(replay_unique=0, replay_plage=1)
-    aller(47)
+    aller_minute(47)
     time.sleep(6)
     verifie("serveur qui accepte les reprises", 46 * 60 + 25, 48 * 60)
     fournisseur(replay_plage=0)
@@ -221,7 +221,7 @@ def essai_replay():
     # Débit courant (6 fois la vitesse de lecture) : un petit saut hors de la mémoire ne fait pas attendre longtemps
     if not TV:
         fournisseur(replay_lent=60)
-        aller(30)
+        aller_minute(30)
         time.sleep(5)
         p = verifie("débit courant", 29 * 60 + 25, 31 * 60, lecture=False)
         for k in range(3):
@@ -230,17 +230,17 @@ def essai_replay():
         verifie("débit courant : 30 s en arrière", p - 62, p - 20)
     # Serveur à peine plus rapide que la lecture : on avance quand même
     fournisseur(replay_lent=12)
-    aller(70)
+    aller_minute(70)
     time.sleep(8)
     p = verifie("serveur lent", 69 * 60 + 25, 71 * 60)
     if not TV:
         for k in range(2):
-            bouton("Avancer de 10 secondes", 9)
+            bouton_lecteur("Avancer de 10 secondes", 9)
             p = verifie(f"serveur lent, avancer de 10 s ({k + 1})", p + 5, p + 95)
     fournisseur(replay_lent=0)
 
     # Fin de l'émission : retour à la liste
-    aller(89)
+    aller_minute(89)
     time.sleep(5)
     verifie("dernière minute", 88 * 60 + 25, 90 * 60)
     fini = any(vu("Match d'essai", True) or time.sleep(6) for _ in range(14))
@@ -260,11 +260,11 @@ def essai_replay():
     choisir("Match en cours", exact=True, wait=2)
     choisir("Revoir depuis le début", exact=True, wait=9)
     verifie("émission en cours, depuis le début", 0, 45)
-    aller(12)
+    aller_minute(12)
     time.sleep(6)
     verifie("émission en cours, à la 12e minute", 11 * 60 + 25, 13 * 60)
     shot("re_en_cours", 0)
-    aller(86)
+    aller_minute(86)
     time.sleep(8)
     if TV:
         key("down", wait=1)
@@ -279,14 +279,14 @@ def essai_replay():
     ouvrir_liste()
     ouvrir_match(wait=12)
     verifie("VLC, au début", 0, 60)
-    aller(35)
+    aller_minute(35)
     time.sleep(8)
     p = verifie("VLC, à la 35e minute", 34 * 60 + 25, 36 * 60 + 10)
     shot("re_vlc", 0)
     if not TV:
-        bouton("Avancer de 10 secondes", 8)
+        bouton_lecteur("Avancer de 10 secondes", 8)
         p = verifie("VLC, avancer de 10 s", p + 5, p + 95)
-        bouton("Reculer de 10 secondes", 8)
+        bouton_lecteur("Reculer de 10 secondes", 8)
         verifie("VLC, reculer de 10 s", p - 95, p + 15)
     else:
         relancer(moteur_vod="exo", saut_s=10)
