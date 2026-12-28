@@ -328,8 +328,7 @@ def essai_replay():
 
 def installer_publiee():
     """Remplace la version d'essai par celle qui est publiée."""
-    api = "https://api.github.com/repos/RazHalpox/iptv-tablette/releases/latest"
-    t = json.loads(urllib.request.urlopen(urllib.request.Request(api, headers={"User-Agent": "essais"}), timeout=30).read())["tag_name"]
+    t = versions_publiees()[0]
     subprocess.run(["curl", "-sL", "-o", "/tmp/avant.apk", f"https://github.com/RazHalpox/iptv-tablette/releases/download/{t}/Nexora.apk"], check=True)
     adb("uninstall", PKG)
     print(t, adb("install", "-g", "/tmp/avant.apk", timeout=180).strip(), flush=True)

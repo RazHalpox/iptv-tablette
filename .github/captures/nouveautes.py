@@ -1066,12 +1066,17 @@ def essai_demarrage():
 
 # ======================= Mise à jour d'une version publiée à l'autre =======================
 
+def versions_publiees():
+    """Les dernières versions publiées, la plus récente d'abord. (Sans le jeton, GitHub limite les demandes de ses propres machines.)"""
+    q = urllib.request.Request("https://api.github.com/repos/RazHalpox/iptv-tablette/releases?per_page=5", headers={"User-Agent": "essais"})
+    if os.environ.get("JETON"):
+        q.add_header("Authorization", "Bearer " + os.environ["JETON"])
+    return [r["tag_name"] for r in json.loads(urllib.request.urlopen(q, timeout=30).read()) if not r["draft"]]
+
+
 def essai_migration():
     """Installe l'avant-dernière version publiée, la règle, puis installe la dernière par-dessus : rien ne doit se perdre."""
-    api = "https://api.github.com/repos/RazHalpox/iptv-tablette/releases?per_page=5"
-    q = urllib.request.Request(api, headers={"User-Agent": "essais"})
-    versions = [r["tag_name"] for r in json.loads(urllib.request.urlopen(q, timeout=30).read()) if not r["draft"]]
-    neuve, ancienne = versions[0], versions[1]
+    neuve, ancienne = versions_publiees()[:2]
     print("de", ancienne, "à", neuve, flush=True)
     for t in (ancienne, neuve):
         subprocess.run(["curl", "-sL", "-o", f"/tmp/{t}.apk", f"https://github.com/RazHalpox/iptv-tablette/releases/download/{t}/Nexora.apk"], check=True)
