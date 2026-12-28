@@ -39,6 +39,8 @@ class PlayerOptions(
     val audioDelayMs: Int = 0,
     /** Demander à Android de couper le son des autres applis (pas dans le multi-écrans, qui le fait une fois pour toutes). */
     val audioFocus: Boolean = true,
+    /** Ce qui vient d'être lu reste en mémoire pendant ce temps (replays : reculer sans rien redemander au serveur). */
+    val keepBehindMs: Int = 0,
 )
 
 /**
@@ -63,23 +65,24 @@ class DelayedAudioSink(sink: AudioSink, private val passthrough: Boolean, delayM
 
 object PlayerFactory {
 
+    fun http(userAgent: String): DefaultHttpDataSource.Factory = DefaultHttpDataSource.Factory()
+        .setUserAgent(userAgent)
+        .setAllowCrossProtocolRedirects(true)
+        .setConnectTimeoutMs(15_000)
+        .setReadTimeoutMs(30_000)
+
+    /** Réglages qui aident beaucoup de flux IPTV en MPEG-TS. */
+    fun extractors(): DefaultExtractorsFactory = DefaultExtractorsFactory()
+        .setTsExtractorFlags(
+            DefaultTsPayloadReaderFactory.FLAG_ALLOW_NON_IDR_KEYFRAMES or
+                DefaultTsPayloadReaderFactory.FLAG_DETECT_ACCESS_UNITS
+        )
+        .setConstantBitrateSeekingEnabled(true)
+
     /** [onSink] reçoit la sortie son, pour changer le décalage pendant la lecture. */
     fun build(context: Context, userAgent: String, options: PlayerOptions = PlayerOptions(), onSink: (DelayedAudioSink) -> Unit = {}): ExoPlayer {
         val bufferSize = options.buffer
-        val http = DefaultHttpDataSource.Factory()
-            .setUserAgent(userAgent)
-            .setAllowCrossProtocolRedirects(true)
-            .setConnectTimeoutMs(15_000)
-            .setReadTimeoutMs(30_000)
-        val dataSource = DefaultDataSource.Factory(context, http)
-
-        // Réglages qui aident beaucoup de flux IPTV en MPEG-TS
-        val extractors = DefaultExtractorsFactory()
-            .setTsExtractorFlags(
-                DefaultTsPayloadReaderFactory.FLAG_ALLOW_NON_IDR_KEYFRAMES or
-                    DefaultTsPayloadReaderFactory.FLAG_DETECT_ACCESS_UNITS
-            )
-            .setConstantBitrateSeekingEnabled(true)
+        val dataSource = DefaultDataSource.Factory(context, http(userAgent))
 
         // Décodeur logiciel FFmpeg utilisé quand la tablette ne sait pas lire un son (AC3, E-AC3, DTS…)
         val renderers = object : DefaultRenderersFactory(context) {
@@ -106,10 +109,11 @@ object PlayerFactory {
                 when (bufferSize) { 0 -> 1_000; 2 -> 3_000; else -> 1_500 },
                 when (bufferSize) { 0 -> 2_000; 2 -> 6_000; else -> 3_000 },
             )
+            .setBackBuffer(options.keepBehindMs, /* retainBackBufferFromKeyframe = */ true)
             .build()
 
         return ExoPlayer.Builder(context, renderers)
-            .setMediaSourceFactory(DefaultMediaSourceFactory(dataSource, extractors))
+            .setMediaSourceFactory(DefaultMediaSourceFactory(dataSource, extractors()))
             .setLoadControl(loadControl)
             .setAudioAttributes(
                 AudioAttributes.Builder().setUsage(C.USAGE_MEDIA).setContentType(C.AUDIO_CONTENT_TYPE_MOVIE).build(),
@@ -126,11 +130,13 @@ object PlayerFactory {
             }
     }
 
+    /** Code de refus du serveur (404, 403…), 0 si l'erreur vient d'ailleurs. */
+    fun httpStatus(e: PlaybackException): Int = generateSequence<Throwable>(e) { it.cause }.take(6)
+        .filterIsInstance<androidx.media3.datasource.HttpDataSource.InvalidResponseCodeException>().firstOrNull()?.responseCode ?: 0
+
     fun friendlyError(e: PlaybackException): String = when (e.errorCode) {
         PlaybackException.ERROR_CODE_IO_BAD_HTTP_STATUS -> {
-            val code = generateSequence<Throwable>(e) { it.cause }.take(6)
-                .filterIsInstance<androidx.media3.datasource.HttpDataSource.InvalidResponseCodeException>().firstOrNull()?.responseCode ?: 0
-            when (code) {
+            when (val code = httpStatus(e)) {
                 404, 410 -> "Introuvable sur le serveur ($code) : ton fournisseur l'a sans doute retiré ou déplacé."
                 401, 403 -> "Le serveur refuse la lecture ($code) : abonnement expiré, ou trop de connexions en même temps."
                 in 500..599 -> "Le serveur du fournisseur a un problème ($code). Réessaie plus tard."

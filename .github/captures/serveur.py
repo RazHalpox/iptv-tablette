@@ -5,15 +5,19 @@ Rien de réel ici : des chaînes inventées, un guide TV inventé et une mire vi
 séries viennent des listes publiques de TMDB, pour que l'accueil, le casting et les affiches s'affichent
 comme dans la vraie vie.
 """
+import base64
+import datetime
 import json
 import os
 import random
 import re
+import socket
 import sys
 import threading
 import time
 import urllib.parse
 import urllib.request
+import zoneinfo
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from xml.sax.saxutils import escape
 
@@ -361,7 +365,23 @@ GROS_LISTES = {"get_live_categories": "cats_live", "get_live_streams": "live", "
 # Comportement du fournisseur, changé pendant un essai : /essai?muet=1 (ne répond plus), panne=1 (erreur 503), refus=1 (abonnement
 # expiré : il répond, mais sans aucune liste), ajout=1 (un film de plus). 0 pour revenir à la normale.
 # fois=3 : grosse playlist trois fois plus longue (ajout=1 y ajoute aussi une chaîne et une série ; à donner en même temps).
-ETAT = {"muet": 0, "panne": 0, "refus": 0, "ajout": 0, "fois": 1}
+ETAT = {"muet": 0, "panne": 0, "refus": 0, "ajout": 0, "fois": 1,
+        # Replays : débit à peine plus rapide que la lecture ; une seule connexion à la fois ; reprise possible (« Range ») ;
+        # dix minutes absentes à partir de celle-ci ; minutes données au plus par demande ; connexion coupée après tant de secondes
+        "replay_lent": 0, "replay_unique": 0, "replay_plage": 0, "replay_manque": 0, "replay_morceau": 0, "replay_coupe": 0}
+
+# ---- Replays : comme un vrai fournisseur (un fichier par minute, envoyés d'un trait, sans durée ni reprise possible) ----
+# /tmp/media/archive : 90 minutes, dont la minute et la seconde sont écrites dans l'image (voir captures.yml)
+ARCHIVE = os.path.join(MEDIA, "archive")
+T0 = int(time.time()) // 60 * 60
+EMISSIONS = [("Match d'essai", T0 - 150 * 60, T0 - 60 * 60), ("Le journal d'essai", T0 - 60 * 60, T0 - 30 * 60), ("Match en cours", T0 - 30 * 60, T0 + 60 * 60)]
+REPLAYS = []  # demandes reçues
+OUVERTS = {}  # replays en train d'être envoyés
+
+
+def liste_replay():
+    b = lambda t: base64.b64encode(t.encode()).decode()
+    return {"epg_listings": [{"title": b(t), "description": b("Émission d'essai."), "start_timestamp": str(d), "stop_timestamp": str(f)} for t, d, f in EMISSIONS]}
 FILM_NEUF = {"num": 0, "name": "|FR| Zz Film tout neuf (MULTI)", "stream_id": 5999, "stream_icon": f"http://10.0.2.2:{PORT}/logo/3.png", "rating": "8.1",
              "added": str(int(time.time()) + 3600), "category_id": "20", "container_extension": "mkv", "tmdb": ""}
 
@@ -447,6 +467,67 @@ class H(BaseHTTPRequestHandler):
                 self.wfile.write(d)
                 time.sleep(0.05)
 
+    def replay(self, minutes, debut):
+        t = datetime.datetime.strptime(debut, "%Y-%m-%d:%H-%M").replace(tzinfo=zoneinfo.ZoneInfo("Europe/Paris")).timestamp()
+        nom, d0, d1 = next((e for e in EMISSIONS if e[1] <= t < e[2]), ("", 0, 0))
+        premier = int(t - d0) // 60
+        # La minute en cours n'est pas encore rangée
+        fichiers = [k for k in range(premier, min(premier + minutes, int(d1 - d0) // 60)) if d0 + (k + 1) * 60 <= time.time()]
+        if ETAT["replay_morceau"]:
+            fichiers = fichiers[:ETAT["replay_morceau"]]
+        if ETAT["replay_manque"]:
+            fichiers = [k for k in fichiers if not ETAT["replay_manque"] <= k < ETAT["replay_manque"] + 10]
+        REPLAYS.append({"emission": nom, "minute": premier, "duree": minutes, "ouverts": len(OUVERTS), "plage": self.headers.get("Range", "")})
+        print("REPLAY", REPLAYS[-1], flush=True)
+        if ETAT["replay_unique"] and OUVERTS:
+            return self.send(b"", "text/plain", 403)
+        if not fichiers:
+            return self.send(b"", "text/plain", 404)
+        chemins = [os.path.join(ARCHIVE, f"arch{k:03d}.ts") for k in fichiers]
+        taille = sum(os.path.getsize(c) for c in chemins)
+        a = 0
+        OUVERTS[id(self)] = premier
+        try:
+            if ETAT["replay_plage"]:
+                m = re.match(r"bytes=(\d+)-", self.headers.get("Range", ""))
+                a = int(m.group(1)) if m else 0
+                self.send_response(206 if m else 200)
+                self.send_header("Accept-Ranges", "bytes")
+                if m:
+                    self.send_header("Content-Range", f"bytes {a}-{taille - 1}/{taille}")
+                self.send_header("Content-Length", str(taille - a))
+            else:
+                self.send_response(200)
+                self.send_header("Transfer-Encoding", "chunked")
+            self.send_header("Content-Type", "video/mp2t")
+            self.end_headers()
+            envoye, t1 = 0, time.time()
+            for c in chemins:
+                debit = os.path.getsize(c) / 60  # octets par seconde de vidéo
+                with open(c, "rb") as f:
+                    while True:
+                        b = f.read(188 * 40)
+                        if not b:
+                            break
+                        if a >= len(b):
+                            a -= len(b)
+                            continue
+                        b, a = b[a:], 0
+                        self.wfile.write(b if ETAT["replay_plage"] else b"%x\r\n%s\r\n" % (len(b), b))
+                        envoye += len(b)
+                        if ETAT["replay_coupe"] and envoye > ETAT["replay_coupe"] * debit:
+                            ETAT["replay_coupe"] = 0  # une seule fois
+                            print("REPLAY coupé", flush=True)
+                            self.close_connection = True
+                            self.connection.shutdown(socket.SHUT_RDWR)
+                            return
+                        if ETAT["replay_lent"]:
+                            time.sleep(max(0.0, t1 + (envoye / debit - 3) / 1.2 - time.time()))
+            if not ETAT["replay_plage"]:
+                self.wfile.write(b"0\r\n\r\n")
+        finally:
+            OUVERTS.pop(id(self), None)
+
     def do_GET(self):
         try:
             u = urllib.parse.urlparse(self.path)
@@ -500,7 +581,14 @@ class H(BaseHTTPRequestHandler):
                     return self.send(vod_info(int(q["vod_id"])))
                 if a == "get_series_info":
                     return self.send(series_info(int(q["series_id"])))
+                if a == "get_simple_data_table" and q.get("stream_id") == "1001" and os.path.isdir(ARCHIVE):
+                    return self.send(liste_replay())
                 return self.send({"epg_listings": []})
+            if u.path == "/replays":
+                return self.send(REPLAYS)
+            m = re.fullmatch(r"/timeshift/[^/]+/[^/]+/(\d+)/(\d{4}-\d\d-\d\d:\d\d-\d\d)/1001\.ts", urllib.parse.unquote(u.path))
+            if m and os.path.isdir(ARCHIVE):
+                return self.replay(int(m.group(1)), m.group(2))
             if u.path in ("/theintrodb", "/introdb"):
                 n = int(q.get("episode", 0))
                 if q.get("tmdb_id") == "1396" or q.get("imdb_id") == "tt0903747":

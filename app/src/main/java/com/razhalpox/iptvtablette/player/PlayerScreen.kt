@@ -145,6 +145,7 @@ import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.media3.common.C
 import com.razhalpox.iptvtablette.data.Channel
 import com.razhalpox.iptvtablette.data.PlayRequest
+import com.razhalpox.iptvtablette.data.Replay
 import com.razhalpox.iptvtablette.ui.Accent
 import com.razhalpox.iptvtablette.ui.AppViewModel
 import com.razhalpox.iptvtablette.ui.ChannelLogo
@@ -204,6 +205,7 @@ fun PlayerScreen(vm: AppViewModel, request: PlayRequest) {
 
     val live = request as? PlayRequest.Live
     val vod = request as? PlayRequest.Vod
+    val replay = vod?.replay
     val channels = live?.channels ?: emptyList()
     var liveIndex by remember(request) { mutableIntStateOf(vm.liveIndexMemory[request] ?: live?.index ?: 0) }
     val channel: Channel? = channels.getOrNull(liveIndex)
@@ -292,7 +294,10 @@ fun PlayerScreen(vm: AppViewModel, request: PlayRequest) {
     val deinterlace = if (live == null || vlcPerf || uhd) 0 else vm.deinterlaceMode
     val engine: Engine = remember(useVlc, deinterlace) {
         if (useVlc) VlcEngine(context, vm.userAgent(), vm.subtitleStyle, vm.bufferSize, vm.vlcHardware, deinterlace, vm.soundOutput == 1, vm.audioDelayMs)
-        else ExoEngine(context, vm.userAgent(), PlayerOptions(vm.bufferSize, vm.softAudio, vm.softVideo, vm.soundOutput != 2, vm.audioDelayMs))
+        else ExoEngine(
+            context, vm.userAgent(),
+            PlayerOptions(vm.bufferSize, vm.softAudio, vm.softVideo, vm.soundOutput != 2, vm.audioDelayMs, keepBehindMs = if (replay != null) REPLAY_KEEP_MS else 0),
+        )
     }
     var tracksVersion by remember { mutableIntStateOf(0) }
     // Langue audio / sous-titres préférés : appliqués une fois par lecture
@@ -314,6 +319,9 @@ fun PlayerScreen(vm: AppViewModel, request: PlayRequest) {
     // Sauts ◀ ▶ : des appuis rapprochés s'additionnent, et la vidéo n'est déplacée qu'une fois, après le dernier
     // (avant, chaque appui relançait le chargement)
     var seekTarget by remember(vod) { mutableLongStateOf(-1L) }
+    // Replay : le lecteur n'a qu'un morceau de l'émission, demandé au serveur à partir de cette position (une minute entière)
+    var replayBase by remember(vod) { mutableLongStateOf(0L) }
+    val replayJump = remember(vod) { longArrayOf(-1L, -1L) } // saut en cours : position d'avant, position voulue
     val lastSeekKey = remember { longArrayOf(0L) }
     var stepMenu by remember { mutableStateOf(false) } // choix du saut, ouvert depuis la barre
     // Génériques : minutages de l'épisode, et bouton « Passer » quand on est dedans
@@ -430,19 +438,56 @@ fun PlayerScreen(vm: AppViewModel, request: PlayRequest) {
         }
     }
 
+    /** Position et durée affichées. Replay : dans l'émission entière, et non dans le morceau que le lecteur a reçu. */
+    fun playedMs(): Long = replayBase + engine.positionMs
+    fun totalMs(): Long = replay?.durationMs ?: engine.durationMs
+
     /** Où en est la lecture, sauts en attente compris. */
-    fun currentPos(): Long = if (seekTarget >= 0) seekTarget else engine.positionMs
+    fun currentPos(): Long = if (seekTarget >= 0) seekTarget else playedMs()
+
+    /** Émission encore en cours : cette position est-elle arrivée au direct ? */
+    fun atLive(r: Replay, ms: Long): Boolean {
+        val now = System.currentTimeMillis()
+        return r.stop > now && r.start + ms > now - REPLAY_LIVE_MS
+    }
+
+    /** Replay : redemande l'émission au serveur à partir de [ms]. */
+    fun askReplay(ms: Long) {
+        position = ms
+        lastPos = ms
+        pausedAtCut = engine.paused
+        resumeAt = ms
+        reloadKey++
+    }
+
+    /**
+     * Replay : saut hors de ce que le lecteur a en mémoire. Le serveur ne reprend qu'au début d'une minute : un petit saut
+     * tombe juste quand même (le début de la minute est passé), un grand part de la minute la plus proche, tout de suite.
+     */
+    fun jumpReplay(r: Replay, ms: Long) {
+        if (atLive(r, ms)) { vm.replayToLive(r); return }
+        val from = if (errorText != null) lastPos else playedMs()
+        replayJump[0] = from
+        replayJump[1] = ms
+        if (engine.skipsExactly && kotlin.math.abs(ms - from) <= 90_000) { askReplay(ms); return }
+        var minute = (ms + 30_000) / 60_000
+        // Toujours dans le sens demandé
+        if (ms > from) { if (minute * 60_000 < from + 5_000) minute++ }
+        else if (minute * 60_000 > from - 3_000) minute = minOf(ms, from - 3_000).coerceAtLeast(0) / 60_000
+        askReplay(minute.coerceIn(0, (r.durationMs - 1) / 60_000) * 60_000)
+    }
 
     /** Saut immédiat : la barre suit tout de suite, et cette position devient celle d'où repartir en cas de coupure. */
     fun jumpTo(ms: Long) {
         seekTarget = -1L
-        engine.seekTo(ms)
+        if (replay == null) engine.seekTo(ms)
+        else if (!engine.seekInBuffer(ms - replayBase)) { jumpReplay(replay, ms); return }
         position = ms
         lastPos = ms
     }
 
     fun seekBy(ms: Long) {
-        val d = engine.durationMs
+        val d = totalMs()
         var target = currentPos() + ms
         if (d > 0) target = target.coerceAtMost(d - 1000)
         seekTarget = target.coerceAtLeast(0)
@@ -667,22 +712,33 @@ fun PlayerScreen(vm: AppViewModel, request: PlayRequest) {
 
         /**
          * Film ou épisode coupé en route : on repart d'où on en était. Deux essais à la suite, ou six si le serveur ne
-         * répond plus du tout (box qui redémarre, par exemple).
+         * répond plus du tout (box qui redémarre, par exemple). [more] : replay arrivé au bout de ce que le serveur avait
+         * au moment de la demande (émission en cours) ; la suite est demandée aussitôt, sans message.
          */
-        fun resumeAfterCut(): Boolean {
+        fun resumeAfterCut(more: Boolean = false): Boolean {
             val max = if (cb.networkError) 6 else 2
             if (vod == null || lastPos < 5_000 || cuts >= max) return false
             cuts++
+            val quiet = more && cuts == 1
             lastCutAt = lastPos
             pausedAtCut = pausedAtCut || engine.paused
             errorFinal = false
-            errorText = if (cuts > 1) "Connexion coupée, nouvel essai… ($cuts/$max)" else "Connexion coupée, reprise…"
+            errorText = if (quiet) null else if (cuts > 1) "Connexion coupée, nouvel essai… ($cuts/$max)" else "Connexion coupée, reprise…"
             retryJob?.cancel()
             retryJob = scope.launch {
-                delay(minOf(1500L * cuts, 6_000L))
+                if (!quiet) delay(minOf(1500L * cuts, 6_000L))
                 resumeAt = lastPos
                 reloadKey++
             }
+            return true
+        }
+        /** Replay : le serveur n'a rien donné à l'endroit demandé ; on revient là où on en était, au lieu de rester sur une erreur. */
+        fun undoReplayJump(reason: String): Boolean {
+            val from = replayJump[0]
+            if (replay == null || readySeen || from < 0) return false
+            replayJump[0] = -1L
+            infoToast = reason
+            askReplay(from)
             return true
         }
         cb.onPlayingChanged = { isPlaying = it }
@@ -692,17 +748,31 @@ fun PlayerScreen(vm: AppViewModel, request: PlayRequest) {
             retries = 0
             readySeen = true
             buffering = false
+            // Replay, serveur trop lent pour passer le début de la minute : pour avancer quand même, on part de la suivante
+            val (from, to) = replayJump
+            replayJump[0] = -1L
+            if (replay != null && from >= 0 && to > from && playedMs() < from + 3_000) {
+                askReplay(((to + 59_999) / 60_000).coerceAtMost((replay.durationMs - 1) / 60_000) * 60_000)
+            }
         }
         cb.onEnded = {
-            val early = duration > 0 && lastPos < duration - maxOf(90_000L, duration / 15)
+            val early = duration > 0 && lastPos < duration - (if (replay != null) 60_000L else maxOf(90_000L, duration / 15))
             cb.networkError = false
             when {
                 live != null -> engine.restart()
+                undoReplayJump(NO_REPLAY_HERE) -> Unit
+                replay != null && lastPos < 5_000 -> {
+                    errorFinal = true
+                    errorText = "Le serveur n'a rien envoyé pour ce replay."
+                    buffering = false
+                }
+                replay != null && early && atLive(replay, lastPos) -> vm.replayToLive(replay)
                 // Flux coupé bien avant la fin : ce n'est pas la fin du film (on ne lance pas l'épisode suivant)
-                early && resumeAfterCut() -> Unit
+                early && resumeAfterCut(more = replay != null) -> Unit
                 early -> {
                     errorFinal = true
-                    errorText = "La lecture s'est arrêtée avant la fin : la connexion avec le serveur a été coupée."
+                    errorText = if (replay != null) "Le replay s'arrête ici : ton fournisseur n'a pas la suite."
+                    else "La lecture s'est arrêtée avant la fin : la connexion avec le serveur a été coupée."
                     buffering = false
                 }
                 vm.sleepAtEnd -> vm.goToSleep() // minuterie « à la fin de l'épisode »
@@ -736,9 +806,11 @@ fun PlayerScreen(vm: AppViewModel, request: PlayRequest) {
             } else if (moreToTry) {
                 errorFinal = false
                 errorText = "Recherche d'un format qui fonctionne…"
+            } else if (undoReplayJump(if (cb.nothingThere) NO_REPLAY_HERE else msg)) {
+                errorFinal = false
             } else if (!resumeAfterCut()) {
                 errorFinal = true
-                errorText = msg
+                errorText = if (replay != null && lastPos >= 5_000 && cb.nothingThere) "Le replay s'arrête ici : ton fournisseur n'a pas la suite." else msg
                 buffering = false
             }
         }
@@ -758,7 +830,7 @@ fun PlayerScreen(vm: AppViewModel, request: PlayRequest) {
                 // Après une erreur, le lecteur peut annoncer 0 : on garde la dernière position sûre
                 val pos = if (errorText != null) lastPos else currentPos()
                 resumeAt = pos
-                val d = engine.durationMs.takeIf { it > 0 } ?: duration
+                val d = totalMs().takeIf { it > 0 } ?: duration
                 if (d > 0 && pos > 0) vm.recordProgress(vod, watchedMs(pos, d), d)
             }
             engine.release()
@@ -817,7 +889,12 @@ fun PlayerScreen(vm: AppViewModel, request: PlayRequest) {
                 vod.resumeKey.isNotEmpty() -> vm.prefs.getResume(vod.resumeKey)
                 else -> 0L
             }
-            engine.load(vod.url, start)
+            if (replay != null) {
+                val minute = ((start + 3_000) / 60_000).coerceIn(0, (replay.durationMs - 1) / 60_000)
+                val skip = start - minute * 60_000
+                replayBase = minute * 60_000
+                engine.loadReplay(vm.replayUrl(replay, minute) ?: vod.url, if (skip > 3_000 && engine.skipsExactly) skip else 0L)
+            } else engine.load(vod.url, start)
             if (pausedAtCut) { pausedAtCut = false; engine.pause() }
         }
     }
@@ -1084,7 +1161,7 @@ fun PlayerScreen(vm: AppViewModel, request: PlayRequest) {
             tick++
             position = currentPos()
             // Pendant une erreur, le lecteur annonce une durée inconnue : on garde la bonne
-            engine.durationMs.let { if (it > 0 || errorText == null) duration = it }
+            totalMs().let { if (it > 0 || errorText == null) duration = it }
             if (vod != null && readySeen && position > 0 && errorText == null) {
                 lastPos = position
                 // Une minute sans coupure : les reprises automatiques redeviennent disponibles
@@ -2201,6 +2278,13 @@ private fun skipAt(sg: com.razhalpox.iptvtablette.data.IntroDb.Segments, pos: Lo
 
 /** Délai après le dernier appui sur ◀ ▶ avant de déplacer la vidéo. */
 private const val SEEK_WAIT_MS = 350L
+
+private const val NO_REPLAY_HERE = "Ton fournisseur n'a pas ce passage du replay"
+
+/** Replay : durée gardée en mémoire derrière ce qu'on regarde, pour reculer sans rien redemander au serveur. */
+private const val REPLAY_KEEP_MS = 25_000
+/** Émission en cours reprise depuis le début : à moins de 3 minutes du direct, le serveur n'a rien à donner ; on passe au direct. */
+private const val REPLAY_LIVE_MS = 180_000L
 
 /** Compte à rebours avant l'épisode suivant. */
 private const val NEXT_COUNTDOWN_MS = 10_000L

@@ -28,6 +28,8 @@ class EngineCallbacks {
     var onError: (String) -> Unit = {}
     /** Vrai si la dernière erreur vient du réseau (serveur injoignable), et non du fichier ou d'un refus. */
     var networkError = false
+    /** Vrai si le serveur a répondu, mais sans rien donner de lisible (introuvable, vide). */
+    var nothingThere = false
     var onVideoHeight: (Int) -> Unit = {}
     var onTracksChanged: () -> Unit = {}
 }
@@ -44,6 +46,12 @@ interface Engine {
     /** [lift] : hauteur occupée par les commandes en bas de l'écran (part de la hauteur) ; les sous-titres passent au-dessus. */
     fun configureView(view: View, resizeIdx: Int, style: SubtitleStyle, lift: Float = 0f)
     fun load(url: String, startMs: Long)
+    /** Replay : [url] le donne d'un trait, à partir d'une minute. [skipMs] : début de cette minute à passer, si [skipsExactly]. */
+    fun loadReplay(url: String, skipMs: Long) = load(url, 0L)
+    /** Replay : sait passer les premières secondes de la minute demandée. */
+    val skipsExactly: Boolean get() = false
+    /** Replay : va à [ms] (dans ce qui a été demandé) si ce passage est en mémoire ; sinon ne fait rien et renvoie faux. */
+    fun seekInBuffer(ms: Long): Boolean = false
     fun play()
     fun pause()
     fun stopStream()
@@ -79,13 +87,13 @@ interface Engine {
 // ExoPlayer
 // ======================================================================
 
-class ExoEngine(context: Context, userAgent: String, options: PlayerOptions) : Engine {
+class ExoEngine(context: Context, private val userAgent: String, private val options: PlayerOptions) : Engine {
     override val label = "ExoPlayer"
     override val callbacks = EngineCallbacks()
     private var sink: DelayedAudioSink? = null
     private val player = PlayerFactory.build(context, userAgent, options) { sink = it }
     private var released = false
-    override val paused: Boolean get() = !released && !player.playWhenReady
+    override val paused: Boolean get() = !released && (if (skipTo >= 0) skipPaused else !player.playWhenReady)
     private var decoderName = ""
     private var dropped = 0L
 
@@ -93,14 +101,21 @@ class ExoEngine(context: Context, userAgent: String, options: PlayerOptions) : E
         player.addListener(object : Player.Listener {
             override fun onIsPlayingChanged(isPlaying: Boolean) = callbacks.onPlayingChanged(isPlaying)
             override fun onPlaybackStateChanged(state: Int) {
+                if (skipTo >= 0) { // début de minute en train d'être passé : pas encore prêt
+                    if (state != Player.STATE_ENDED) return
+                    skipTo = -1L
+                }
                 callbacks.onBuffering(state == Player.STATE_BUFFERING)
                 if (state == Player.STATE_READY) callbacks.onReady()
                 if (state == Player.STATE_ENDED) callbacks.onEnded()
             }
             override fun onPlayerError(error: PlaybackException) {
-                callbacks.networkError = error.errorCode == PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_FAILED ||
+                skipTo = -1L
+                val cut = error.cause is ReplayCutException
+                callbacks.networkError = cut || error.errorCode == PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_FAILED ||
                     error.errorCode == PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_TIMEOUT
-                callbacks.onError(PlayerFactory.friendlyError(error))
+                callbacks.nothingThere = error.errorCode == PlaybackException.ERROR_CODE_PARSING_CONTAINER_UNSUPPORTED || PlayerFactory.httpStatus(error) in listOf(404, 410)
+                callbacks.onError(if (cut) "La connexion avec le serveur a été coupée." else PlayerFactory.friendlyError(error))
             }
             override fun onVideoSizeChanged(videoSize: VideoSize) = callbacks.onVideoHeight(videoSize.height)
             override fun onTracksChanged(tracks: Tracks) = callbacks.onTracksChanged()
@@ -142,18 +157,91 @@ class ExoEngine(context: Context, userAgent: String, options: PlayerOptions) : E
         applySubtitleStyle(pv, style, lift)
     }
 
-    override fun load(url: String, startMs: Long) {
+    private fun newMedia() {
         lastPtsUs = -1L; deltaSumUs = 0L; deltaCount = 0
-        if (released) return
         dropped = 0
+        replay = false
+        skipTo = -1L
+    }
+
+    override fun load(url: String, startMs: Long) {
+        if (released) return
+        newMedia()
         player.setMediaItem(MediaItem.fromUri(url), startMs)
         player.prepare()
         player.play()
     }
 
-    override fun play() { if (!released) player.play() }
-    override fun pause() { if (!released) player.pause() }
-    override fun stopStream() { if (!released) player.stop() }
+    // ---- Replay : déplacements dans ce qui est en mémoire (voir ReplaySource.kt) ----
+    private var replay = false
+    /** Point le plus loin atteint : au-delà de [PlayerOptions.keepBehindMs] derrière lui, c'est effacé. */
+    private var farthest = 0L
+    /** Début de minute en train d'être passé, jusqu'ici (-1 : non). */
+    private var skipTo = -1L
+    private var skipPaused = false // demandé pendant ce temps : pause ou lecture
+    private var skipLimit = 0L
+    /** Serveur trop lent pour attendre : les sauts suivants tomberont sur une minute entière. */
+    private var slowServer = false
+    override val skipsExactly: Boolean get() = !slowServer
+    private val main = android.os.Handler(android.os.Looper.getMainLooper())
+
+    override fun loadReplay(url: String, skipMs: Long) {
+        if (released) return
+        newMedia()
+        replay = true
+        farthest = 0L
+        player.setMediaSource(replaySource(url, PlayerFactory.http(userAgent), PlayerFactory.extractors()))
+        player.prepare()
+        if (skipMs <= 0) {
+            player.play()
+            return
+        }
+        // Le serveur ne part que d'une minute entière : l'image reste figée le temps de recevoir le début, puis on y va
+        skipTo = skipMs
+        skipPaused = false
+        skipLimit = 0L
+        player.pause()
+        main.removeCallbacks(skipStep)
+        main.post(skipStep)
+    }
+
+    private val skipStep: Runnable = object : Runnable {
+        override fun run() {
+            val to = skipTo
+            if (released || to < 0) return
+            val loaded = player.bufferedPosition
+            if (player.playbackState == Player.STATE_READY) {
+                val now = android.os.SystemClock.uptimeMillis()
+                if (skipLimit == 0L) skipLimit = now + SKIP_WAIT_MS
+                val late = now > skipLimit
+                if (loaded >= to + 300 || late) {
+                    slowServer = late
+                    skipTo = -1L
+                    val at = if (late) (loaded - 1_500).coerceAtLeast(player.currentPosition) else to
+                    player.seekTo(at)
+                    if (!skipPaused) player.play()
+                    return
+                }
+                // Mémoire bien remplie : on avance dedans, pour qu'elle continue de se remplir
+                if (loaded - player.currentPosition > 20_000) player.seekTo(loaded - 1_000)
+            }
+            main.postDelayed(this, 100)
+        }
+    }
+
+    override fun seekInBuffer(ms: Long): Boolean {
+        if (released || !replay || skipTo >= 0) return false
+        if (player.playbackState != Player.STATE_READY && player.playbackState != Player.STATE_BUFFERING) return false
+        farthest = maxOf(farthest, player.currentPosition)
+        val first = (farthest - options.keepBehindMs + 1_000).coerceAtLeast(0)
+        if (ms < first || ms > player.bufferedPosition - 300) return false
+        player.seekTo(ms)
+        return true
+    }
+
+    override fun play() { if (skipTo >= 0) skipPaused = false else if (!released) player.play() }
+    override fun pause() { if (skipTo >= 0) skipPaused = true else if (!released) player.pause() }
+    override fun stopStream() { skipTo = -1L; if (!released) player.stop() }
 
     override fun restart() {
         if (released) return
@@ -164,7 +252,7 @@ class ExoEngine(context: Context, userAgent: String, options: PlayerOptions) : E
 
     override fun seekTo(ms: Long) { if (!released) player.seekTo(ms) }
 
-    override val positionMs: Long get() = if (released) 0 else player.currentPosition
+    override val positionMs: Long get() = if (released) 0 else if (skipTo >= 0) skipTo else player.currentPosition
     override val durationMs: Long
         get() = if (released) 0 else player.duration.let { if (it == C.TIME_UNSET || it < 0) 0L else it }
     override val isPlaying: Boolean get() = !released && player.isPlaying
@@ -238,7 +326,13 @@ class ExoEngine(context: Context, userAgent: String, options: PlayerOptions) : E
     override fun release() {
         if (released) return
         released = true
+        main.removeCallbacks(skipStep)
         player.release()
+    }
+
+    private companion object {
+        /** Attente la plus longue pour passer le début d'une minute de replay. */
+        const val SKIP_WAIT_MS = 4_000L
     }
 }
 

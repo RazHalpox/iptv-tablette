@@ -162,7 +162,17 @@ sealed class PlayRequest {
         val resumeKey: String,
         val image: String? = null,      // pour la rangée « Reprendre la lecture »
         val parentKey: String = "",     // clé du film ou de la série
+        val replay: Replay? = null,     // émission à revoir : on s'y déplace en la redemandant au serveur
     ) : PlayRequest()
+}
+
+/**
+ * Émission passée (ou en cours, reprise depuis le début) d'une chaîne. Le serveur l'envoie d'un trait, à partir de l'heure
+ * demandée et à la minute près : pour s'y déplacer, on redemande la suite à partir d'une autre minute. [start] tombe donc
+ * toujours sur une minute entière.
+ */
+data class Replay(val channel: Channel, val start: Long, val stop: Long) {
+    val durationMs: Long get() = stop - start
 }
 
 /** Vidéo considérée comme vue : moins de 2 minutes restantes (ou moins de 10 % pour une vidéo courte). */
