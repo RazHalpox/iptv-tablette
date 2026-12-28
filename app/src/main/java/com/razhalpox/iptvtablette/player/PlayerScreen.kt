@@ -603,9 +603,14 @@ fun PlayerScreen(vm: AppViewModel, request: PlayRequest) {
         return if (credits != null && credits.sceneMs == null) dur else pos
     }
 
+    // En lecture, ou sur le point de l'être : le bouton reste sur « pause » pendant un saut et son chargement
+    val playing = isPlaying || seekPaused || (buffering && !engine.paused)
+
     /** Lecture ou pause. Pendant les appuis : on va tout de suite à l'endroit choisi. */
     fun togglePlay() {
-        if (seeking) endSeek(resume = true) else if (engine.isPlaying) engine.pause() else engine.play()
+        if (seeking) endSeek(resume = true)
+        else if (engine.isPlaying || (buffering && !engine.paused)) engine.pause()
+        else engine.play()
         poke()
     }
 
@@ -1604,7 +1609,7 @@ fun PlayerScreen(vm: AppViewModel, request: PlayRequest) {
                     ) {
                         SeekButton(vm.seekStepSeconds, forward = false) { seekBy(-vm.seekStepSeconds * 1000L) }
                         RoundButton(
-                            if (isPlaying || seekPaused) Icons.Filled.Pause else Icons.Filled.PlayArrow, "Lecture/Pause", 84, Modifier.focusRequester(playFocus),
+                            if (playing) Icons.Filled.Pause else Icons.Filled.PlayArrow, "Lecture/Pause", 84, Modifier.focusRequester(playFocus),
                         ) { togglePlay() }
                         SeekButton(vm.seekStepSeconds, forward = true) { seekBy(vm.seekStepSeconds * 1000L) }
                     }

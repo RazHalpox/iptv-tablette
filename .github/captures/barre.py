@@ -1,4 +1,4 @@
-# ======================= Barre de lecture et sauts (à demander : PARTIE=barre, barre_vlc, barre_generiques, barre_demo) =======================
+# ======================= Barre de lecture et sauts (à demander : PARTIE=barre, barre_vlc, barre_generiques, barre_replay, barre_demo) =======================
 #
 # Au premier appui l'image et le son s'arrêtent, le total des appuis s'affiche à côté du temps, et la vidéo n'est déplacée
 # qu'une fois, un peu après le dernier. Sur la barre, un appui vaut une minute et la touche maintenue la fait défiler.
@@ -208,7 +208,8 @@ def barre_tele(moteur):
         dit("▲ : la barre", "Barre de lecture", s and s[0])
         dit("▲ ▼ ne déplacent pas le film", p, bar()[0] if bar() else None)
     # Trois appuis au rythme de la vidéo de référence, puis touche maintenue : 1 appui et 32 répétitions, soit 33 minutes
-    essai_sauts("trois appuis sur la barre", 180, 2.0, ("right", 0.85), ("right", 0.85), ("right", 5), moteur=moteur, avant=sur_la_barre)
+    # (VLC garde plusieurs minutes d'avance de ce petit film : un saut de 3 minutes peut n'avoir rien à demander)
+    essai_sauts("trois appuis sur la barre", 180, 2.0, ("right", 0.85), ("right", 0.85), ("right", 5), moteur=moteur, avant=sur_la_barre, demande=moteur == "EXO" or None)
     essai_sauts("touche maintenue 2 s", 33 * 60, 2.0, ("right", 5, 2.0), moteur=moteur, avant=sur_la_barre)
     if moteur == "EXO":
         essai_sauts("OK y va tout de suite", 120, 0.0, ("right", 0.4), ("right", 0.4), ("ok", 4), avant=sur_la_barre)
@@ -216,6 +217,14 @@ def barre_tele(moteur):
         s = where("après Retour")
         dit("Retour laisse la barre sélectionnée", "Barre de lecture", s and s[0])
         essai_sauts("aller et retour", 0, 2.0, ("right", 0.4), ("right", 0.4), ("left", 0.4), ("left", 4), demande=False, avant=sur_la_barre)
+        # Pause demandée pendant le chargement qui suit un saut : le film arrive, et reste en pause
+        p = ou(127)
+        sur_la_barre()
+        sh("input keyevent 126")
+        rafale(("right", 0.3), ("ok", 0.15), ("ok", 5))
+        q = bar()
+        time.sleep(3)
+        dit(f"pause pendant le chargement (de {p} s à {q and q[0]} s) : elle est gardée", True, bool(q) and p + 59 <= q[0] <= p + 66 and bar()[0] == q[0])
         # En pause, un saut laisse en pause
         p = ou(127)
         sur_la_barre()
@@ -315,13 +324,31 @@ def essai_barre_generiques():
     dit("plantage", False, crashed())
 
 
+def essai_barre_replay():
+    """Télécommande : la même chose dans un replay. Le serveur ne repart que d'une minute entière : une demande par saut, pas plus."""
+    global rond, cadre
+    relancer(moteur_vod="exo", masquage_s=15, saut_s=10)
+    rond = cadre = None
+    ouvrir_liste()
+    ouvrir_match()
+    ou(127)
+    for nom, saut_, suite in (("replay, trois appuis sur la barre", 180, (("right", 0.85), ("right", 0.85), ("right", 6))),
+                              ("replay, touche maintenue 2 s", 33 * 60, (("right", 6, 2.0),)),
+                              ("replay, une minute en arrière", -60, (("left", 6),))):
+        n = len(demandes())
+        q = essai_sauts(nom, saut_, 2.0, *suite, demande=None, avant=sur_la_barre, marge=40)
+        dit(f"{nom} : demandes au fournisseur", 1, len(demandes()) - n)
+        verifie(nom, q - 1, q + 5)
+    dit("plantage", False, crashed())
+
+
 def essai_barre_demo():
     """Petite vidéo à montrer (télécommande) : trois appuis sur le bouton rond, puis la barre qui défile, touche maintenue."""
     ouvrir_film("EXO")
     sur_la_barre()
     rafale(*[("right", 0.15)] * 11, ("ok", 4))  # onze minutes après le début
     sh("input keyevent 126")
-    key("back", wait=4)
+    key("back", wait=5)
     filmer(lambda: rafale(("down", 1.7), ("left", 1.0), ("ok", 0.85), ("ok", 0.85), ("ok", 4.2), ("down", 1.3), ("right", 5.5, 2.2)), apres=0.5)
     subprocess.run(["ffmpeg", "-y", "-v", "error", "-i", "/tmp/barre/f.mp4", "-vf", "fps=25", "-c:v", "libx264", "-preset", "slow", "-crf", "25", "-pix_fmt", "yuv420p",
                     "-movflags", "+faststart", f"{OUT}/{MODE}_demo.mp4"], check=False)
