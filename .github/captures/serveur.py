@@ -377,6 +377,7 @@ ARCHIVE = os.path.join(MEDIA, "archive")
 T0 = int(time.time()) // 60 * 60
 EMISSIONS = [("Match d'essai", T0 - 150 * 60, T0 - 60 * 60), ("Le journal d'essai", T0 - 60 * 60, T0 - 30 * 60), ("Match en cours", T0 - 30 * 60, T0 + 60 * 60)]
 REPLAYS = []  # demandes reçues
+PLAGES = []  # morceaux de films et d'épisodes demandés
 OUVERTS = {}  # replays en train d'être envoyés
 
 
@@ -417,6 +418,7 @@ class H(BaseHTTPRequestHandler):
         size = os.path.getsize(path)
         m = re.match(r"bytes=(\d+)-(\d*)", self.headers.get("Range", ""))
         a = int(m.group(1)) if m else 0
+        PLAGES.append({"fichier": os.path.basename(path), "debut": a, "heure": time.time()})
         b = int(m.group(2)) if m and m.group(2) else size - 1
         self.send_response(206 if m else 200)
         self.send_header("Content-Type", ctype)
@@ -587,6 +589,8 @@ class H(BaseHTTPRequestHandler):
                 return self.send({"epg_listings": []})
             if u.path == "/replays":
                 return self.send(REPLAYS)
+            if u.path == "/plages":
+                return self.send(PLAGES)
             m = re.fullmatch(r"/timeshift/[^/]+/[^/]+/(\d+)/(\d{4}-\d\d-\d\d:\d\d-\d\d)/1001\.ts", urllib.parse.unquote(u.path))
             if m and os.path.isdir(ARCHIVE):
                 return self.replay(int(m.group(1)), m.group(2))
@@ -624,7 +628,9 @@ class H(BaseHTTPRequestHandler):
                 with open(os.path.join(MEDIA, "hls", os.path.basename(u.path)), "rb") as f:
                     return self.send(f.read(), "video/mp2t")
             if u.path.startswith(("/movie/", "/series/", "/timeshift/")):
-                return self.file(os.path.join(MEDIA, "film.mkv"), "video/x-matroska")
+                # Premier film de FIXES : 2 h 09, s'il a été préparé (PARTIE=barre)
+                long = os.path.join(MEDIA, "long.mkv")
+                return self.file(long if "/9500." in u.path and os.path.exists(long) else os.path.join(MEDIA, "film.mkv"), "video/x-matroska")
             return self.send(b"", "text/plain", 404)
         except (BrokenPipeError, ConnectionResetError):
             pass

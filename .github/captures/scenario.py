@@ -306,22 +306,25 @@ def show_controls():
 
 def bar():
     """Barre de lecture : (position en s, durée en s, x de début, x de fin, y), ou None si elle n'est pas affichée."""
-    t = [(b, tx) for tx, _, b, _ in nodes() if re.fullmatch(r"(\d+:)?\d?\d:\d\d", tx)]
-    if not t:
-        return None
-    y = max(b[1] for b, _ in t)
-    low = sorted((b, tx) for b, tx in t if abs(b[1] - y) < 40)
-    if len(low) < 2:
-        return None
-
     def secs(tx):
         v = 0
         for q in tx.split(":"):
             v = v * 60 + int(q)
         return v
 
+    ns = nodes()
+    b = next((b for _, d, b, _ in ns if d == "Barre de lecture"), None)
+    m = next((m for m in (re.fullmatch(r"([\d:]+) / ([\d:]+)", tx) for tx, _, _, _ in ns) if m), None)
+    if b and m:
+        return secs(m.group(1)), secs(m.group(2)), b[0], b[2], (b[1] + b[3]) // 2
+    # Jusqu'à la version 112 (essais « migration », « replay_avant »…) : un temps de chaque côté de la barre
+    t = [(b, tx) for tx, _, b, _ in ns if re.fullmatch(r"(\d+:)?\d?\d:\d\d", tx)]
+    y = max((b[1] for b, _ in t), default=0)
+    low = sorted((b, tx) for b, tx in t if abs(b[1] - y) < 40)
+    if len(low) < 2:
+        return None
     b1, b2 = low[0][0], low[-1][0]
-    return secs(low[0][1]), secs(low[-1][1]), b1[2], b2[0], (b1[1] + b1[3]) // 2
+    return secs(low[0][1]), secs(low[-1][1]), b1[2] + 42, b2[0] - 42, (b1[1] + b1[3]) // 2  # 42 : marges de la barre
 
 
 def seek(frac):
@@ -334,7 +337,6 @@ def seek(frac):
         print("barre de lecture introuvable", flush=True)
     else:
         _, _, x1, x2, y = p
-        x1, x2 = x1 + 42, x2 - 42  # marges de la barre
         sh(f"input tap {int(x1 + (x2 - x1) * frac)} {y}")
         time.sleep(0.8)
     sh("input keyevent 126")  # lecture
@@ -1485,7 +1487,7 @@ def sauts():
         key("back", wait=1)
         s = where("après Retour dans le menu")
         dit("Retour ferme le menu, pas le lecteur", True, bool(find("Infos techniques")) and not find("30 secondes", exact=True))
-        # Barre de lecture sélectionnée : ◀ ▶ utilisent le même saut
+        # Barre de lecture sélectionnée : une minute par appui
         key("up", wait=0.8)
         where("au-dessus de la pastille")
         p = ou()
@@ -1613,8 +1615,8 @@ def choix():
     crashed()
 
 
-NOUVEAUTES = {"confort", "chaines", "sauvegarde", "enreg", "multi", "demarrage", "ouverture", "vod", "historique", "replay", "image"}
-for _f in ("nouveautes.py", "vitesse.py", "ouverture.py", "memoire.py", "vod.py", "replay.py", "image.py"):
+NOUVEAUTES = {"confort", "chaines", "sauvegarde", "enreg", "multi", "demarrage", "ouverture", "vod", "historique", "replay", "image", "barre", "barre_vlc", "barre_generiques", "barre_replay", "barre_demo"}
+for _f in ("nouveautes.py", "vitesse.py", "ouverture.py", "memoire.py", "vod.py", "replay.py", "image.py", "barre.py"):
     exec(compile(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), _f)).read(), _f, "exec"))
 
 adb("wait-for-device")

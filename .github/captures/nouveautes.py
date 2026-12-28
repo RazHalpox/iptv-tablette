@@ -702,6 +702,8 @@ def essai_enreg():
     if TV:
         key("down", wait=0.8)
     shot("en_lecture", 0)
+    sh("input keyevent 127")  # en pause, les commandes restent affichées le temps de les lire
+    time.sleep(0.8)
     p = bar()
     # (durée non vérifiée ici : après la coupure, le faux fournisseur reprend son horloge à zéro)
     dit("lecture de l'enregistrement", True, bool(p) and p[0] >= 3)

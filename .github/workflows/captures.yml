@@ -94,6 +94,14 @@ jobs:
           # Archive d'une chaîne, seulement pour l'essai des replays (une minute et demie de préparation)
           case "$PARTIE" in *replay*) python3 "$GITHUB_WORKSPACE/.github/captures/archive.py";; esac
           case "$PARTIE" in *image*) python3 "$GITHUB_WORKSPACE/.github/captures/flux.py";; esac
+          # Film de 2 h 09 (cinq fois le même morceau), seulement pour l'essai de la barre de lecture
+          case "$PARTIE" in *barre*)
+            case "$PARTIE" in
+              *demo*) python3 "$GITHUB_WORKSPACE/.github/captures/decor.py";;
+              *) ffmpeg -v error -f lavfi -i testsrc2=size=640x360:rate=12 -f lavfi -i sine=440 -t 1560 -c:v libx264 -preset ultrafast -b:v 200k -g 24 -c:a aac court.mkv;;
+            esac
+            ffmpeg -v error -stream_loop 4 -i court.mkv -t 7768 -c copy long.mkv && rm court.mkv;;
+          esac
           ls -la /tmp/media; ls /tmp/media/hls | head -5
           cd "$GITHUB_WORKSPACE"
           nohup python3 .github/captures/serveur.py > /tmp/serveur.log 2>&1 &
@@ -119,7 +127,8 @@ jobs:
       - name: Images (texte codé, à récupérer dans le journal)
         if: always() && contains(format(',{0},', inputs.appareils), format(',{0},', matrix.appareil))
         run: |
-          for f in /tmp/captures/*.jpg; do
+          for f in /tmp/captures/*.jpg /tmp/captures/*.mp4; do
+            [ -f "$f" ] || continue
             echo "@@@ $(basename "$f")"
             base64 -w 6000 "$f"
           done
