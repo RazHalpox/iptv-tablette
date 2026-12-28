@@ -1175,7 +1175,9 @@ def ouvrir_serie(nom, episode):
             time.sleep(1.5)
         go(nom, ok=True, wait=6)
         shot("fiche_" + slug(nom), 0)
-        key("right")
+        f = selected(nodes())
+        if not f or f[1][0] < 500:  # série déjà vue : la sélection est tout de suite sur le premier épisode
+            key("right")
         where("colonne de droite")
         go(episode, steps=30, ok=True, wait=9)
     else:

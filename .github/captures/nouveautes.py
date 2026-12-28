@@ -743,8 +743,17 @@ def essai_enreg():
     sh(f"am start -n {PKG}/.MainActivity")
     time.sleep(6)
     shot("en_rappel", 0)
-    dit("fenêtre du rappel", True, vu("Le grand rappel", essais=3))
-    if choisir("Regarder", exact=True, wait=9):
+    if TV:
+        dit("fenêtre du rappel", True, vu("Le grand rappel", essais=3))
+        ouvert = choisir("Regarder", exact=True, wait=9)
+    else:  # une seule lecture de l'écran : la fenêtre se ferme toute seule au bout d'une minute
+        b = next((b for _ in range(3) for t, _, b, _ in nodes() if t == "Regarder"), None)
+        dit("fenêtre du rappel", True, b is not None)
+        ouvert = b is not None
+        if b:
+            sh(f"input tap {(b[0] + b[2]) // 2} {(b[1] + b[3]) // 2}")
+            time.sleep(9)
+    if ouvert:
         if vu("Plus tard"):
             choisir("Plus tard", wait=3)
         if TV:
@@ -755,11 +764,6 @@ def essai_enreg():
         shot("en_rappel_ouvert", 0)
         if TV:
             key("back", wait=1)
-    else:  # la fenêtre se ferme toute seule au bout d'une minute : trop tard sur un simulateur lent
-        ouvrir("TV en direct")
-        if not vu("Six FHD"):
-            choisir("Toutes les chaînes", wait=1.5)
-        lancer("Six FHD")
     # Guide : programme à venir
     if TV:
         key("ok", wait=2)
