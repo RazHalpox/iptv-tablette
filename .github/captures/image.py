@@ -51,6 +51,10 @@ def chaines_qui_bougent(titre, sortes):
         else:
             dit(f"{titre}, {SORTES[k]} : l'image bouge {d}", True, bouge)
         shot("im_" + slug(titre) + f"_{k}", 0)
+        if k == 0 and titre != "décodeur logiciel":  # un blocage peut n'arriver qu'au bout d'un moment
+            time.sleep(100)
+            bouge, d = image_bouge()
+            dit(f"{titre}, {SORTES[k]} : toujours, deux minutes plus tard {d}", True, bouge)
         t = infos_lecteur()
         print("infos :", t, flush=True)
         if SORTES[k] == "MPEG-2" and "tabl" in MODE:  # cette tablette n'a pas de décodeur pour lui : VLC prend le relais
