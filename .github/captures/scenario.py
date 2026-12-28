@@ -1575,9 +1575,6 @@ try:
         essai_migration()
     elif PARTS == ["replay_avant"]:
         essai_replay_avant()
-    elif PARTS == ["replay_videos"]:
-        (tele_connexion if TV else connect_touch)()
-        essai_replay_videos()
     elif PARTS == ["installation"]:
         essai_installation()
     elif PARTS == ["champ"]:

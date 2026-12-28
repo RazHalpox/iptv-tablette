@@ -82,6 +82,17 @@ def aller(minute):
         seek(minute * 60 / MATCH)
 
 
+def bouton(nom, wait):
+    """Appuie sur un bouton du lecteur pendant la lecture (les commandes se masquent toutes seules)."""
+    sh("input keyevent 126")
+    for _ in range(4):
+        time.sleep(0.6)
+        show_controls()
+        if tap(nom, exact=True, wait=wait, required=False):
+            return
+    print("introuvable :", nom, flush=True)
+
+
 def ouvrir_liste():
     ouvrir("TV en direct")
     if TV:
@@ -112,8 +123,8 @@ def relancer(**reglages_):
 
 
 def essai_replay():
-    if TV:
-        relancer(saut_s=60)
+    # Décodeur logiciel : celui du simulateur se fige après 13 images (avec toutes les vidéos)
+    relancer(image_logicielle=True, saut_s=60 if TV else 10)
     ouvrir_liste()
     shot("re_liste", 0)
     ouvrir_match()
@@ -221,10 +232,7 @@ def essai_replay():
     p = verifie("serveur lent", 69 * 60 + 25, 71 * 60)
     if not TV:
         for k in range(2):
-            sh("input keyevent 126")
-            time.sleep(0.6)
-            show_controls()
-            tap("Avancer de 10 secondes", exact=True, wait=9)
+            bouton("Avancer de 10 secondes", 9)
             p = verifie(f"serveur lent, avancer de 10 s ({k + 1})", p + 5, p + 95)
     fournisseur(replay_lent=0)
 
@@ -273,15 +281,9 @@ def essai_replay():
     p = verifie("VLC, à la 35e minute", 34 * 60 + 25, 36 * 60 + 10)
     shot("re_vlc", 0)
     if not TV:
-        sh("input keyevent 126")
-        time.sleep(0.6)
-        show_controls()
-        tap("Avancer de 10 secondes", exact=True, wait=8)
+        bouton("Avancer de 10 secondes", 8)
         p = verifie("VLC, avancer de 10 s", p + 5, p + 95)
-        sh("input keyevent 126")
-        time.sleep(0.6)
-        show_controls()
-        tap("Reculer de 10 secondes", exact=True, wait=8)
+        bouton("Reculer de 10 secondes", 8)
         verifie("VLC, reculer de 10 s", p - 95, p + 15)
     else:
         relancer(moteur_vod="exo", saut_s=10)
@@ -324,28 +326,3 @@ def essai_replay_avant():
     time.sleep(1)
     print("AVANT, après une minute d'avance :", [x for x in textes() if re.search(r"\d:\d\d|--", x)], "image", hms(lire_image()), flush=True)
     shot("av_apres", 0)
-
-
-def essai_replay_videos():
-    """Mise au point : quelles vidéos le simulateur sait-il lire sans se figer ?"""
-    ouvrir_liste()
-    for k, nom in enumerate(("archive", "480x270 à 10", "480x270 à 25", "640x360 à 10", "640x360 à 25", "640x360 à 25, fond mobile", "1280x720 à 25, fond mobile")):
-        sh("logcat -c")
-        fournisseur(replay_fichier=k)
-        ouvrir_match(wait=12)
-        a = point()
-        time.sleep(4)
-        b = point(lecture=False)
-        if TV:
-            key("down", wait=1)
-        else:
-            show_controls()
-        choisir("Infos techniques", exact=True, wait=2)
-        infos = [x.replace("\n", " / ") for x in textes() if "Décodeur" in x or "Images perdues" in x]
-        print("VIDEO", nom, ":", hms(a[0]), hms(a[2]), "puis", hms(b[0]), hms(b[2]), infos, flush=True)
-        if k == 0:
-            journal = [x for x in sh("logcat -d -v time").splitlines() if re.search(r"goldfish|h264|avc.decoder|BufferQueue|setFrameRate|Codec2-", x, re.I) and "aac" not in x]
-            for x in journal[-60:]:
-                print("JOURNAL", x[:260], flush=True)
-        fermer_replay()
-    fournisseur(replay_fichier=0)

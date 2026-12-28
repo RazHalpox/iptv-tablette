@@ -23,25 +23,3 @@ subprocess.run(["ffmpeg", "-v", "error", "-f", "lavfi", "-i", "color=c=0x405060:
                 "-force_key_frames", "expr:gte(t,n_forced*60)", "-c:a", "aac", "-b:a", "64k",
                 "-f", "segment", "-segment_time", "60", "-segment_format", "mpegts", "-reset_timestamps", "0", "archive/arch%03d.ts"], check=True)
 print(len(os.listdir("archive")), "minutes d'archive")
-
-# Mise au point de l'essai (PARTIE=replay_videos) : la même minute encodée de plusieurs façons
-if "replay_videos" in os.environ.get("PARTIE", ""):
-    def variante(nom, taille, ips, fond=None, plus=()):
-        ech = f"scale={taille}:flags=neighbor,fps={ips}"
-        src = ["-f", "lavfi", "-i", "color=c=0x405060:s=480x270:r=1"]
-        vf = ",".join(filtres) + "," + ech
-        if fond:  # images plus lourdes, qui changent tout le temps
-            src += ["-f", "lavfi", "-i", f"testsrc2=size={taille}:rate={ips}", "-f", "lavfi", "-i", "sine=440:r=44100"]
-            graphe = ["-filter_complex", f"[0:v]{vf}[a];[1:v]crop=iw:ih/5:0:0[b];[a][b]overlay=0:0[v]", "-map", "[v]", "-map", "2:a"]
-        else:
-            src += ["-f", "lavfi", "-i", "sine=440:r=44100"]
-            graphe = ["-vf", vf]
-        subprocess.run(["ffmpeg", "-v", "error", *src, *graphe, "-t", "60", "-c:v", "libx264", "-preset", "ultrafast", "-crf", "28", "-g", str(ips * 2), *plus,
-                        "-c:a", "aac", "-b:a", "64k", f"archive/{nom}.ts"], check=True)
-
-    variante("v1", "480x270", 10)
-    variante("v2", "480x270", 25)
-    variante("v3", "640x360", 10)
-    variante("v4", "640x360", 25)
-    variante("v5", "640x360", 25, True)
-    variante("v6", "1280x720", 25, True)
