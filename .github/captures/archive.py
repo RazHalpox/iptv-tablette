@@ -39,9 +39,9 @@ if "replay_videos" in os.environ.get("PARTIE", ""):
         subprocess.run(["ffmpeg", "-v", "error", *src, *graphe, "-t", "60", "-c:v", "libx264", "-preset", "ultrafast", "-crf", "28", "-g", str(ips * 2), *plus,
                         "-c:a", "aac", "-b:a", "64k", f"archive/{nom}.ts"], check=True)
 
-    variante("v1_480x270_10", "480x270", 10)
-    variante("v2_480x270_25", "480x270", 25)
-    variante("v3_640x360_10", "640x360", 10)
-    variante("v4_640x360_25", "640x360", 25)
-    variante("v5_640x360_25_fond", "640x360", 25, True)
-    variante("v6_1280x720_25_fond", "1280x720", 25, True)
+    variante("v1", "480x270", 10)
+    variante("v2", "480x270", 25)
+    variante("v3", "640x360", 10)
+    variante("v4", "640x360", 25)
+    variante("v5", "640x360", 25, True)
+    variante("v6", "1280x720", 25, True)
