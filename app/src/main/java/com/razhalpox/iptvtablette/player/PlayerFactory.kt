@@ -109,7 +109,7 @@ object PlayerFactory {
                 when (bufferSize) { 0 -> 1_000; 2 -> 3_000; else -> 1_500 },
                 when (bufferSize) { 0 -> 2_000; 2 -> 6_000; else -> 3_000 },
             )
-            .setBackBuffer(options.keepBehindMs, /* retainBackBufferFromKeyframe = */ true)
+            .setBackBuffer(options.keepBehindMs, /* retainBackBufferFromKeyframe = */ options.keepBehindMs > 0)
             .build()
 
         return ExoPlayer.Builder(context, renderers)

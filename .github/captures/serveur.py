@@ -366,7 +366,7 @@ GROS_LISTES = {"get_live_categories": "cats_live", "get_live_streams": "live", "
 # expiré : il répond, mais sans aucune liste), ajout=1 (un film de plus). 0 pour revenir à la normale.
 # fois=3 : grosse playlist trois fois plus longue (ajout=1 y ajoute aussi une chaîne et une série ; à donner en même temps).
 ETAT = {"muet": 0, "panne": 0, "refus": 0, "ajout": 0, "fois": 1,
-        # Replays : débit à peine plus rapide que la lecture ; une seule connexion à la fois ; reprise possible (« Range ») ;
+        # Replays : débit, en dixièmes de la vitesse de lecture (12 : à peine plus vite) ; une seule connexion à la fois ; reprise possible (« Range ») ;
         # dix minutes absentes à partir de celle-ci ; minutes données au plus par demande ; connexion coupée après tant de secondes
         "replay_lent": 0, "replay_unique": 0, "replay_plage": 0, "replay_manque": 0, "replay_morceau": 0, "replay_coupe": 0}
 
@@ -522,7 +522,7 @@ class H(BaseHTTPRequestHandler):
                             self.connection.shutdown(socket.SHUT_RDWR)
                             return
                         if ETAT["replay_lent"]:
-                            time.sleep(max(0.0, t1 + (envoye / debit - 3) / 1.2 - time.time()))
+                            time.sleep(max(0.0, t1 + (envoye / debit - 3) / (ETAT["replay_lent"] / 10) - time.time()))
             if not ETAT["replay_plage"]:
                 self.wfile.write(b"0\r\n\r\n")
         finally:

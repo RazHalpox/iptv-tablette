@@ -462,18 +462,21 @@ fun PlayerScreen(vm: AppViewModel, request: PlayRequest) {
 
     /**
      * Replay : saut hors de ce que le lecteur a en mémoire. Le serveur ne reprend qu'au début d'une minute : un petit saut
-     * tombe juste quand même (le début de la minute est passé), un grand part de la minute la plus proche, tout de suite.
+     * tombe juste quand même (le début de la minute est passé) si le serveur est assez rapide ; sinon, et pour un grand
+     * saut, on part d'une minute entière, tout de suite.
      */
     fun jumpReplay(r: Replay, ms: Long) {
         if (atLive(r, ms)) { vm.replayToLive(r); return }
         val from = if (errorText != null) lastPos else playedMs()
         replayJump[0] = from
         replayJump[1] = ms
-        if (engine.skipsExactly && kotlin.math.abs(ms - from) <= 90_000) { askReplay(ms); return }
-        var minute = (ms + 30_000) / 60_000
-        // Toujours dans le sens demandé
-        if (ms > from) { if (minute * 60_000 < from + 5_000) minute++ }
-        else if (minute * 60_000 > from - 3_000) minute = minOf(ms, from - 3_000).coerceAtLeast(0) / 60_000
+        val small = kotlin.math.abs(ms - from) <= 90_000
+        if (small && engine.canSkip(ms % 60_000)) { askReplay(ms); return }
+        val minute = when {
+            small && ms < from -> ms / 60_000 // un peu plus tôt que demandé, pour revoir au moins ce qu'on voulait
+            ms > from -> maxOf((ms + 30_000) / 60_000, (from + 64_999) / 60_000) // au moins 5 s plus loin
+            else -> (ms + 30_000) / 60_000
+        }
         askReplay(minute.coerceIn(0, (r.durationMs - 1) / 60_000) * 60_000)
     }
 
@@ -893,7 +896,7 @@ fun PlayerScreen(vm: AppViewModel, request: PlayRequest) {
                 val minute = ((start + 3_000) / 60_000).coerceIn(0, (replay.durationMs - 1) / 60_000)
                 val skip = start - minute * 60_000
                 replayBase = minute * 60_000
-                engine.loadReplay(vm.replayUrl(replay, minute) ?: vod.url, if (skip > 3_000 && engine.skipsExactly) skip else 0L)
+                engine.loadReplay(vm.replayUrl(replay, minute) ?: vod.url, if (skip > 3_000 && engine.canSkip(skip)) skip else 0L)
             } else engine.load(vod.url, start)
             if (pausedAtCut) { pausedAtCut = false; engine.pause() }
         }

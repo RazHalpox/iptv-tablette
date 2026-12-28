@@ -204,8 +204,18 @@ def essai_replay():
     verifie("serveur qui accepte les reprises", 46 * 60 + 25, 48 * 60)
     fournisseur(replay_plage=0)
 
+    # Débit courant (6 fois la vitesse de lecture) : un petit saut hors de la mémoire ne fait pas attendre longtemps
+    if not TV:
+        fournisseur(replay_lent=60)
+        aller(30)
+        time.sleep(5)
+        p = verifie("débit courant", 29 * 60 + 25, 31 * 60, lecture=False)
+        for k in range(3):
+            tap("Reculer de 10 secondes", exact=True, wait=0.1)
+        time.sleep(7)
+        verifie("débit courant : 30 s en arrière", p - 62, p - 20)
     # Serveur à peine plus rapide que la lecture : on avance quand même
-    fournisseur(replay_lent=1)
+    fournisseur(replay_lent=12)
     aller(70)
     time.sleep(8)
     p = verifie("serveur lent", 69 * 60 + 25, 71 * 60)

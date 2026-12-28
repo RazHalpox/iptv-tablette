@@ -46,10 +46,10 @@ interface Engine {
     /** [lift] : hauteur occupée par les commandes en bas de l'écran (part de la hauteur) ; les sous-titres passent au-dessus. */
     fun configureView(view: View, resizeIdx: Int, style: SubtitleStyle, lift: Float = 0f)
     fun load(url: String, startMs: Long)
-    /** Replay : [url] le donne d'un trait, à partir d'une minute. [skipMs] : début de cette minute à passer, si [skipsExactly]. */
+    /** Replay : [url] le donne d'un trait, à partir d'une minute. [skipMs] : début de cette minute à passer, si [canSkip]. */
     fun loadReplay(url: String, skipMs: Long) = load(url, 0L)
-    /** Replay : sait passer les premières secondes de la minute demandée. */
-    val skipsExactly: Boolean get() = false
+    /** Replay : peut-il passer les [ms] premières millisecondes de la minute demandée sans faire attendre ? */
+    fun canSkip(ms: Long): Boolean = false
     /** Replay : va à [ms] (dans ce qui a été demandé) si ce passage est en mémoire ; sinon ne fait rien et renvoie faux. */
     fun seekInBuffer(ms: Long): Boolean = false
     fun play()
@@ -179,10 +179,11 @@ class ExoEngine(context: Context, private val userAgent: String, private val opt
     /** Début de minute en train d'être passé, jusqu'ici (-1 : non). */
     private var skipTo = -1L
     private var skipPaused = false // demandé pendant ce temps : pause ou lecture
-    private var skipLimit = 0L
-    /** Serveur trop lent pour attendre : les sauts suivants tomberont sur une minute entière. */
-    private var slowServer = false
-    override val skipsExactly: Boolean get() = !slowServer
+    private var skipStart = 0L     // première image reçue (heure), et ce qui était alors en mémoire
+    private var skipLoaded = 0L
+    /** Secondes de vidéo reçues par seconde, mesurées au dernier passage (0 : pas encore mesuré). */
+    private var serverSpeed = 0f
+    override fun canSkip(ms: Long): Boolean = serverSpeed == 0f || ms / serverSpeed <= SKIP_WAIT_MS
     private val main = android.os.Handler(android.os.Looper.getMainLooper())
 
     override fun loadReplay(url: String, skipMs: Long) {
@@ -199,7 +200,7 @@ class ExoEngine(context: Context, private val userAgent: String, private val opt
         // Le serveur ne part que d'une minute entière : l'image reste figée le temps de recevoir le début, puis on y va
         skipTo = skipMs
         skipPaused = false
-        skipLimit = 0L
+        skipStart = 0L
         player.pause()
         main.removeCallbacks(skipStep)
         main.post(skipStep)
@@ -212,10 +213,10 @@ class ExoEngine(context: Context, private val userAgent: String, private val opt
             val loaded = player.bufferedPosition
             if (player.playbackState == Player.STATE_READY) {
                 val now = android.os.SystemClock.uptimeMillis()
-                if (skipLimit == 0L) skipLimit = now + SKIP_WAIT_MS
-                val late = now > skipLimit
+                if (skipStart == 0L) { skipStart = now; skipLoaded = loaded }
+                val late = now - skipStart > SKIP_WAIT_MS
                 if (loaded >= to + 300 || late) {
-                    slowServer = late
+                    if (now - skipStart > 300) serverSpeed = (loaded - skipLoaded).toFloat() / (now - skipStart)
                     skipTo = -1L
                     val at = if (late) (loaded - 1_500).coerceAtLeast(player.currentPosition) else to
                     player.seekTo(at)
@@ -332,7 +333,7 @@ class ExoEngine(context: Context, private val userAgent: String, private val opt
 
     private companion object {
         /** Attente la plus longue pour passer le début d'une minute de replay. */
-        const val SKIP_WAIT_MS = 4_000L
+        const val SKIP_WAIT_MS = 3_000L
     }
 }
 
