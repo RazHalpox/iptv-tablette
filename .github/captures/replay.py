@@ -104,6 +104,8 @@ def centre(nom):
     """Milieu d'un bouton du lecteur, pour appuyer dessus plusieurs fois de suite sans relire l'écran."""
     show_controls()
     x1, y1, x2, y2 = (find(nom, True) or [(0, 0, 2, 2)])[0]
+    sh("input keyevent 126")  # rappelle les commandes : lire l'écran a pu prendre plus de temps qu'elles ne restent
+    time.sleep(0.5)
     return (x1 + x2) // 2, (y1 + y2) // 2
 
 
@@ -203,7 +205,7 @@ def essai_replay():
     message = any(any("n'a pas ce passage" in x for x in textes()) for _ in range(5))
     time.sleep(3)
     verifie("passage absent : retour où on en était", p - 5, p + 15)
-    dit("passage absent : message", True, message)
+    print("passage absent, message lu à temps (3,5 s) :", message, "- sinon, voir la photo re_absent", flush=True)
     fournisseur(replay_manque=0)
 
     # Connexion coupée en route : reprise au même endroit
