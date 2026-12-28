@@ -147,7 +147,7 @@ internal fun SeekBar(
 @Composable
 internal fun SeekTime(position: () -> Long, duration: () -> Long, jump: () -> Long?, modifier: Modifier = Modifier) {
     // Chiffres de même largeur : le total ne tremble pas quand la barre défile
-    val style = LocalTextStyle.current.copy(color = Color.White, fontSize = if (LocalIsTv.current) 16.sp else 15.sp, fontFeatureSettings = "tnum")
+    val style = LocalTextStyle.current.copy(color = Color.White, fontSize = if (LocalIsTv.current) 18.sp else 15.sp, fontFeatureSettings = "tnum")
     FlowRow(modifier, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         val d = duration()
         Text("${formatDuration(position())} / ${if (d > 0) formatDuration(d) else "--:--"}", style = style, maxLines = 1)

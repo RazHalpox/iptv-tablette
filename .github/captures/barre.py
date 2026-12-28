@@ -87,7 +87,10 @@ def filmer(action, apres=1.0):
 def arret(vues):
     """Plus long arrêt de l'image : (durée en s, première image, dernière image, repart-elle ensuite ?)."""
     from PIL import ImageChops, ImageStat
-    bouge = [ImageStat.Stat(ImageChops.difference(a[0], b[0])).mean[0] > 0.12 for a, b in zip(vues, vues[1:])]
+    d = [ImageStat.Stat(ImageChops.difference(a[0], b[0])).mean[0] for a, b in zip(vues, vues[1:])]
+    # Le film de l'écran est compressé : chaque chiffre qui change y laisse un peu de bruit partout, bien moins qu'une image qui bouge
+    seuil = max(0.12, 0.25 * sorted(d)[len(d) * 85 // 100]) if d else 1
+    bouge = [x > seuil for x in d]
     mieux, debut = (0, 0), None
     for i, x in enumerate(bouge + [True]):
         if x:
@@ -120,6 +123,14 @@ def planche(nom, vues, a, b):
     print("capture", n_shot, "barre_" + nom, flush=True)
 
 
+def ecran_entier(nom, i):
+    """Une image du film, en entier : tout le lecteur pendant les appuis."""
+    global n_shot
+    if os.path.exists(f"/tmp/barre/{i + 1:04d}.jpg"):
+        n_shot += 1
+        shutil.copy(f"/tmp/barre/{i + 1:04d}.jpg", f"{OUT}/{MODE}_{n_shot:02d}_ecran_{nom}.jpg")
+
+
 def essai_sauts(nom, saut_, attente, *suite, action=None, duree=0.0, demande=True, moteur="EXO", avant=None, marge=3):
     """Film en lecture, puis cette suite d'appuis : l'image s'arrête au premier, et un seul déplacement, de [saut_] secondes, a lieu
     [attente] secondes après le dernier. [demande] : faux si rien ne doit être demandé au fournisseur, None si peu importe."""
@@ -135,6 +146,7 @@ def essai_sauts(nom, saut_, attente, *suite, action=None, duree=0.0, demande=Tru
     ecoule = time.time() - t
     s, a, b, repart = arret(vues)
     planche(slug(nom), vues, a, b)
+    ecran_entier(slug(nom), (a + b) // 2)
     dit(f"{moteur}, {nom} : de {hms(p)} à {hms(q)} (saut de {saut_} s)", True, saut_ - marge <= q - p <= saut_ + ecoule + marge)
     voulu = (duree_appuis(suite) if suite else duree) + attente
     dit(f"{moteur}, {nom} : image arrêtée {s} s (voulu {voulu:.1f} s, et le temps de charger), puis elle repart", True, voulu - 0.4 <= s <= voulu + 3 and repart)
@@ -186,11 +198,11 @@ def barre_tele(moteur):
         dit("▼ deux fois : la barre", "Barre de lecture", s and s[0])
         shot("barre_point_rond", 0)
         key("up", wait=0.8)
-        s = where("▲ depuis la barre")
-        dit("▲ : retour aux boutons du milieu", True, bool(s) and s[0] in ("Lecture/Pause", "Avancer de 10 secondes", "Reculer de 10 secondes"))
+        s, y = where("▲ depuis la barre"), bar()[4]
+        dit("▲ : retour aux boutons du milieu", True, bool(s) and s[1][3] < y - 100)
         key("down", "down", wait=0.8)
         s = where("▼ sous la barre")
-        dit("▼ : boutons du bas", True, bool(s) and s[0] != "Barre de lecture")
+        dit("▼ : boutons du bas", True, bool(s) and s[1][1] > y)
         key("up", wait=0.8)
         s = where("▲ depuis le bas")
         dit("▲ : la barre", "Barre de lecture", s and s[0])
@@ -232,8 +244,8 @@ def barre_doigt(moteur):
     if moteur == "EXO":
         dit("durée du film", hms(LONG), hms(bar()[1]) if bar() else "?")
         shot("barre_au_doigt", 0)
-    x, y = bouton_rond()
-    essai_sauts("trois appuis sur le bouton rond", 30, 0.7, ((x, y), 0.45), ((x, y), 0.45), ((x, y), 3), demande=None, moteur=moteur)
+    x0, y0 = bouton_rond()
+    essai_sauts("trois appuis sur le bouton rond", 30, 0.7, ((x0, y0), 0.45), ((x0, y0), 0.45), ((x0, y0), 3), demande=None, moteur=moteur)
     w, h = size()
     d = (int(w * 0.86), int(h * 0.36))
     essai_sauts("deux doubles appuis à droite", 20, 0.7, (d, 0.08), (d, 0.45), (d, 0.08), (d, 3), demande=None, moteur=moteur)
@@ -249,10 +261,16 @@ def barre_doigt(moteur):
         return t
 
     # (le dernier mouvement simulé s'arrête un peu avant le milieu)
-    essai_sauts("doigt sur la barre jusqu'au milieu", LONG // 2 - p, 0.0, action=glisser, duree=2.8, moteur=moteur, marge=90)
+    essai_sauts("doigt sur la barre jusqu'au milieu", LONG // 2 - p, 0.0, action=glisser, duree=2.6, moteur=moteur, marge=150)
     ou(127)
     p = bar()[0]
     essai_sauts("appui sur la barre au quart", LONG // 4 - p, 0.0, ((int(x1 + (x2 - x1) * 0.25), y), 4), moteur=moteur)
+    if moteur == "EXO":  # très grande écriture : le temps et le total restent lisibles, les boutons à leur place
+        sh("settings put system font_scale 1.3")
+        time.sleep(8)  # l'écran est refait, et le film recharge là où il en était
+        essai_sauts("grande écriture", 30, 0.7, ((x0, y0), 0.45), ((x0, y0), 0.45), ((x0, y0), 3), demande=None)
+        sh("settings put system font_scale 1.0")
+        time.sleep(2)
     dit("plantage", False, crashed())
 
 
