@@ -524,6 +524,7 @@ class VlcEngine(
         }
         m.addOption(":network-caching=$cachingMs")
         if (startMs > 0) m.addOption(":start-time=${startMs / 1000.0}")
+        goal = -1L
         mp.setMedia(m)
         m.release()
         mp.play()
@@ -540,9 +541,31 @@ class VlcEngine(
         mp.play()
     }
 
-    override fun seekTo(ms: Long) { if (!released) mp.setTime(ms) }
+    // Dernier saut : position demandée (-1 : aucun), vers l'avant ou non, heure
+    private var goal = -1L
+    private var goalAhead = false
+    private var goalAt = 0L
 
-    override val positionMs: Long get() = if (released) 0 else mp.time.coerceAtLeast(0)
+    override fun seekTo(ms: Long) {
+        if (released) return
+        goalAhead = ms >= positionMs
+        goal = ms
+        goalAt = android.os.SystemClock.uptimeMillis()
+        mp.setTime(ms)
+    }
+
+    /**
+     * Juste après un saut, VLC annonce parfois encore l'ancienne position : un saut fait à cet instant partait de là, et le
+     * précédent était perdu. On donne donc la position demandée tant qu'il n'y est pas.
+     */
+    override val positionMs: Long
+        get() {
+            if (released) return 0
+            val t = mp.time.coerceAtLeast(0)
+            val age = android.os.SystemClock.uptimeMillis() - goalAt
+            if (goal < 0 || age > SEEK_LAG_MS) return t
+            return if (if (goalAhead) t < goal - 1_500 else t > goal + age + 1_500) goal else t
+        }
     override val durationMs: Long get() = if (released) 0 else mp.length.coerceAtLeast(0)
     override val isPlaying: Boolean get() = !released && mp.isPlaying
     override val videoHeight: Int get() = videoTrack()?.height ?: 0
@@ -656,5 +679,10 @@ class VlcEngine(
         } catch (e: Exception) {
             // déjà libéré
         }
+    }
+
+    private companion object {
+        /** Au-delà, la position annoncée par VLC est forcément la bonne. */
+        const val SEEK_LAG_MS = 3_000L
     }
 }
