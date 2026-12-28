@@ -1634,6 +1634,8 @@ try:
         essai_replay_avant()
     elif PARTS == ["image_avant"]:
         essai_image_avant()
+    elif PARTS == ["barre_publiee"]:
+        essai_barre_publiee()
     elif PARTS == ["installation"]:
         essai_installation()
     elif PARTS == ["champ"]:
