@@ -74,8 +74,7 @@ object PlayerFactory {
     /** Réglages qui aident beaucoup de flux IPTV en MPEG-TS. */
     fun extractors(): DefaultExtractorsFactory = DefaultExtractorsFactory()
         .setTsExtractorFlags(
-            DefaultTsPayloadReaderFactory.FLAG_ALLOW_NON_IDR_KEYFRAMES or
-                DefaultTsPayloadReaderFactory.FLAG_DETECT_ACCESS_UNITS
+            DefaultTsPayloadReaderFactory.FLAG_ALLOW_NON_IDR_KEYFRAMES
         )
         .setConstantBitrateSeekingEnabled(true)
 

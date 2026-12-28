@@ -131,7 +131,7 @@ def relancer(**reglages_):
 
 def essai_replay():
     # Décodeur logiciel : celui du simulateur se fige après 13 images (avec toutes les vidéos)
-    relancer(image_logicielle=True, saut_s=60 if TV else 10)
+    relancer(saut_s=60 if TV else 10)
     ouvrir_liste()
     shot("re_liste", 0)
     ouvrir_match()
