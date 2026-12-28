@@ -42,6 +42,9 @@ class ReplayStream(url: String, http: DataSource.Factory, extractors: Extractors
     /** Vrai pour du MPEG-TS, le format habituel : pour les autres (MP4…), ExoPlayer garde son fonctionnement normal. */
     @Volatile internal var oneWay = false
     @Volatile internal var opened = false
+    /** Le serveur a tout envoyé. */
+    @Volatile var complete = false
+        internal set
     /** Dernier instant reçu de chaque piste (image et son), en microsecondes. */
     internal val received = ConcurrentHashMap<Int, Long>()
 
@@ -62,7 +65,9 @@ private class ReplayDataSource(private val http: DataSource, private val request
         return ENDLESS
     }
 
-    override fun read(buffer: ByteArray, offset: Int, length: Int): Int = http.read(buffer, offset, length)
+    override fun read(buffer: ByteArray, offset: Int, length: Int): Int =
+        http.read(buffer, offset, length).also { if (it == C.RESULT_END_OF_INPUT) request.complete = true }
+
     override fun addTransferListener(transferListener: TransferListener) = http.addTransferListener(transferListener)
     override fun getUri(): Uri? = http.uri
     override fun getResponseHeaders(): Map<String, List<String>> = http.responseHeaders

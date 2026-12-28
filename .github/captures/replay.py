@@ -100,6 +100,13 @@ def bouton_lecteur(nom, wait):
     print("introuvable :", nom, flush=True)
 
 
+def centre(nom):
+    """Milieu d'un bouton du lecteur, pour appuyer dessus plusieurs fois de suite sans relire l'écran."""
+    show_controls()
+    x1, y1, x2, y2 = (find(nom, True) or [(0, 0, 2, 2)])[0]
+    return (x1 + x2) // 2, (y1 + y2) // 2
+
+
 def ouvrir_liste():
     ouvrir("TV en direct")
     if TV:
@@ -224,11 +231,24 @@ def essai_replay():
         aller_minute(30)
         time.sleep(5)
         p = verifie("débit courant", 29 * 60 + 25, 31 * 60, lecture=False)
+        n = len(demandes())
+        x, y = centre("Reculer de 10 secondes")
         for k in range(3):
-            tap("Reculer de 10 secondes", exact=True, wait=0.1)
+            sh(f"input tap {x} {y}")
+            time.sleep(0.5)  # assez espacés pour faire trois sauts
         time.sleep(7)
-        verifie("débit courant : 30 s en arrière", p - 70, p - 20)
-        print("demandes :", [(x["minute"], x["duree"]) for x in demandes()[-4:]], flush=True)
+        verifie("débit courant : trois fois 10 s en arrière", p - 45, p - 25)
+        dit("une seule demande pour les trois", [29], [d["minute"] for d in demandes()[n:]])
+        # Un petit saut juste après un grand : la suite arrive, rien à redemander
+        n = len(demandes())
+        aller_minute(45)
+        x, y = centre("Avancer de 10 secondes")
+        sh(f"input tap {x} {y}")
+        time.sleep(0.5)
+        sh(f"input tap {x} {y}")
+        time.sleep(5)
+        verifie("débit courant : 20 s plus loin juste après un grand saut", 45 * 60 + 18, 45 * 60 + 35)
+        dit("une seule demande là aussi", [45], [d["minute"] for d in demandes()[n:]])
     # Serveur à peine plus rapide que la lecture : on avance quand même
     fournisseur(replay_lent=12)
     aller_minute(70)

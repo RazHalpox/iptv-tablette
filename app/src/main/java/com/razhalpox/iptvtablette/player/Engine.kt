@@ -32,6 +32,8 @@ class EngineCallbacks {
     var nothingThere = false
     var onVideoHeight: (Int) -> Unit = {}
     var onTracksChanged: () -> Unit = {}
+    /** Replay : [Engine.seekInBuffer] a attendu ce passage en vain, il vaut mieux le redemander au serveur. */
+    var onTooSlow: (Long) -> Unit = {}
 }
 
 /** [channels] : nombre de canaux d'une piste audio (0 si inconnu). */
@@ -48,9 +50,9 @@ interface Engine {
     fun load(url: String, startMs: Long)
     /** Replay : [url] le donne d'un trait, à partir d'une minute. [skipMs] : début de cette minute à passer, si [canSkip]. */
     fun loadReplay(url: String, skipMs: Long) = load(url, 0L)
-    /** Replay : peut-il passer les [ms] premières millisecondes de la minute demandée sans faire attendre ? */
+    /** Replay : vaut-il la peine d'attendre un peu pour passer les [ms] premières millisecondes de la minute demandée ? */
     fun canSkip(ms: Long): Boolean = false
-    /** Replay : va à [ms] (dans ce qui a été demandé) si ce passage est en mémoire ; sinon ne fait rien et renvoie faux. */
+    /** Replay : va à [ms] (dans ce qui a été demandé) si ce passage est en mémoire, ou va y être ; sinon ne fait rien et renvoie faux. */
     fun seekInBuffer(ms: Long): Boolean = false
     fun play()
     fun pause()
@@ -177,14 +179,20 @@ class ExoEngine(context: Context, private val userAgent: String, private val opt
     private fun loadedMs(): Long = maxOf(player.bufferedPosition, replay?.loadedMs ?: 0L)
     /** Point le plus loin atteint : au-delà de [PlayerOptions.keepBehindMs] derrière lui, c'est effacé. */
     private var farthest = 0L
-    /** Début de minute en train d'être passé, jusqu'ici (-1 : non). */
+    /** Passage pas encore reçu, attendu pour y aller (-1 : aucun). */
     private var skipTo = -1L
+    private var skipLoading = false // attendu dès le chargement : ce qui est avant n'a pas été vu
     private var skipPaused = false // demandé pendant ce temps : pause ou lecture
     private var skipStart = 0L     // première image reçue (heure), et ce qui était alors en mémoire
     private var skipLoaded = 0L
-    /** Secondes de vidéo reçues par seconde, mesurées au dernier passage (0 : pas encore mesuré). */
+    /** Secondes de vidéo reçues par seconde, mesurées pendant la dernière attente. */
     private var serverSpeed = 0f
-    override fun canSkip(ms: Long): Boolean = serverSpeed == 0f || ms / serverSpeed <= SKIP_WAIT_MS
+    private var speedAt = 0L
+    /** Temps nécessaire pour recevoir [ms] de vidéo, 0 si la vitesse du serveur n'est pas connue (mesure de plus d'une minute oubliée). */
+    private fun timeToGet(ms: Long): Long =
+        if (serverSpeed == 0f || android.os.SystemClock.uptimeMillis() - speedAt > 60_000) 0L else (ms / serverSpeed).toLong()
+    // Même si l'on n'arrive qu'à une partie du chemin, on est plus près du but qu'au début de la minute
+    override fun canSkip(ms: Long): Boolean = timeToGet(ms) <= 4 * SKIP_WAIT_MS
     private val main = android.os.Handler(android.os.Looper.getMainLooper())
 
     override fun loadReplay(url: String, skipMs: Long) {
@@ -195,13 +203,14 @@ class ExoEngine(context: Context, private val userAgent: String, private val opt
         replay = stream
         player.setMediaSource(stream.source)
         player.prepare()
-        if (skipMs <= 0) {
-            player.play()
-            return
-        }
         // Le serveur ne part que d'une minute entière : l'image reste figée le temps de recevoir le début, puis on y va
-        skipTo = skipMs
-        skipPaused = false
+        skipLoading = skipMs > 0
+        if (skipLoading) waitFor(skipMs, paused = false) else player.play()
+    }
+
+    private fun waitFor(ms: Long, paused: Boolean) {
+        skipTo = ms
+        skipPaused = paused
         skipStart = 0L
         player.pause()
         main.removeCallbacks(skipStep)
@@ -216,29 +225,49 @@ class ExoEngine(context: Context, private val userAgent: String, private val opt
             if (player.playbackState == Player.STATE_READY) {
                 val now = android.os.SystemClock.uptimeMillis()
                 if (skipStart == 0L) { skipStart = now; skipLoaded = loaded }
-                val late = now - skipStart > SKIP_WAIT_MS
-                if (loaded >= to + 300 || late) {
-                    if (now - skipStart > 300) serverSpeed = (loaded - skipLoaded).toFloat() / (now - skipStart)
+                val spent = now - skipStart
+                val missing = to + 300 - loaded
+                if (spent > 300) {
+                    serverSpeed = ((loaded - skipLoaded).toFloat() / spent).coerceAtLeast(0.1f)
+                    speedAt = now
+                }
+                // Presque arrivé : on attend encore un peu
+                val late = replay?.complete == true || spent > SKIP_WAIT_MS && (skipLoading || missing > serverSpeed * 2_000 || spent > 2 * SKIP_WAIT_MS)
+                if (missing <= 0 || late) {
                     skipTo = -1L
-                    val at = if (late) (loaded - 1_500).coerceAtLeast(player.currentPosition) else to
-                    player.seekTo(at)
+                    if (missing <= 0) player.seekTo(to)
+                    else if (skipLoading) player.seekTo((loaded - 1_500).coerceAtLeast(player.currentPosition))
                     if (!skipPaused) player.play()
+                    if (missing > 0 && !skipLoading) callbacks.onTooSlow(to)
                     return
                 }
                 // Mémoire bien remplie : on avance dedans, pour qu'elle continue de se remplir
-                if (loaded - player.currentPosition > 20_000) player.seekTo(loaded - 1_000)
+                if (loaded - player.currentPosition > 20_000) {
+                    player.seekTo(loaded - 1_000)
+                    farthest = maxOf(farthest, loaded - 1_000)
+                }
             }
             main.postDelayed(this, 100)
         }
     }
 
     override fun seekInBuffer(ms: Long): Boolean {
-        if (released || replay == null || skipTo >= 0) return false
+        if (released || replay == null) return false
         if (player.playbackState != Player.STATE_READY && player.playbackState != Player.STATE_BUFFERING) return false
         farthest = maxOf(farthest, player.currentPosition)
-        val first = (farthest - options.keepBehindMs + 1_000).coerceAtLeast(0)
-        if (ms < first || ms > loadedMs() - 300) return false
-        player.seekTo(ms)
+        if (ms < (farthest - options.keepBehindMs + 1_000).coerceAtLeast(0)) return false
+        val missing = ms + 300 - loadedMs()
+        val waiting = skipTo >= 0
+        if (missing <= 0 && !waiting) {
+            player.seekTo(ms)
+            return true
+        }
+        // Pas encore reçu : l'attendre est plus rapide que de redemander la minute où il se trouve ?
+        if (missing > ms % 60_000 + 10_000 || missing > 0 && replay?.complete == true) return false
+        if (!waiting && timeToGet(missing) > SKIP_WAIT_MS) return false
+        if (!waiting) skipLoading = false
+        waitFor(ms, if (waiting) skipPaused else !player.playWhenReady)
+        callbacks.onBuffering(true)
         return true
     }
 
@@ -334,7 +363,7 @@ class ExoEngine(context: Context, private val userAgent: String, private val opt
     }
 
     private companion object {
-        /** Attente la plus longue pour passer le début d'une minute de replay. */
+        /** Attente la plus longue, image figée, pour arriver au passage voulu d'un replay. */
         const val SKIP_WAIT_MS = 3_000L
     }
 }

@@ -463,15 +463,15 @@ fun PlayerScreen(vm: AppViewModel, request: PlayRequest) {
     /**
      * Replay : saut hors de ce que le lecteur a en mémoire. Le serveur ne reprend qu'au début d'une minute : un petit saut
      * tombe juste quand même (le début de la minute est passé) si le serveur est assez rapide ; sinon, et pour un grand
-     * saut, on part d'une minute entière, tout de suite.
+     * saut, on part d'une minute entière, tout de suite. [exact] : faux si l'on vient d'attendre pour rien.
      */
-    fun jumpReplay(r: Replay, ms: Long) {
+    fun jumpReplay(r: Replay, ms: Long, exact: Boolean = true) {
         if (atLive(r, ms)) { vm.replayToLive(r); return }
         val from = if (errorText != null) lastPos else playedMs()
         if (replayJump[0] < 0) replayJump[0] = from // sauts à la suite : on se souvient du premier point de départ
         replayJump[1] = ms
         val small = kotlin.math.abs(ms - from) <= 90_000
-        if (small && engine.canSkip(ms % 60_000)) { askReplay(ms); return }
+        if (small && exact && engine.canSkip(ms % 60_000)) { askReplay(ms); return }
         val minute = when {
             small && ms < from -> ms / 60_000 // un peu plus tôt que demandé, pour revoir au moins ce qu'on voulait
             ms > from -> maxOf((ms + 30_000) / 60_000, (from + 64_999) / 60_000) // au moins 5 s plus loin
@@ -750,6 +750,7 @@ fun PlayerScreen(vm: AppViewModel, request: PlayRequest) {
         }
         cb.onPlayingChanged = { isPlaying = it }
         cb.onBuffering = { buffering = it }
+        cb.onTooSlow = { ms -> if (replay != null) jumpReplay(replay, replayBase + ms, exact = false) }
         cb.onReady = {
             errorText = null
             retries = 0
