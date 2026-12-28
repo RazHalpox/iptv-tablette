@@ -32,6 +32,7 @@ import com.razhalpox.iptvtablette.data.RecEntry
 import com.razhalpox.iptvtablette.data.RecRow
 import com.razhalpox.iptvtablette.data.Recording
 import com.razhalpox.iptvtablette.data.Recordings
+import com.razhalpox.iptvtablette.data.Replay
 import com.razhalpox.iptvtablette.data.Repository
 import com.razhalpox.iptvtablette.data.SavedHome
 import com.razhalpox.iptvtablette.data.Series
@@ -2029,9 +2030,20 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun playCatchup(ch: Channel, p: Programme, from: String? = null) {
-        val c = config ?: return
-        val url = repo.catchupUrl(c, ch, p, account?.serverTimezone ?: "")
-        navigate(Screen.Player(PlayRequest.Vod(ch.name, "Replay · ${p.title} · ${formatTime(p.start)}", url, "")), from)
+        val replay = Replay(ch, p.start / 60_000 * 60_000, p.stop)
+        val url = replayUrl(replay, 0) ?: return
+        navigate(Screen.Player(PlayRequest.Vod(ch.name, "Replay · ${p.title} · ${formatTime(p.start)}", url, "", replay = replay)), from)
+    }
+
+    /** Adresse d'un replay, à partir de la minute [minute] de l'émission. */
+    fun replayUrl(r: Replay, minute: Long): String? =
+        config?.let { repo.catchupUrl(it, r.channel, r.start + minute * 60_000, r.stop, account?.serverTimezone ?: "") }
+
+    /** Replay d'une émission en cours, arrivé jusqu'au direct : la chaîne reprend (sans l'ouvrir deux fois si on en venait). */
+    fun replayToLive(r: Replay) {
+        val before = (stack.getOrNull(stack.lastIndex - 1) as? Screen.Player)?.request as? PlayRequest.Live
+        if (before != null && before.channels.getOrNull(liveIndexMemory[before] ?: before.index)?.key == r.channel.key) back()
+        else switchToChannel(r.channel)
     }
 
     // ---------- Reprendre la lecture ----------

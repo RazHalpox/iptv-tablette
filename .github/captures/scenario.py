@@ -1175,7 +1175,9 @@ def ouvrir_serie(nom, episode):
             time.sleep(1.5)
         go(nom, ok=True, wait=6)
         shot("fiche_" + slug(nom), 0)
-        key("right")
+        f = selected(nodes())
+        if not f or f[1][0] < 500:  # série déjà vue : la sélection est tout de suite sur le premier épisode
+            key("right")
         where("colonne de droite")
         go(episode, steps=30, ok=True, wait=9)
     else:
@@ -1558,8 +1560,8 @@ def sauts():
     crashed()
 
 
-NOUVEAUTES = {"confort", "chaines", "sauvegarde", "enreg", "multi", "demarrage", "ouverture", "vod", "historique"}
-for _f in ("nouveautes.py", "vitesse.py", "ouverture.py", "memoire.py", "vod.py"):
+NOUVEAUTES = {"confort", "chaines", "sauvegarde", "enreg", "multi", "demarrage", "ouverture", "vod", "historique", "replay"}
+for _f in ("nouveautes.py", "vitesse.py", "ouverture.py", "memoire.py", "vod.py", "replay.py"):
     exec(compile(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), _f)).read(), _f, "exec"))
 
 adb("wait-for-device")
@@ -1573,6 +1575,8 @@ try:
         maj()
     elif PARTS == ["migration"]:
         essai_migration()
+    elif PARTS == ["replay_avant"]:
+        essai_replay_avant()
     elif PARTS == ["installation"]:
         essai_installation()
     elif PARTS == ["champ"]:

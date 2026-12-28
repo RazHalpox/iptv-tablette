@@ -27,7 +27,7 @@ def regler(**k):
         x = re.sub(rf'\s*<(string|int|boolean) name="{nom}"[^>]*?(/>|>.*?</\1>)|\s*<set name="{nom}"\s*/>|\s*<set name="{nom}">.*?</set>', "", x, flags=re.S)
         if v is None:
             continue
-        n = f'<int name="{nom}" value="{v}" />' if isinstance(v, int) else f'<string name="{nom}">{sax.escape(v)}</string>' if isinstance(v, str) else \
+        n = f'<boolean name="{nom}" value="{str(v).lower()}" />' if isinstance(v, bool) else f'<int name="{nom}" value="{v}" />' if isinstance(v, int) else f'<string name="{nom}">{sax.escape(v)}</string>' if isinstance(v, str) else \
             f'<set name="{nom}">' + "".join(f"<string>{sax.escape(e)}</string>" for e in v) + "</set>"
         x = x.replace("</map>", n + "</map>")
     open("/tmp/reglages.xml", "w").write(x)

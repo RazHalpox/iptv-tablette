@@ -743,8 +743,17 @@ def essai_enreg():
     sh(f"am start -n {PKG}/.MainActivity")
     time.sleep(6)
     shot("en_rappel", 0)
-    dit("fenêtre du rappel", True, vu("Le grand rappel", essais=3))
-    if choisir("Regarder", exact=True, wait=9):
+    if TV:
+        dit("fenêtre du rappel", True, vu("Le grand rappel", essais=3))
+        ouvert = choisir("Regarder", exact=True, wait=9)
+    else:  # une seule lecture de l'écran : la fenêtre se ferme toute seule au bout d'une minute
+        b = next((b for _ in range(3) for t, _, b, _ in nodes() if t == "Regarder"), None)
+        dit("fenêtre du rappel", True, b is not None)
+        ouvert = b is not None
+        if b:
+            sh(f"input tap {(b[0] + b[2]) // 2} {(b[1] + b[3]) // 2}")
+            time.sleep(9)
+    if ouvert:
         if vu("Plus tard"):
             choisir("Plus tard", wait=3)
         if TV:
@@ -789,6 +798,28 @@ def essai_enreg():
             tap("Choisir la catégorie")
         choisir("Enregistrements", exact=True, wait=2)
     shot("en_liste_complete", 0)
+    # Se déplacer dans un enregistrement : le compteur suit, sans revenir au début
+    if TV:
+        key("right", wait=0.5)
+        go("Essai HLS", ok=True, wait=8)
+        sh("input keyevent 127")
+        time.sleep(1)
+        p = bar()
+        sh("input keyevent 22 22")
+        voulu = p and p[0] + 20
+    else:
+        descendre_a("Essai HLS")
+        choisir("Essai HLS", wait=8)
+        show_controls()
+        p = bar()
+        voulu = p and p[1] * 0.6
+        seek(0.6)
+        sh("input keyevent 127")
+    time.sleep(3)
+    q = bar()
+    dit(f"avancer dans un enregistrement : de {p and p[0]} s à {q and q[0]} s, sur {p and p[1]} s", True, bool(p and q) and p[1] > 40 and abs(q[0] - voulu) < 5)
+    shot("en_deplacement", 0)
+    quitter_lecteur()
     reglages("Enregistrements")
     shot("en_reglages", 0)
     crashed()

@@ -374,14 +374,15 @@ class Repository(context: Context) {
         return "${c.server}/$kind/${account(c)}/${saved.substringAfterLast('/')}"
     }
 
-    fun catchupUrl(c: PlaylistConfig, ch: Channel, p: Programme, serverTz: String): String {
+    /** Replay de [ch], de [from] à [to]. Le serveur attend l'heure de départ dans son fuseau, à la minute, et une durée en minutes. */
+    fun catchupUrl(c: PlaylistConfig, ch: Channel, from: Long, to: Long, serverTz: String): String {
         val zone = try {
             if (serverTz.isBlank()) ZoneId.systemDefault() else ZoneId.of(serverTz)
         } catch (e: Exception) {
             ZoneId.systemDefault()
         }
-        val start = Instant.ofEpochMilli(p.start).atZone(zone).format(DateTimeFormatter.ofPattern("yyyy-MM-dd:HH-mm"))
-        val minutes = ((p.stop - p.start) / 60_000L).coerceAtLeast(1)
+        val start = Instant.ofEpochMilli(from).atZone(zone).format(DateTimeFormatter.ofPattern("yyyy-MM-dd:HH-mm"))
+        val minutes = ((to - from + 59_999L) / 60_000L).coerceAtLeast(1)
         return "${c.server}/timeshift/${account(c)}/$minutes/$start/${ch.streamId}.ts"
     }
 
