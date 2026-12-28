@@ -705,22 +705,6 @@ def essai_enreg():
     p = bar()
     dit("lecture de l'enregistrement", True, bool(p) and p[1] > 30)
     print("barre :", p, flush=True)
-    # On se déplace dans l'enregistrement : le compteur suit, sans revenir au début
-    sh("input keyevent 127")
-    time.sleep(1)
-    if p and TV:
-        q = bar() or p
-        sh("input keyevent 22")
-        time.sleep(3)
-        r = bar()
-        dit(f"avancer dans l'enregistrement : {q[0]} s puis {r and r[0]} s", True, bool(r) and q[0] + 7 <= r[0] <= q[0] + 14)
-    elif p:
-        show_controls()
-        seek(0.6)
-        time.sleep(3)
-        show_controls()
-        r = bar()
-        dit(f"avancer dans l'enregistrement : {p[0]} s puis {r and r[0]} s sur {p[1]} s", True, bool(r) and abs(r[0] - 0.6 * p[1]) < 6)
     quitter_lecteur()
     # Enregistrements prévus et rappel, appli en arrière-plan : HLS, HLS chiffré, connexion coupée toutes les 20 s
     base = dict(l[0], fichier="", taille=0, commence=0, termine=0, note="", rep="NEVER", etat="PLANNED")
@@ -805,6 +789,27 @@ def essai_enreg():
             tap("Choisir la catégorie")
         choisir("Enregistrements", exact=True, wait=2)
     shot("en_liste_complete", 0)
+    # Se déplacer dans un enregistrement : le compteur suit, sans revenir au début
+    if TV:
+        key("right", wait=0.5)
+        go("Essai HLS", ok=True, wait=8)
+        sh("input keyevent 127")
+        time.sleep(1)
+        p = bar()
+        sh("input keyevent 22 22")
+        voulu = p and p[0] + 20
+    else:
+        choisir("Essai HLS", wait=8)
+        show_controls()
+        p = bar()
+        voulu = p and p[1] * 0.6
+        seek(0.6)
+        sh("input keyevent 127")
+    time.sleep(3)
+    q = bar()
+    dit(f"avancer dans un enregistrement : de {p and p[0]} s à {q and q[0]} s, sur {p and p[1]} s", True, bool(p and q) and p[1] > 40 and abs(q[0] - voulu) < 5)
+    shot("en_deplacement", 0)
+    quitter_lecteur()
     reglages("Enregistrements")
     shot("en_reglages", 0)
     crashed()
