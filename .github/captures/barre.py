@@ -1,4 +1,4 @@
-# ======================= Barre de lecture et sauts (à demander : PARTIE=barre, barre_vlc, barre_generiques) =======================
+# ======================= Barre de lecture et sauts (à demander : PARTIE=barre, barre_vlc, barre_generiques, barre_demo) =======================
 #
 # Au premier appui l'image et le son s'arrêtent, le total des appuis s'affiche à côté du temps, et la vidéo n'est déplacée
 # qu'une fois, un peu après le dernier. Sur la barre, un appui vaut une minute et la touche maintenue la fait défiler.
@@ -313,3 +313,16 @@ def essai_barre_generiques():
     dit("au bout : la carte de l'épisode suivant", "carte lire", e)
     print(f"image arrêtée {s} s", flush=True)
     dit("plantage", False, crashed())
+
+
+def essai_barre_demo():
+    """Petite vidéo à montrer (télécommande) : trois appuis sur le bouton rond, puis la barre qui défile, touche maintenue."""
+    ouvrir_film("EXO")
+    sur_la_barre()
+    rafale(*[("right", 0.15)] * 11, ("ok", 4))  # onze minutes après le début
+    sh("input keyevent 126")
+    key("back", wait=4)
+    filmer(lambda: rafale(("down", 1.7), ("left", 1.0), ("ok", 0.85), ("ok", 0.85), ("ok", 4.2), ("down", 1.3), ("right", 5.5, 2.2)), apres=0.5)
+    subprocess.run(["ffmpeg", "-y", "-v", "error", "-i", "/tmp/barre/f.mp4", "-vf", "fps=25", "-c:v", "libx264", "-preset", "slow", "-crf", "25", "-pix_fmt", "yuv420p",
+                    "-movflags", "+faststart", f"{OUT}/{MODE}_demo.mp4"], check=False)
+    dit("vidéo faite", True, os.path.exists(f"{OUT}/{MODE}_demo.mp4"))
