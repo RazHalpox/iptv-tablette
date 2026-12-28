@@ -755,6 +755,11 @@ def essai_enreg():
         shot("en_rappel_ouvert", 0)
         if TV:
             key("back", wait=1)
+    else:  # la fenêtre se ferme toute seule au bout d'une minute : trop tard sur un simulateur lent
+        ouvrir("TV en direct")
+        if not vu("Six FHD"):
+            choisir("Toutes les chaînes", wait=1.5)
+        lancer("Six FHD")
     # Guide : programme à venir
     if TV:
         key("ok", wait=2)
