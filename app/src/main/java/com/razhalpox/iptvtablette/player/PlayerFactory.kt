@@ -18,8 +18,6 @@ import androidx.media3.exoplayer.audio.AudioSink
 import androidx.media3.exoplayer.audio.ForwardingAudioSink
 import androidx.media3.exoplayer.mediacodec.MediaCodecSelector
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
-import androidx.media3.extractor.DefaultExtractorsFactory
-import androidx.media3.extractor.ts.DefaultTsPayloadReaderFactory
 import android.graphics.Typeface
 import androidx.media3.ui.CaptionStyleCompat
 import androidx.media3.ui.PlayerView
@@ -71,14 +69,6 @@ object PlayerFactory {
         .setConnectTimeoutMs(15_000)
         .setReadTimeoutMs(30_000)
 
-    /** Réglages qui aident beaucoup de flux IPTV en MPEG-TS. */
-    fun extractors(): DefaultExtractorsFactory = DefaultExtractorsFactory()
-        .setTsExtractorFlags(
-            DefaultTsPayloadReaderFactory.FLAG_ALLOW_NON_IDR_KEYFRAMES or
-                DefaultTsPayloadReaderFactory.FLAG_DETECT_ACCESS_UNITS
-        )
-        .setConstantBitrateSeekingEnabled(true)
-
     /** [onSink] reçoit la sortie son, pour changer le décalage pendant la lecture. */
     fun build(context: Context, userAgent: String, options: PlayerOptions = PlayerOptions(), onSink: (DelayedAudioSink) -> Unit = {}): ExoPlayer {
         val bufferSize = options.buffer
@@ -113,7 +103,7 @@ object PlayerFactory {
             .build()
 
         return ExoPlayer.Builder(context, renderers)
-            .setMediaSourceFactory(DefaultMediaSourceFactory(dataSource, extractors()))
+            .setMediaSourceFactory(DefaultMediaSourceFactory(dataSource, IptvExtractors()))
             .setLoadControl(loadControl)
             .setAudioAttributes(
                 AudioAttributes.Builder().setUsage(C.USAGE_MEDIA).setContentType(C.AUDIO_CONTENT_TYPE_MOVIE).build(),

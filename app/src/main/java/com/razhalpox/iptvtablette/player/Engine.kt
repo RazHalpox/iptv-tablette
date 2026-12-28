@@ -48,6 +48,8 @@ interface Engine {
     /** [lift] : hauteur occupée par les commandes en bas de l'écran (part de la hauteur) ; les sous-titres passent au-dessus. */
     fun configureView(view: View, resizeIdx: Int, style: SubtitleStyle, lift: Float = 0f)
     fun load(url: String, startMs: Long)
+    /** Le flux a une image, mais cet appareil ne sait pas la décoder avec ce lecteur : écran noir, avec le son. */
+    val pictureUnreadable: Boolean get() = false
     /** Replay : [url] le donne d'un trait, à partir d'une minute. [skipMs] : début de cette minute à passer, si [canSkip]. */
     fun loadReplay(url: String, skipMs: Long) = load(url, 0L)
     /** Replay : vaut-il la peine d'attendre un peu pour passer les [ms] premières millisecondes de la minute demandée ? */
@@ -175,6 +177,9 @@ class ExoEngine(context: Context, private val userAgent: String, private val opt
     }
 
     // ---- Replay : déplacements dans ce qui est en mémoire (voir ReplaySource.kt) ----
+    override val pictureUnreadable: Boolean
+        get() = player.currentTracks.let { it.containsType(C.TRACK_TYPE_VIDEO) && !it.isTypeSupported(C.TRACK_TYPE_VIDEO, /* allowExceedsCapabilities = */ true) }
+
     private var replay: ReplayStream? = null
     private fun loadedMs(): Long = maxOf(player.bufferedPosition, replay?.loadedMs ?: 0L)
     /** Point le plus loin atteint : au-delà de [PlayerOptions.keepBehindMs] derrière lui, c'est effacé. */
@@ -199,7 +204,7 @@ class ExoEngine(context: Context, private val userAgent: String, private val opt
         if (released) return
         newMedia()
         farthest = 0L
-        val stream = ReplayStream(url, PlayerFactory.http(userAgent), PlayerFactory.extractors())
+        val stream = ReplayStream(url, PlayerFactory.http(userAgent), IptvExtractors())
         replay = stream
         player.setMediaSource(stream.source)
         player.prepare()
@@ -519,6 +524,7 @@ class VlcEngine(
         }
         m.addOption(":network-caching=$cachingMs")
         if (startMs > 0) m.addOption(":start-time=${startMs / 1000.0}")
+        goal = -1L
         mp.setMedia(m)
         m.release()
         mp.play()
@@ -535,9 +541,31 @@ class VlcEngine(
         mp.play()
     }
 
-    override fun seekTo(ms: Long) { if (!released) mp.setTime(ms) }
+    // Dernier saut : position demandée (-1 : aucun), vers l'avant ou non, heure
+    private var goal = -1L
+    private var goalAhead = false
+    private var goalAt = 0L
 
-    override val positionMs: Long get() = if (released) 0 else mp.time.coerceAtLeast(0)
+    override fun seekTo(ms: Long) {
+        if (released) return
+        goalAhead = ms >= positionMs
+        goal = ms
+        goalAt = android.os.SystemClock.uptimeMillis()
+        mp.setTime(ms)
+    }
+
+    /**
+     * Juste après un saut, VLC annonce parfois encore l'ancienne position : un saut fait à cet instant partait de là, et le
+     * précédent était perdu. On donne donc la position demandée tant qu'il n'y est pas.
+     */
+    override val positionMs: Long
+        get() {
+            if (released) return 0
+            val t = mp.time.coerceAtLeast(0)
+            val age = android.os.SystemClock.uptimeMillis() - goalAt
+            if (goal < 0 || age > SEEK_LAG_MS) return t
+            return if (if (goalAhead) t < goal - 1_500 else t > goal + age + 1_500) goal else t
+        }
     override val durationMs: Long get() = if (released) 0 else mp.length.coerceAtLeast(0)
     override val isPlaying: Boolean get() = !released && mp.isPlaying
     override val videoHeight: Int get() = videoTrack()?.height ?: 0
@@ -651,5 +679,10 @@ class VlcEngine(
         } catch (e: Exception) {
             // déjà libéré
         }
+    }
+
+    private companion object {
+        /** Au-delà, la position annoncée par VLC est forcément la bonne. */
+        const val SEEK_LAG_MS = 3_000L
     }
 }

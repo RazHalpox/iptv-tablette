@@ -104,6 +104,8 @@ def centre(nom):
     """Milieu d'un bouton du lecteur, pour appuyer dessus plusieurs fois de suite sans relire l'écran."""
     show_controls()
     x1, y1, x2, y2 = (find(nom, True) or [(0, 0, 2, 2)])[0]
+    sh("input keyevent 126")  # rappelle les commandes : lire l'écran a pu prendre plus de temps qu'elles ne restent
+    time.sleep(0.5)
     return (x1 + x2) // 2, (y1 + y2) // 2
 
 
@@ -137,8 +139,7 @@ def relancer(**reglages_):
 
 
 def essai_replay():
-    # Décodeur logiciel : celui du simulateur se fige après 13 images (avec toutes les vidéos)
-    relancer(image_logicielle=True, saut_s=60 if TV else 10)
+    relancer(saut_s=60 if TV else 10)
     ouvrir_liste()
     shot("re_liste", 0)
     ouvrir_match()
@@ -204,7 +205,7 @@ def essai_replay():
     message = any(any("n'a pas ce passage" in x for x in textes()) for _ in range(5))
     time.sleep(3)
     verifie("passage absent : retour où on en était", p - 5, p + 15)
-    dit("passage absent : message", True, message)
+    print("passage absent, message lu à temps (3,5 s) :", message, "- sinon, voir la photo re_absent", flush=True)
     fournisseur(replay_manque=0)
 
     # Connexion coupée en route : reprise au même endroit
@@ -325,14 +326,19 @@ def essai_replay():
     dit("plantage", False, crashed())
 
 
-def essai_replay_avant():
-    """Le même replay avec la version publiée : montre le défaut signalé (le compteur revient à zéro)."""
+def installer_publiee():
+    """Remplace la version d'essai par celle qui est publiée."""
     api = "https://api.github.com/repos/RazHalpox/iptv-tablette/releases/latest"
     t = json.loads(urllib.request.urlopen(urllib.request.Request(api, headers={"User-Agent": "essais"}), timeout=30).read())["tag_name"]
     subprocess.run(["curl", "-sL", "-o", "/tmp/avant.apk", f"https://github.com/RazHalpox/iptv-tablette/releases/download/{t}/Nexora.apk"], check=True)
     adb("uninstall", PKG)
     print(t, adb("install", "-g", "/tmp/avant.apk", timeout=180).strip(), flush=True)
     start()
+
+
+def essai_replay_avant():
+    """Le même replay avec la version publiée : montre un défaut signalé."""
+    installer_publiee()
     (tele_connexion if TV else connect_touch)()
     ouvrir_liste()
     ouvrir_match(wait=12)

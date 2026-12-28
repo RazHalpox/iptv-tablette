@@ -1364,6 +1364,28 @@ def ouvrir_menu():
         tap("Choisir le saut", wait=0.8)
 
 
+PAS = [5, 10, 15, 20, 25, 30, 40, 50] + [60 * m for m in range(1, 11)]
+
+
+def en_mots(s):
+    return f"{s} secondes" if s < 60 else "1 minute" if s == 60 else f"{s // 60} minutes"
+
+
+def court(s):
+    return f"{s} s" if s < 60 else f"{s // 60} min"
+
+
+def choisir_saut(s):
+    """Ouvre le menu des sauts et prend celui-ci."""
+    global rond
+    ouvrir_menu()
+    if MODE == "tele":
+        go(en_mots(s), exact=True, ok=True, wait=0.9)
+    else:
+        tap(en_mots(s), exact=True, wait=0.9)
+    rond = None
+
+
 def avancer(n, touche=127):
     """n appuis très rapprochés sur ▶ (ou sur le bouton rond). La touche (127 pause, 126 lecture) rappelle les commandes."""
     if MODE == "tele":
@@ -1435,15 +1457,18 @@ def sauts():
     # Menu
     ouvrir_menu()
     shot("sauts_menu", 0)
-    dit("les quatre choix", 4, sum(1 for c in ("10 s", "20 s", "30 s", "1 min") if find(c, exact=True)))
+    la = [d for _, d, _, _ in nodes()]
+    dit("les dix-huit choix", [], [en_mots(s) for s in PAS if en_mots(s) not in la])
     if MODE == "tele":
         where("menu ouvert")
-        key("right", "right", "right")
-        where("trois fois à droite")
+        key("down")
+        where("en bas : 2 minutes")
+        key("left")
+        where("à gauche : 1 minute")
         shot("sauts_menu_1_min", 0)
         key("ok", wait=1)
     else:
-        tap("1 min", exact=True, wait=1)
+        tap("1 minute", exact=True, wait=1)
     shot("sauts_1_min", 0)
     dit("pastille après le choix", "1 min", pastille())
     p = ou()
@@ -1459,7 +1484,7 @@ def sauts():
         ouvrir_menu()
         key("back", wait=1)
         s = where("après Retour dans le menu")
-        dit("Retour ferme le menu, pas le lecteur", True, bool(find("Infos techniques")) and not find("30 s", exact=True))
+        dit("Retour ferme le menu, pas le lecteur", True, bool(find("Infos techniques")) and not find("30 secondes", exact=True))
         # Barre de lecture sélectionnée : ◀ ▶ utilisent le même saut
         key("up", wait=0.8)
         where("au-dessus de la pastille")
@@ -1473,11 +1498,7 @@ def sauts():
         double_appui()
         p = saut("double appui à droite, 1 min", p, 60)
     # 20 s, puis touche maintenue
-    ouvrir_menu()
-    if MODE == "tele":
-        key("left", "left", "ok", wait=0.8)
-    else:
-        tap("20 s", exact=True, wait=1)
+    choisir_saut(20)
     dit("pastille", "20 s", pastille())
     p = ou()
     avancer(2)
@@ -1542,26 +1563,58 @@ def sauts():
     shot("sauts_vlc", 0)
     key("home", wait=4)
     print("enregistré :", sh(f"run-as {PKG} grep saut_s shared_prefs/reglages.xml").strip(), flush=True)
-    # Ancien choix de 15 s, qui n'existe plus : 20 s
-    reglage('<int name="saut_s" value="15" />')
-    if MODE == "tele":
-        rail("Réglages", wait=2)
-    else:
-        rubric("Réglages", MODE == "telephone", wait=2)
-    shot("sauts_reglages", 0)
-    for nom in ("Télécommande", "Commandes tactiles", "Commandes"):
-        if find(nom):
-            (go(nom, ok=True, wait=1.5) if MODE == "tele" else tap(nom, wait=1.5))
-            break
+    # Valeur inconnue : le choix juste au-dessus
+    reglage('<int name="saut_s" value="35" />')
+    reglages("Commandes")
     shot("sauts_reglages_commandes", 0)
     ouvrir_serie("essai des fins", "Amis pour la vie")
     pause()
-    dit("ancien réglage de 15 s", "20 s", pastille())
+    dit("réglage inconnu de 35 s", "40 s", pastille())
     crashed()
 
 
-NOUVEAUTES = {"confort", "chaines", "sauvegarde", "enreg", "multi", "demarrage", "ouverture", "vod", "historique", "replay"}
-for _f in ("nouveautes.py", "vitesse.py", "ouverture.py", "memoire.py", "vod.py", "replay.py"):
+def choix():
+    """Chaque saut proposé : la pastille l'affiche, ▶ avance d'autant, ◀ revient ; et un saut plus long que ce qui reste."""
+    ouvrir_serie("essai des fins", "Amis pour la vie")
+    pause()
+    for s in (PAS if MODE != "tele" else [5, 15, 25, 50, 120, 300, 480, 600]):
+        choisir_saut(s)
+        dit(f"pastille {court(s)}", court(s), pastille())
+        p = ou()
+        avancer(1)
+        p = saut(f"avancer de {court(s)}", p, s)
+        if s in (5, 120, 600):
+            shot(f"choix_{s}", 0)
+        if MODE == "tele":
+            key("left")
+        else:
+            tap("Reculer de " + en_mots(s), wait=0.3)
+        saut(f"reculer de {court(s)}", p, -s)
+    # 10 minutes, presque à la fin : on s'arrête 15 secondes avant, sans fermer l'épisode
+    p = ou()
+    avancer(1)
+    p = saut("10 min", p, 600)
+    avancer(1)
+    p = saut("encore 10 min", p, 600)
+    avancer(1)
+    time.sleep(1.5)
+    p = ou()
+    shot("choix_fin", 0)
+    dit("saut plus long que ce qui reste : 15 s avant la fin", 1405, p)
+    if MODE == "tele":
+        key("left", wait=1.5)
+        p = ou()
+        if maintenir(22, 1.5):
+            time.sleep(1.5)
+            dit(f"▶ maintenue depuis {p} s : pas plus loin que 15 s avant la fin", 1405, ou())
+    avancer(1)
+    time.sleep(1.5)
+    dit("nouvel appui : jusqu'au bout", True, abs(ou() - 1419) <= 1)
+    crashed()
+
+
+NOUVEAUTES = {"confort", "chaines", "sauvegarde", "enreg", "multi", "demarrage", "ouverture", "vod", "historique", "replay", "image"}
+for _f in ("nouveautes.py", "vitesse.py", "ouverture.py", "memoire.py", "vod.py", "replay.py", "image.py"):
     exec(compile(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), _f)).read(), _f, "exec"))
 
 adb("wait-for-device")
@@ -1577,6 +1630,8 @@ try:
         essai_migration()
     elif PARTS == ["replay_avant"]:
         essai_replay_avant()
+    elif PARTS == ["image_avant"]:
+        essai_image_avant()
     elif PARTS == ["installation"]:
         essai_installation()
     elif PARTS == ["champ"]:
@@ -1594,10 +1649,12 @@ try:
         (tele_connexion if MODE == "tele" else connect_touch)()
         for part in PARTS:
             globals()["essai_" + part]()
-    elif PARTS and set(PARTS) <= {"fins", "sauts"}:
+    elif PARTS and set(PARTS) <= {"fins", "sauts", "choix"}:
         (tele_connexion if MODE == "tele" else connect_touch)()
         if "sauts" in PARTS:
             sauts()
+        if "choix" in PARTS:
+            choix()
         if "fins" in PARTS:
             fins()
     elif MODE == "tele":

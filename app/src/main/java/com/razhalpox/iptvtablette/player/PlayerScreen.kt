@@ -38,6 +38,7 @@ import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -45,6 +46,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -58,12 +60,16 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.layout.positionInParent
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.selected
 import com.razhalpox.iptvtablette.ui.initialFocus
 import com.razhalpox.iptvtablette.ui.keepFocus
-import com.razhalpox.iptvtablette.ui.NxChip
 import com.razhalpox.iptvtablette.ui.SEEK_STEPS
 import com.razhalpox.iptvtablette.ui.requestWhenReady
 import com.razhalpox.iptvtablette.ui.seekStepLabel
+import com.razhalpox.iptvtablette.ui.seekStepWords
+import com.razhalpox.iptvtablette.ui.selection
 import androidx.compose.ui.window.DialogProperties
 import com.razhalpox.iptvtablette.ui.SubtitleStyleControls
 import androidx.compose.foundation.lazy.LazyColumn
@@ -373,6 +379,17 @@ fun PlayerScreen(vm: AppViewModel, request: PlayRequest) {
             ((!switched && channel.url.isEmpty()) || (autoEngine && !useVlc && !triedVlc && !vm.vlcBlockedFor(channel)))
     )
 
+    /** En automatique, passe cette chaîne à VLC (une seule fois). Renvoie faux si ce n'est pas possible. */
+    fun tryVlc(why: String): Boolean {
+        if (channel == null || !autoEngine || useVlc || triedVlc || vm.vlcBlockedFor(channel)) return false
+        triedVlc = true
+        switched = false
+        useAlt = vm.prefersAltFormat(channel)
+        useVlc = true
+        infoToast = why
+        return true
+    }
+
     fun playNext() {
         val n = nextEp ?: return
         if (nextLaunched) return
@@ -489,10 +506,18 @@ fun PlayerScreen(vm: AppViewModel, request: PlayRequest) {
         lastPos = ms
     }
 
-    fun seekBy(ms: Long) {
+    /** [held] : touche maintenue. */
+    fun seekBy(ms: Long, held: Boolean = false) {
         val d = totalMs()
-        var target = currentPos() + ms
-        if (d > 0) target = target.coerceAtMost(d - 1000)
+        val from = currentPos()
+        var target = from + ms
+        if (ms > 0 && d > 0) {
+            // Un saut qui dépasse la fin s'arrête un peu avant : avec 10 minutes, un appui de trop fermait le film.
+            // Un nouvel appui va jusqu'au bout.
+            val nearEnd = (d - END_MARGIN_MS).coerceAtLeast(0)
+            if (target > nearEnd && (held || target >= d && from < nearEnd)) target = maxOf(from, nearEnd)
+            target = target.coerceAtMost(d - 1000)
+        }
         seekTarget = target.coerceAtLeast(0)
         position = seekTarget
         poke()
@@ -503,7 +528,7 @@ fun PlayerScreen(vm: AppViewModel, request: PlayRequest) {
         val t = android.os.SystemClock.uptimeMillis()
         if (held && t - lastSeekKey[0] < 150) return
         lastSeekKey[0] = t
-        seekBy(direction * vm.seekStepSeconds * 1000L)
+        seekBy(direction * vm.seekStepSeconds * 1000L, held)
     }
 
     fun skipNow(s: Skip) {
@@ -751,7 +776,12 @@ fun PlayerScreen(vm: AppViewModel, request: PlayRequest) {
         cb.onPlayingChanged = { isPlaying = it }
         cb.onBuffering = { buffering = it }
         cb.onTooSlow = { ms -> if (replay != null) jumpReplay(replay, replayBase + ms, exact = false) }
-        cb.onReady = {
+        cb.onReady = ready@{
+            // Écran noir avec le son : un MPEG-2 ou un HEVC que l'appareil ne sait pas décoder
+            if (!readySeen && engine.pictureUnreadable) {
+                if (tryVlc("Cet appareil ne lit pas l'image avec ExoPlayer : essai avec VLC…")) return@ready
+                infoToast = "Cet appareil ne lit pas l'image avec ExoPlayer. Essaie VLC : bouton « EXO » en bas."
+            }
             errorText = null
             retries = 0
             readySeen = true
@@ -878,13 +908,7 @@ fun PlayerScreen(vm: AppViewModel, request: PlayRequest) {
                 if (!switched && channel.url.isEmpty()) {
                     switched = true
                     useAlt = !useAlt
-                } else if (autoEngine && !useVlc && !triedVlc && !vm.vlcBlockedFor(channel)) {
-                    triedVlc = true
-                    switched = false
-                    useAlt = vm.prefersAltFormat(channel)
-                    useVlc = true
-                    infoToast = "Pas d'image avec ExoPlayer : essai avec VLC…"
-                } else {
+                } else if (!tryVlc("Pas d'image avec ExoPlayer : essai avec VLC…")) {
                     engine.stopStream()
                     buffering = false
                     errorFinal = true
@@ -1507,7 +1531,9 @@ fun PlayerScreen(vm: AppViewModel, request: PlayRequest) {
                     RoundButton(Icons.Filled.PlayArrow, "Reprendre le direct", 84, Modifier.align(Alignment.Center)) { togglePlay() }
                 }
                 // ---- Boutons centraux (films / séries), sauf pendant un message d'erreur : ils passaient par-dessus ----
-                if (vod != null && errorText == null) {
+                // (téléphone et télé : le choix du saut prend leur place)
+                val room = !stepMenu || androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp >= 560
+                if (vod != null && errorText == null && room) {
                     Row(
                         Modifier.align(Alignment.Center),
                         horizontalArrangement = Arrangement.spacedBy(48.dp),
@@ -1574,7 +1600,7 @@ fun PlayerScreen(vm: AppViewModel, request: PlayRequest) {
                             when {
                                 isTv && livePaused -> "OK : reprendre"
                                 isTv && live != null -> if (navMode) "Retour : quitter les commandes" else "OK : guide · ▲▼ : menu · Ch/Pg : zapper · ◀ : liste · Info"
-                                isTv && stepMenu -> "◀ ▶ : choisir · OK : valider · Retour : fermer"
+                                isTv && stepMenu -> "◀ ▶ ▲ ▼ : choisir · OK : valider · Retour : fermer"
                                 isTv -> if (navMode) "Retour : quitter les commandes" else "OK : pause · ◀ ▶ : ${seekStepLabel(vm.seekStepSeconds)} · ▲▼ : commandes"
                                 vm.swipeMode == 0 -> "Glisser à droite : volume · à gauche : luminosité"
                                 live != null -> "Glisse vers le haut ou le bas pour changer de chaîne"
@@ -1648,7 +1674,7 @@ fun PlayerScreen(vm: AppViewModel, request: PlayRequest) {
             Box(
                 Modifier
                     .align(Alignment.BottomEnd)
-                    .padding(end = 28.dp, bottom = if (stepMenu) 176.dp else 110.dp)
+                    .padding(end = 28.dp, bottom = if (stepMenu) STEP_MENU_TOP else 110.dp)
             ) {
                 com.razhalpox.iptvtablette.ui.PrimaryButton(
                     if (isTv && !controlsVisible) "${sk.label} (OK)" else sk.label,
@@ -1664,7 +1690,7 @@ fun PlayerScreen(vm: AppViewModel, request: PlayRequest) {
                 n, { nextLeftMs }, onPlay = { playNext() }, onCancel = { nextCancelled = true },
                 // OK et Retour agissent sur la carte, sauf si on se déplace dans les commandes
                 keys = isTv && !navMode, credits = nextInCredits,
-                Modifier.align(Alignment.BottomEnd).padding(end = 28.dp, bottom = if (stepMenu) 176.dp else 110.dp),
+                Modifier.align(Alignment.BottomEnd).padding(end = 28.dp, bottom = if (stepMenu) STEP_MENU_TOP else 110.dp),
             )
         }
         if (guideMode && live != null && channels.isNotEmpty()) {
@@ -1804,9 +1830,11 @@ private fun RoundButton(icon: ImageVector, desc: String, sizeDp: Int, modifier: 
     }
 }
 
-/** Reculer / avancer, avec le nombre de secondes réglé (avant, « 10 » s'affichait toujours). */
+/** Reculer / avancer, avec le saut réglé : le nombre dans la flèche, et « min » dessous pour des minutes. */
 @Composable
 private fun SeekButton(seconds: Int, forward: Boolean, onClick: () -> Unit) {
+    val minutes = seconds >= 60
+    val up = if (minutes) (-5).dp else 0.dp
     Box(
         Modifier
             .size(64.dp)
@@ -1817,11 +1845,21 @@ private fun SeekButton(seconds: Int, forward: Boolean, onClick: () -> Unit) {
         contentAlignment = Alignment.Center,
     ) {
         Icon(
-            Icons.Filled.Replay, contentDescription = (if (forward) "Avancer de " else "Reculer de ") + if (seconds == 60) "1 minute" else "$seconds secondes",
+            Icons.Filled.Replay, contentDescription = (if (forward) "Avancer de " else "Reculer de ") + seekStepWords(seconds),
             tint = Color.White,
-            modifier = Modifier.size(44.dp).graphicsLayer { scaleX = if (forward) -1f else 1f },
+            modifier = Modifier.offset(y = up).size(44.dp).graphicsLayer { scaleX = if (forward) -1f else 1f },
         )
-        Text(seconds.toString(), color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 4.dp))
+        Text(
+            (if (minutes) seconds / 60 else seconds).toString(), color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold,
+            // Un peu plus bas que le milieu : la pointe de la flèche touchait le chiffre
+            modifier = Modifier.offset(y = up + 4.dp),
+        )
+        if (minutes) {
+            Text(
+                "min", color = Color.White, fontSize = 10.sp, lineHeight = 11.sp, fontWeight = FontWeight.Bold,
+                modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 5.dp),
+            )
+        }
     }
 }
 
@@ -1843,33 +1881,66 @@ private fun StepPill(label: String, modifier: Modifier, onClick: () -> Unit) {
     }
 }
 
-/** Choix du saut, juste au-dessus de la pastille ([anchorX] : son milieu) sans sortir de l'écran. */
+/**
+ * Choix du saut, juste au-dessus de la pastille ([anchorX] : son milieu) sans sortir de l'écran : une ligne de secondes et
+ * une ligne de minutes, aux cases alignées.
+ */
 @Composable
 private fun StepMenu(current: Int, anchorX: Int, currentFocus: FocusRequester, onPick: (Int) -> Unit) {
-    val shape = RoundedCornerShape(30.dp)
-    Row(
-        Modifier
-            .layout { measurable, constraints ->
-                val p = measurable.measure(constraints.copy(minWidth = 0))
-                layout(constraints.maxWidth, p.height) {
-                    p.place((anchorX - p.width / 2).coerceIn(0, (constraints.maxWidth - p.width).coerceAtLeast(0)), 0)
+    val shape = RoundedCornerShape(20.dp)
+    val rows = remember { SEEK_STEPS.partition { it < 60 }.toList() }
+    BoxWithConstraints(Modifier.fillMaxWidth().padding(bottom = 6.dp)) {
+        // Dix cases de front, même sur un petit téléphone
+        val cell = ((maxWidth - STEP_TITLE - 28.dp) / rows.maxOf { it.size } - STEP_GAP).coerceIn(32.dp, 54.dp)
+        Column(
+            Modifier
+                .layout { measurable, constraints ->
+                    val p = measurable.measure(constraints.copy(minWidth = 0))
+                    layout(constraints.maxWidth, p.height) {
+                        p.place((anchorX - p.width / 2).coerceIn(0, (constraints.maxWidth - p.width).coerceAtLeast(0)), 0)
+                    }
+                }
+                .keepFocus()
+                .clip(shape)
+                .background(Color(0xF2101722))
+                .border(1.dp, Color.White.copy(alpha = 0.14f), shape)
+                .padding(horizontal = 14.dp, vertical = 10.dp),
+            verticalArrangement = Arrangement.spacedBy(STEP_GAP),
+        ) {
+            rows.forEachIndexed { i, steps ->
+                Row(horizontalArrangement = Arrangement.spacedBy(STEP_GAP), verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        if (i == 0) "Secondes" else "Minutes", color = Color(0xFFC9D1DC), fontSize = 13.sp, maxLines = 1,
+                        modifier = Modifier.width(STEP_TITLE - STEP_GAP),
+                    )
+                    steps.forEach { seconds ->
+                        StepCell(
+                            seconds, seconds == current, if (seconds == current) Modifier.focusRequester(currentFocus) else Modifier, cell,
+                        ) { onPick(seconds) }
+                    }
                 }
             }
-            .padding(bottom = 6.dp)
-            .keepFocus()
-            .clip(shape)
-            .background(Color(0xF2101722))
-            .border(1.dp, Color.White.copy(alpha = 0.14f), shape)
-            .padding(horizontal = 12.dp, vertical = 8.dp),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        SEEK_STEPS.forEach { seconds ->
-            NxChip(
-                seekStepLabel(seconds), { onPick(seconds) },
-                if (seconds == current) Modifier.focusRequester(currentFocus) else Modifier, filled = seconds == current,
-            )
         }
+    }
+}
+
+@Composable
+private fun StepCell(seconds: Int, chosen: Boolean, modifier: Modifier, width: androidx.compose.ui.unit.Dp, onClick: () -> Unit) {
+    val shape = RoundedCornerShape(12.dp)
+    Box(
+        modifier
+            .focusRing(12.dp)
+            .then(if (chosen) Modifier.selection(12.dp, 10.dp) else Modifier.clip(shape).background(Color.White.copy(alpha = 0.08f)))
+            .clip(shape)
+            .pillClickable(onClick)
+            .size(width, 42.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(
+            (if (seconds >= 60) seconds / 60 else seconds).toString(),
+            color = Color.White, fontSize = 16.sp, fontWeight = if (chosen) FontWeight.Bold else FontWeight.Medium, maxLines = 1,
+            modifier = Modifier.clearAndSetSemantics { contentDescription = seekStepWords(seconds); selected = chosen },
+        )
     }
 }
 
@@ -2286,6 +2357,14 @@ private fun skipAt(sg: com.razhalpox.iptvtablette.data.IntroDb.Segments, pos: Lo
 
 /** Délai après le dernier appui sur ◀ ▶ avant de déplacer la vidéo. */
 private const val SEEK_WAIT_MS = 350L
+
+/** Saut plus grand que ce qui reste : on s'arrête à cette distance de la fin. */
+private const val END_MARGIN_MS = 15_000L
+
+/** Choix du saut : largeur des titres « Secondes » et « Minutes », espace entre les cases, haut du menu depuis le bas de l'écran. */
+private val STEP_TITLE = 76.dp
+private val STEP_GAP = 6.dp
+private val STEP_MENU_TOP = 236.dp
 
 private const val NO_REPLAY_HERE = "Ton fournisseur n'a pas ce passage du replay"
 

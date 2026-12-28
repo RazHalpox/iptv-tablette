@@ -703,7 +703,8 @@ def essai_enreg():
         key("down", wait=0.8)
     shot("en_lecture", 0)
     p = bar()
-    dit("lecture de l'enregistrement", True, bool(p) and p[1] > 30)
+    # (durée non vérifiée ici : après la coupure, le faux fournisseur reprend son horloge à zéro)
+    dit("lecture de l'enregistrement", True, bool(p) and p[0] >= 3)
     print("barre :", p, flush=True)
     quitter_lecteur()
     # Enregistrements prévus et rappel, appli en arrière-plan : HLS, HLS chiffré, connexion coupée toutes les 20 s
