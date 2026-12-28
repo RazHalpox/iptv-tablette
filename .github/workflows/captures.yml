@@ -93,6 +93,7 @@ jobs:
           ffmpeg -v error $IN $MAP $META -t 1420 -c:v libx264 -preset ultrafast -b:v 200k -g 24 -c:a aac -c:s srt film.mkv
           # Archive d'une chaîne, seulement pour l'essai des replays (une minute et demie de préparation)
           case "$PARTIE" in *replay*) python3 "$GITHUB_WORKSPACE/.github/captures/archive.py";; esac
+          case "$PARTIE" in *image*) python3 "$GITHUB_WORKSPACE/.github/captures/flux.py";; esac
           ls -la /tmp/media; ls /tmp/media/hls | head -5
           cd "$GITHUB_WORKSPACE"
           nohup python3 .github/captures/serveur.py > /tmp/serveur.log 2>&1 &

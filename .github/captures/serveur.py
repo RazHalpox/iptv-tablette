@@ -368,7 +368,8 @@ GROS_LISTES = {"get_live_categories": "cats_live", "get_live_streams": "live", "
 ETAT = {"muet": 0, "panne": 0, "refus": 0, "ajout": 0, "fois": 1,
         # Replays : débit, en dixièmes de la vitesse de lecture (12 : à peine plus vite) ; une seule connexion à la fois ; reprise possible (« Range ») ;
         # dix minutes absentes à partir de celle-ci ; minutes données au plus par demande ; connexion coupée après tant de secondes
-        "replay_lent": 0, "replay_unique": 0, "replay_plage": 0, "replay_manque": 0, "replay_morceau": 0, "replay_coupe": 0}
+        "replay_lent": 0, "replay_unique": 0, "replay_plage": 0, "replay_manque": 0, "replay_morceau": 0, "replay_coupe": 0,
+        "flux": 0}  # essai « image » : 1 à 6, voir flux.py
 
 # ---- Replays : comme un vrai fournisseur (un fichier par minute, envoyés d'un trait, sans durée ni reprise possible) ----
 # /tmp/media/archive : 90 minutes, dont la minute et la seconde sont écrites dans l'image (voir captures.yml)
@@ -454,7 +455,7 @@ class H(BaseHTTPRequestHandler):
         self.end_headers()
         self.close_connection = True
         sent = 0
-        with open(os.path.join(MEDIA, "direct.ts"), "rb") as f:
+        with open(os.path.join(MEDIA, f"flux{ETAT['flux'] - 1}.ts" if ETAT["flux"] else "direct.ts"), "rb") as f:
             if limit:  # reprise après une coupure : la chaîne a continué entre-temps
                 f.seek(int((time.time() % 200) * 125_000) // 188 * 188)
             while limit is None or sent < limit:

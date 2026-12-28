@@ -59,8 +59,11 @@ import java.util.concurrent.TimeUnit
 import java.util.concurrent.TimeoutException
 
 /** Sauts proposés pour ◀ ▶ dans les films, séries et replays (secondes). */
-val SEEK_STEPS = listOf(10, 20, 30, 60)
-fun seekStepLabel(seconds: Int): String = if (seconds == 60) "1\u00A0min" else "$seconds\u00A0s"
+val SEEK_STEPS = listOf(5, 10, 15, 20, 25, 30, 40, 50) + (1..10).map { it * 60 }
+fun seekStepLabel(seconds: Int): String = if (seconds >= 60) "${seconds / 60}\u00A0min" else "$seconds\u00A0s"
+/** En toutes lettres, pour la lecture d'écran. */
+fun seekStepWords(seconds: Int): String =
+    if (seconds >= 120) "${seconds / 60} minutes" else if (seconds >= 60) "1 minute" else "$seconds secondes"
 
 /** Masquage automatique des commandes du lecteur (secondes). */
 val PANEL_SECONDS = listOf(3, 5, 10, 15)

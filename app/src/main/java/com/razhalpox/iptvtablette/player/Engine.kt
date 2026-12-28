@@ -199,7 +199,7 @@ class ExoEngine(context: Context, private val userAgent: String, private val opt
         if (released) return
         newMedia()
         farthest = 0L
-        val stream = ReplayStream(url, PlayerFactory.http(userAgent), PlayerFactory.extractors())
+        val stream = ReplayStream(url, PlayerFactory.http(userAgent), IptvExtractors())
         replay = stream
         player.setMediaSource(stream.source)
         player.prepare()

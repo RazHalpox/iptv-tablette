@@ -137,8 +137,7 @@ def relancer(**reglages_):
 
 
 def essai_replay():
-    # Décodeur logiciel : celui du simulateur se fige après 13 images (avec toutes les vidéos)
-    relancer(image_logicielle=True, saut_s=60 if TV else 10)
+    relancer(saut_s=60 if TV else 10)
     ouvrir_liste()
     shot("re_liste", 0)
     ouvrir_match()
@@ -325,14 +324,19 @@ def essai_replay():
     dit("plantage", False, crashed())
 
 
-def essai_replay_avant():
-    """Le même replay avec la version publiée : montre le défaut signalé (le compteur revient à zéro)."""
+def installer_publiee():
+    """Remplace la version d'essai par celle qui est publiée."""
     api = "https://api.github.com/repos/RazHalpox/iptv-tablette/releases/latest"
     t = json.loads(urllib.request.urlopen(urllib.request.Request(api, headers={"User-Agent": "essais"}), timeout=30).read())["tag_name"]
     subprocess.run(["curl", "-sL", "-o", "/tmp/avant.apk", f"https://github.com/RazHalpox/iptv-tablette/releases/download/{t}/Nexora.apk"], check=True)
     adb("uninstall", PKG)
     print(t, adb("install", "-g", "/tmp/avant.apk", timeout=180).strip(), flush=True)
     start()
+
+
+def essai_replay_avant():
+    """Le même replay avec la version publiée : montre un défaut signalé."""
+    installer_publiee()
     (tele_connexion if TV else connect_touch)()
     ouvrir_liste()
     ouvrir_match(wait=12)
