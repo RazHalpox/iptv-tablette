@@ -718,13 +718,13 @@ def rail(label, wait=3):
 
 
 def tele_connexion():
-    wait_for("Plus tard", 45)  # la vérification peut prendre un moment juste après l'allumage
-    shot("fenetre_mise_a_jour", 2)
-    where("fenêtre de mise à jour")
-    key("left")
-    shot("fenetre_mise_a_jour_plus_tard", 0.6)
-    where("après gauche")
-    go("Plus tard", ok=True)
+    if wait_for("Plus tard", 45):  # la vérification peut prendre un moment juste après l'allumage ; rien si c'est la dernière version
+        shot("fenetre_mise_a_jour", 2)
+        where("fenêtre de mise à jour")
+        key("left")
+        shot("fenetre_mise_a_jour_plus_tard", 0.6)
+        where("après gauche")
+        go("Plus tard", ok=True)
     # Ajout d'une playlist : type, nom, adresse, utilisateur, mot de passe, de haut en bas
     shot("ajout_playlist")
     where("ajout de playlist")
