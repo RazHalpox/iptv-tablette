@@ -832,7 +832,7 @@ private fun RemoteSettings(vm: AppViewModel) {
             onReset = { vm.setOtherKey(a, 0); other = null }, onDismiss = { other = null }, resetLabel = "Aucune touche",
         )
     }
-    SeekStepChoice(vm, "Saut avant / arrière (◀ ▶)", "Pour les films, séries et replays : flèches gauche et droite pendant la lecture. Se change aussi dans les commandes du lecteur.")
+    SeekStepChoice(vm, "Saut avant / arrière (◀ ▶)", "Pour les films, séries et replays : flèches gauche et droite pendant la lecture. Se change aussi dans les commandes du lecteur. Sur la barre de lecture, c'est toujours 1 minute.")
     Group("Autres touches")
     Hint("Les touches de couleur ou celles qui ne servent à rien peuvent lancer une fonction pendant la lecture.")
     RemoteAction.entries.forEach { a ->
@@ -846,7 +846,9 @@ private fun RemoteSettings(vm: AppViewModel) {
             "• CH+ / CH− : changer de chaîne · Chiffres : aller à un numéro\n" +
             "• Info : programme en cours et suivant\n\n" +
             "Films et séries :\n" +
-            "• OK : pause · ◀ ▶ : reculer ou avancer · ▲ ▼ : commandes\n\n" +
+            "• OK : pause · ◀ ▶ : reculer ou avancer · ▲ ▼ : commandes\n" +
+            "• Barre de lecture (▼ deux fois) : ◀ ▶ avancent d'une minute, et la font défiler si on les maintient\n" +
+            "• Pendant un saut : OK pour y aller tout de suite, Retour pour l'annuler\n\n" +
             "Dans les listes :\n" +
             "• Appui long sur OK : menu de la chaîne, de la catégorie, de l'affiche (favori, vu) ou de l'épisode (vu)\n\n" +
             "Dans le guide :\n" +

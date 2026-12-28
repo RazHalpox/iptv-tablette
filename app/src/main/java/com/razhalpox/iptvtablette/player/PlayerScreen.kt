@@ -8,6 +8,7 @@ import android.view.KeyEvent as AndroidKey
 import androidx.compose.foundation.focusable
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
@@ -114,8 +115,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.RadioButton
-import androidx.compose.material3.Slider
-import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -316,15 +315,20 @@ fun PlayerScreen(vm: AppViewModel, request: PlayRequest) {
     var nextLeftMs by remember(vod) { mutableLongStateOf(NEXT_COUNTDOWN_MS) }
     var nextCancelled by remember(vod) { mutableStateOf(false) }
     var nextLaunched by remember(vod) { mutableStateOf(false) }
-    val nextVisible = vm.autoNextEpisode && nextEp != null && nextZone && !nextCancelled && !nextLaunched && !vm.sleepAtEnd
     // Film ou épisode : dernière position sûre, et reprises automatiques après une coupure
     var lastPos by remember(vod) { mutableLongStateOf(0L) }
     var cuts by remember(vod) { mutableIntStateOf(0) }
     var lastCutAt by remember(vod) { mutableLongStateOf(0L) }
     var pausedAtCut by remember(vod) { mutableStateOf(false) } // coupé pendant une pause : on ne relance pas l'image tout seul
-    // Sauts ◀ ▶ : des appuis rapprochés s'additionnent, et la vidéo n'est déplacée qu'une fois, après le dernier
-    // (avant, chaque appui relançait le chargement)
-    var seekTarget by remember(vod) { mutableLongStateOf(-1L) }
+    // Sauts : l'image se fige au premier appui, les suivants s'additionnent, et la vidéo n'est déplacée qu'une fois, un peu
+    // après le dernier (avant, chaque appui relançait le chargement)
+    var seekTarget by remember(vod) { mutableLongStateOf(-1L) } // où l'on va (-1 : aucun saut en cours)
+    var seekFrom by remember(vod) { mutableLongStateOf(0L) } // d'où l'on est parti : le total des appuis est affiché
+    var seekPaused by remember(vod) { mutableStateOf(false) } // en pause le temps des appuis seulement
+    val seeking by remember(vod) { androidx.compose.runtime.derivedStateOf { seekTarget >= 0 } }
+    val seekWait = remember { arrayOfNulls<kotlinx.coroutines.Job>(1) } // attente après le dernier appui
+    var onSeekBar by remember { mutableStateOf(false) } // barre de lecture sélectionnée à la télécommande
+    val nextVisible = vm.autoNextEpisode && nextEp != null && nextZone && !nextCancelled && !nextLaunched && !vm.sleepAtEnd && !seeking
     // Replay : le lecteur n'a qu'un morceau de l'émission, demandé au serveur à partir de cette position (une minute entière)
     var replayBase by remember(vod) { mutableLongStateOf(0L) }
     val replayJump = remember(vod) { longArrayOf(-1L, -1L) } // saut en cours : position d'avant, position voulue
@@ -497,19 +501,58 @@ fun PlayerScreen(vm: AppViewModel, request: PlayRequest) {
         askReplay(minute.coerceIn(0, (r.durationMs - 1) / 60_000) * 60_000)
     }
 
-    /** Saut immédiat : la barre suit tout de suite, et cette position devient celle d'où repartir en cas de coupure. */
-    fun jumpTo(ms: Long) {
+    /**
+     * Saut immédiat : la barre suit tout de suite, et cette position devient celle d'où repartir en cas de coupure.
+     * [resume] : relance la lecture, arrêtée le temps des appuis.
+     */
+    fun jumpTo(ms: Long, resume: Boolean = seekPaused) {
+        seekWait[0]?.cancel()
         seekTarget = -1L
-        if (replay == null) engine.seekTo(ms)
-        else if (!engine.seekInBuffer(ms - replayBase)) { jumpReplay(replay, ms); return }
-        position = ms
-        lastPos = ms
+        seekPaused = false
+        if (replay != null && !engine.seekInBuffer(ms - replayBase)) jumpReplay(replay, ms)
+        else {
+            if (replay == null) engine.seekTo(ms)
+            if (resume) engine.play()
+            position = ms
+            lastPos = ms
+        }
+        if (resume) pausedAtCut = false
+    }
+
+    /** Premier appui, ou doigt sur la barre : l'image et le son s'arrêtent, le temps de choisir où aller. */
+    fun startSeek() {
+        seekWait[0]?.cancel()
+        if (seeking) return
+        seekFrom = if (errorText != null) lastPos else playedMs()
+        seekTarget = seekFrom
+        if (!engine.paused) {
+            engine.pause()
+            seekPaused = true
+        }
+    }
+
+    /** Fin des appuis : on va à l'endroit choisi, en une fois. Si c'est le point de départ, il n'y a rien à recharger. */
+    fun endSeek(resume: Boolean = seekPaused) {
+        if (!seeking) return
+        if (kotlin.math.abs(seekTarget - seekFrom) >= 500) { jumpTo(seekTarget, resume); return }
+        seekWait[0]?.cancel()
+        seekTarget = -1L
+        seekPaused = false
+        if (resume) engine.play()
+    }
+
+    /** Retour pendant les appuis : on reste où on en était. */
+    fun cancelSeek() {
+        seekTarget = seekFrom
+        position = seekFrom
+        endSeek()
     }
 
     /** [held] : touche maintenue. */
     fun seekBy(ms: Long, held: Boolean = false) {
+        startSeek()
         val d = totalMs()
-        val from = currentPos()
+        val from = seekTarget
         var target = from + ms
         if (ms > 0 && d > 0) {
             // Un saut qui dépasse la fin s'arrête un peu avant : avec 10 minutes, un appui de trop fermait le film.
@@ -520,16 +563,27 @@ fun PlayerScreen(vm: AppViewModel, request: PlayRequest) {
         }
         seekTarget = target.coerceAtLeast(0)
         position = seekTarget
-        poke()
+        seekWait[0] = scope.launch {
+            delay(if (isTv) SEEK_WAIT_TV_MS else SEEK_WAIT_MS)
+            endSeek()
+        }
+        if (!controlsVisible) poke()
     }
 
-    /** ◀ ▶ ou ⏪ ⏩ : un saut par appui. Touche maintenue : pas plus de 7 par seconde, pour pouvoir lâcher au bon endroit. */
-    fun seekKey(direction: Int, held: Boolean) {
-        val t = android.os.SystemClock.uptimeMillis()
-        if (held && t - lastSeekKey[0] < 150) return
-        lastSeekKey[0] = t
-        seekBy(direction * vm.seekStepSeconds * 1000L, held)
+    /**
+     * ◀ ▶ ou ⏪ ⏩ : un saut par appui. Touche maintenue : jamais deux sauts à moins de [gap] millisecondes (pas plus de 7 par
+     * seconde), pour pouvoir lâcher au bon endroit.
+     */
+    fun seekKey(direction: Int, key: AndroidKey, step: Long = vm.seekStepSeconds * 1000L, gap: Long = 150L) {
+        val held = key.repeatCount > 0
+        if (held && key.eventTime - lastSeekKey[0] < gap) return
+        lastSeekKey[0] = key.eventTime
+        seekBy(direction * step, held)
     }
+
+    /** ◀ ▶ sur la barre : une minute par appui. Touche maintenue : elle défile, un épisode moins vite qu'un film. */
+    fun barKey(direction: Int, key: AndroidKey) =
+        seekKey(direction, key, BAR_STEP_MS, (BAR_SWEEP_MS * BAR_STEP_MS / totalMs().coerceAtLeast(1)).coerceAtMost(250))
 
     fun skipNow(s: Skip) {
         skipTarget = null
@@ -549,8 +603,9 @@ fun PlayerScreen(vm: AppViewModel, request: PlayRequest) {
         return if (credits != null && credits.sceneMs == null) dur else pos
     }
 
+    /** Lecture ou pause. Pendant les appuis : on va tout de suite à l'endroit choisi. */
     fun togglePlay() {
-        if (engine.isPlaying) engine.pause() else engine.play()
+        if (seeking) endSeek(resume = true) else if (engine.isPlaying) engine.pause() else engine.play()
         poke()
     }
 
@@ -568,6 +623,11 @@ fun PlayerScreen(vm: AppViewModel, request: PlayRequest) {
         val down = e.type == KeyEventType.KeyDown
         if (code == swallowKey) {
             if (!down) swallowKey = -1
+            return true
+        }
+        // Pendant les appuis sur ◀ ▶ : Retour annule le saut
+        if (isTv && seeking && code == AndroidKey.KEYCODE_BACK && !showList && !dialogOpen && !stepMenu) {
+            if (down) { cancelSeek(); swallowKey = code }
             return true
         }
         // Bouton « Passer le générique » : OK quand les commandes sont masquées
@@ -614,9 +674,10 @@ fun PlayerScreen(vm: AppViewModel, request: PlayRequest) {
             if (down && e.nativeKeyEvent.repeatCount == 0) doAction(a)
             return true
         }
-        // Toute action à la télécommande repousse le masquage automatique des commandes
-        if (down && controlsVisible) interaction = System.currentTimeMillis()
-        val held = e.nativeKeyEvent.repeatCount > 0
+        // Toute action à la télécommande repousse le masquage automatique des commandes (pendant un saut, il est arrêté :
+        // inutile de recomposer tout le lecteur vingt fois par seconde)
+        if (down && controlsVisible && !seeking) interaction = System.currentTimeMillis()
+        val key = e.nativeKeyEvent
         // Chiffres : saisie d'un numéro de chaîne
         val digit = when (code) {
             in AndroidKey.KEYCODE_0..AndroidKey.KEYCODE_9 -> code - AndroidKey.KEYCODE_0
@@ -631,14 +692,14 @@ fun PlayerScreen(vm: AppViewModel, request: PlayRequest) {
             AndroidKey.KEYCODE_CHANNEL_UP, AndroidKey.KEYCODE_PAGE_UP -> { if (down && live != null) zap(+1); return live != null }
             AndroidKey.KEYCODE_CHANNEL_DOWN, AndroidKey.KEYCODE_PAGE_DOWN -> { if (down && live != null) zap(-1); return live != null }
             AndroidKey.KEYCODE_MEDIA_PLAY_PAUSE -> { if (down) togglePlay(); return true }
-            AndroidKey.KEYCODE_MEDIA_PLAY -> { if (down) { engine.play(); poke() }; return true }
-            AndroidKey.KEYCODE_MEDIA_PAUSE -> { if (down) { engine.pause(); poke() }; return true }
+            AndroidKey.KEYCODE_MEDIA_PLAY -> { if (down) { if (seeking) endSeek(resume = true) else engine.play(); poke() }; return true }
+            AndroidKey.KEYCODE_MEDIA_PAUSE -> { if (down) { endSeek(resume = false); engine.pause(); poke() }; return true }
             AndroidKey.KEYCODE_MEDIA_STOP -> { if (!down) vm.back(); return true }
             // ⏭ ⏮ : chaîne suivante / précédente, ou épisode suivant / retour au début
             AndroidKey.KEYCODE_MEDIA_NEXT -> { if (down) { if (live != null) zap(+1) else playNext() }; return true }
             AndroidKey.KEYCODE_MEDIA_PREVIOUS -> { if (down) { if (live != null) zap(-1) else { jumpTo(0); poke() } }; return true }
-            AndroidKey.KEYCODE_MEDIA_FAST_FORWARD -> { if (down && live == null) seekKey(+1, held); return true }
-            AndroidKey.KEYCODE_MEDIA_REWIND -> { if (down && live == null) seekKey(-1, held); return true }
+            AndroidKey.KEYCODE_MEDIA_FAST_FORWARD -> { if (down && live == null) seekKey(+1, key); return true }
+            AndroidKey.KEYCODE_MEDIA_REWIND -> { if (down && live == null) seekKey(-1, key); return true }
             AndroidKey.KEYCODE_INFO -> { if (down) showEpgInfo = !showEpgInfo; return true }
         }
         if (!isTv) {
@@ -674,12 +735,13 @@ fun PlayerScreen(vm: AppViewModel, request: PlayRequest) {
                 if (down) { enterNav(); swallowKey = code }
                 return true
             }
-            AndroidKey.KEYCODE_DPAD_LEFT -> { if (down) { if (live == null) seekKey(-1, held) else showList = true }; return true }
-            AndroidKey.KEYCODE_DPAD_RIGHT -> { if (down) { if (live == null) seekKey(+1, held) else enterNav() }; return true }
+            AndroidKey.KEYCODE_DPAD_LEFT -> { if (down) { if (live == null) seekKey(-1, key) else showList = true }; return true }
+            AndroidKey.KEYCODE_DPAD_RIGHT -> { if (down) { if (live == null) seekKey(+1, key) else enterNav() }; return true }
             AndroidKey.KEYCODE_DPAD_CENTER, AndroidKey.KEYCODE_ENTER, AndroidKey.KEYCODE_NUMPAD_ENTER -> {
                 if (down) {
                     if (livePaused) { togglePlay(); swallowKey = code }
-                    else if (live != null) { controlsVisible = false; showEpgInfo = false; guideMode = true; swallowKey = code } else togglePlay()
+                    else if (live != null) { controlsVisible = false; showEpgInfo = false; guideMode = true; swallowKey = code }
+                    else { togglePlay(); swallowKey = code }
                 }
                 return true
             }
@@ -871,6 +933,10 @@ fun PlayerScreen(vm: AppViewModel, request: PlayRequest) {
                 val d = totalMs().takeIf { it > 0 } ?: duration
                 if (d > 0 && pos > 0) vm.recordProgress(vod, watchedMs(pos, d), d)
             }
+            // Autre lecteur choisi pendant les appuis : il part directement de là
+            seekWait[0]?.cancel()
+            seekTarget = -1L
+            seekPaused = false
             engine.release()
         }
     }
@@ -996,7 +1062,7 @@ fun PlayerScreen(vm: AppViewModel, request: PlayRequest) {
         }
     }
 
-    LaunchedEffect(controlsVisible) { if (!controlsVisible) { navMode = false; stepMenu = false } }
+    LaunchedEffect(controlsVisible) { if (!controlsVisible) { navMode = false; stepMenu = false; onSeekBar = false; endSeek() } }
     // Hors mode navigation, la sélection reste sur le lecteur : les flèches zappent ou avancent
     // (panneau d'erreur : elle va sur « Réessayer »)
     LaunchedEffect(navMode, showList, dialogOpen, guideMode, errorPanel) {
@@ -1138,7 +1204,7 @@ fun PlayerScreen(vm: AppViewModel, request: PlayRequest) {
         if (vod == null) return@LaunchedEffect
         androidx.compose.runtime.snapshotFlow {
             val sg = segs
-            if (sg == null || vm.skipIntroMode == 2) null
+            if (sg == null || vm.skipIntroMode == 2 || seeking) null // barre qui défile : rien à passer tant qu'on n'est pas arrivé
             else skipAt(sg, position, duration, card = nextEp != null && vm.autoNextEpisode)
         }.collect { s ->
             if (s?.toMs != null && vm.skipIntroMode == 1 && autoSkipped.add(s.id)) {
@@ -1163,7 +1229,8 @@ fun PlayerScreen(vm: AppViewModel, request: PlayRequest) {
     // on laisse alors l'épisode aller jusqu'au bout.
     LaunchedEffect(nextEp) {
         if (nextEp == null) return@LaunchedEffect
-        androidx.compose.runtime.snapshotFlow { Triple(position, duration, segs) }.collect { (pos, dur, sg) ->
+        androidx.compose.runtime.snapshotFlow { if (seeking) null else Triple(position, duration, segs) }.collect { now ->
+            val (pos, dur, sg) = now ?: return@collect // en plein saut : la position affichée n'est pas celle du film
             if (nextCancelled || nextLaunched || dur < 120_000) return@collect
             val known = sg?.takeIf { vm.skipIntroMode != 2 }
             val credits = known?.creditsAt(pos, dur)
@@ -1194,7 +1261,7 @@ fun PlayerScreen(vm: AppViewModel, request: PlayRequest) {
             position = currentPos()
             // Pendant une erreur, le lecteur annonce une durée inconnue : on garde la bonne
             totalMs().let { if (it > 0 || errorText == null) duration = it }
-            if (vod != null && readySeen && position > 0 && errorText == null) {
+            if (vod != null && readySeen && position > 0 && errorText == null && !seeking) {
                 lastPos = position
                 // Une minute sans coupure : les reprises automatiques redeviennent disponibles
                 if (cuts > 0 && position > lastCutAt + 60_000) cuts = 0
@@ -1209,18 +1276,11 @@ fun PlayerScreen(vm: AppViewModel, request: PlayRequest) {
                     else -> "SD"
                 }
             }
-            if (vod != null && vod.resumeKey.isNotEmpty() && tick % 20 == 0 && duration > 0) {
+            if (vod != null && vod.resumeKey.isNotEmpty() && tick % 20 == 0 && duration > 0 && !seeking) {
                 vm.recordProgress(vod, watchedMs(position, duration), duration)
             }
             delay(500)
         }
-    }
-
-    // Sauts en attente : on part au dernier appui
-    LaunchedEffect(seekTarget, engine) {
-        if (seekTarget < 0) return@LaunchedEffect
-        delay(SEEK_WAIT_MS)
-        jumpTo(seekTarget)
     }
 
     // Masquage automatique des commandes (le temps de choisir, si le menu des sauts est ouvert)
@@ -1250,7 +1310,10 @@ fun PlayerScreen(vm: AppViewModel, request: PlayRequest) {
         if (live != null) {
             engine.stopStream()
             stoppedInBackground = true
-        } else engine.pause()
+        } else {
+            seekPaused = false // saut en cours : il se fera, mais la lecture ne repart pas toute seule
+            engine.pause()
+        }
     }
     LifecycleEventEffect(Lifecycle.Event.ON_START) {
         if (live != null && stoppedInBackground) {
@@ -1540,10 +1603,9 @@ fun PlayerScreen(vm: AppViewModel, request: PlayRequest) {
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         SeekButton(vm.seekStepSeconds, forward = false) { seekBy(-vm.seekStepSeconds * 1000L) }
-                        RoundButton(if (isPlaying) Icons.Filled.Pause else Icons.Filled.PlayArrow, "Lecture/Pause", 84, Modifier.focusRequester(playFocus)) {
-                            if (engine.isPlaying) engine.pause() else engine.play()
-                            poke()
-                        }
+                        RoundButton(
+                            if (isPlaying || seekPaused) Icons.Filled.Pause else Icons.Filled.PlayArrow, "Lecture/Pause", 84, Modifier.focusRequester(playFocus),
+                        ) { togglePlay() }
                         SeekButton(vm.seekStepSeconds, forward = true) { seekBy(vm.seekStepSeconds * 1000L) }
                     }
                 }
@@ -1571,13 +1633,14 @@ fun PlayerScreen(vm: AppViewModel, request: PlayRequest) {
                         }
                     }
                     if (vod != null) {
-                        // Barre de lecture isolée : seule elle se redessine quand la position avance
                         SeekBar(
-                            positionProvider = { position },
-                            durationProvider = { duration },
-                            onDrag = { poke() },
-                            onSeek = { jumpTo(it) },
-                            onArrow = { direction, held -> seekKey(direction, held) },
+                            position = { position },
+                            duration = { duration },
+                            onDrag = { ms -> startSeek(); seekTarget = ms; position = ms },
+                            onDrop = { endSeek() },
+                            onArrow = { direction, key -> barKey(direction, key) },
+                            onOk = { togglePlay() },
+                            modifier = Modifier.onFocusChanged { onSeekBar = it.isFocused },
                         )
                     }
                     Row(verticalAlignment = Alignment.CenterVertically) {
@@ -1596,20 +1659,27 @@ fun PlayerScreen(vm: AppViewModel, request: PlayRequest) {
                                 }
                             }
                         }
-                        Text(
-                            when {
-                                isTv && livePaused -> "OK : reprendre"
-                                isTv && live != null -> if (navMode) "Retour : quitter les commandes" else "OK : guide · ▲▼ : menu · Ch/Pg : zapper · ◀ : liste · Info"
-                                isTv && stepMenu -> "◀ ▶ ▲ ▼ : choisir · OK : valider · Retour : fermer"
-                                isTv -> if (navMode) "Retour : quitter les commandes" else "OK : pause · ◀ ▶ : ${seekStepLabel(vm.seekStepSeconds)} · ▲▼ : commandes"
-                                vm.swipeMode == 0 -> "Glisser à droite : volume · à gauche : luminosité"
-                                live != null -> "Glisse vers le haut ou le bas pour changer de chaîne"
-                                else -> ""
-                            },
-                            color = Color(0xFFC9D1DC), fontSize = 12.sp, lineHeight = 15.sp, maxLines = 2, overflow = TextOverflow.Ellipsis,
-                            // Prend seulement la place libre : elle ne pousse plus les boutons de droite hors de l'écran
-                            textAlign = androidx.compose.ui.text.style.TextAlign.End, modifier = Modifier.weight(1f),
-                        )
+                        Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
+                            if (vod != null) {
+                                SeekTime({ position }, { duration }, jump = { if (seeking) seekTarget - seekFrom else null }, Modifier.padding(end = 16.dp))
+                            }
+                            Text(
+                                when {
+                                    isTv && seeking -> if (navMode && !onSeekBar) "Retour : annuler" else "OK : y aller · Retour : annuler"
+                                    isTv && livePaused -> "OK : reprendre"
+                                    isTv && live != null -> if (navMode) "Retour : quitter les commandes" else "OK : guide · ▲▼ : menu · Ch/Pg : zapper · ◀ : liste · Info"
+                                    isTv && stepMenu -> "◀ ▶ ▲ ▼ : choisir · OK : valider · Retour : fermer"
+                                    isTv && onSeekBar -> "◀ ▶ : 1 min, maintenir pour défiler · OK : pause"
+                                    isTv -> if (navMode) "Retour : quitter les commandes" else "OK : pause · ◀ ▶ : ${seekStepLabel(vm.seekStepSeconds)} · ▲▼ : commandes"
+                                    vm.swipeMode == 0 -> "Glisser à droite : volume · à gauche : luminosité"
+                                    live != null -> "Glisse vers le haut ou le bas pour changer de chaîne"
+                                    else -> ""
+                                },
+                                color = Color(0xFFC9D1DC), fontSize = 12.sp, lineHeight = 15.sp, maxLines = 2, overflow = TextOverflow.Ellipsis,
+                                // Prend seulement la place libre : elle ne pousse plus les boutons de droite hors de l'écran
+                                textAlign = androidx.compose.ui.text.style.TextAlign.End, modifier = Modifier.weight(1f).ifWider(110.dp),
+                            )
+                        }
                         Spacer(Modifier.width(16.dp))
                         if (vod != null) {
                             StepPill(
@@ -2223,57 +2293,6 @@ private fun TrackLine(label: String, selected: Boolean, modifier: Modifier = Mod
     }
 }
 
-/**
- * Barre de progression des films et séries. La position change deux fois par seconde : elle n'est lue
- * qu'ici (via positionProvider), si bien que le reste des commandes du lecteur ne se recompose plus en boucle.
- */
-@Composable
-private fun SeekBar(
-    positionProvider: () -> Long,
-    durationProvider: () -> Long,
-    onDrag: () -> Unit,
-    onSeek: (Long) -> Unit,
-    onArrow: (direction: Int, held: Boolean) -> Unit,
-) {
-    var dragging by remember { mutableStateOf(false) }
-    var dragValue by remember { mutableFloatStateOf(0f) }
-    val position = positionProvider()
-    val duration = durationProvider()
-    Row(verticalAlignment = Alignment.CenterVertically) {
-        val shown = if (dragging) (dragValue * duration).toLong() else position
-        Text(formatDuration(shown), color = Color.White, fontSize = 14.sp)
-        Slider(
-            value = if (dragging) dragValue else if (duration > 0) (position.toFloat() / duration).coerceIn(0f, 1f) else 0f,
-            onValueChange = {
-                dragging = true
-                dragValue = it
-                onDrag()
-            },
-            onValueChangeFinished = {
-                if (duration > 0) onSeek((dragValue * duration).toLong())
-                dragging = false
-            },
-            enabled = duration > 0,
-            colors = SliderDefaults.colors(thumbColor = Accent, activeTrackColor = Accent, inactiveTrackColor = Surface3),
-            modifier = Modifier
-                .weight(1f)
-                .padding(horizontal = 16.dp)
-                // Barre sélectionnée à la télécommande : ◀ ▶ avancent du saut choisi (et non d'un centième du film)
-                .onPreviewKeyEvent { e ->
-                    val direction = when (e.nativeKeyEvent.keyCode) {
-                        AndroidKey.KEYCODE_DPAD_LEFT -> -1
-                        AndroidKey.KEYCODE_DPAD_RIGHT -> +1
-                        else -> return@onPreviewKeyEvent false
-                    }
-                    if (e.type == KeyEventType.KeyDown) onArrow(direction, e.nativeKeyEvent.repeatCount > 0)
-                    true
-                }
-                .focusRing(24.dp),
-        )
-        Text(if (duration > 0) formatDuration(duration) else "--:--", color = Color.White, fontSize = 14.sp)
-    }
-}
-
 /** Fiche d'infos (touche Info) : programme en cours et suivant pour une chaîne, résumé pour un film ou un épisode. */
 @Composable
 private fun InfoPanel(vm: AppViewModel, channel: Channel?, vod: PlayRequest.Vod?, modifier: Modifier) {
@@ -2355,8 +2374,19 @@ private fun skipAt(sg: com.razhalpox.iptvtablette.data.IntroDb.Segments, pos: Lo
     return if (c.sceneMs == null && card) null else Skip("fin${c.startMs}", "Passer le générique", "Générique passé", c.sceneMs)
 }
 
-/** Délai après le dernier appui sur ◀ ▶ avant de déplacer la vidéo. */
-private const val SEEK_WAIT_MS = 350L
+/** N'affiche rien s'il reste moins de [min] en largeur (petit téléphone) : plutôt qu'un mot coupé. */
+private fun Modifier.ifWider(min: androidx.compose.ui.unit.Dp) = layout { measurable, constraints ->
+    if (constraints.maxWidth < min.roundToPx()) layout(constraints.minWidth, constraints.minHeight) {}
+    else measurable.measure(constraints).let { layout(it.width, it.height) { it.place(0, 0) } }
+}
+
+/** Délai après le dernier appui avant de déplacer la vidéo : le temps d'ajuster à la télécommande ; au doigt, on va plus vite. */
+private const val SEEK_WAIT_TV_MS = 2_000L
+private const val SEEK_WAIT_MS = 700L
+
+/** Barre de lecture à la télécommande : ce qu'avance un appui, et temps pour la parcourir en entier, touche maintenue. */
+private const val BAR_STEP_MS = 60_000L
+private const val BAR_SWEEP_MS = 4_000L
 
 /** Saut plus grand que ce qui reste : on s'arrête à cette distance de la fin. */
 private const val END_MARGIN_MS = 15_000L

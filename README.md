@@ -67,7 +67,8 @@ L'interface s'adapte toute seule à l'appareil :
 - Qualité maximale forcée avec ExoPlayer. Le son AC3 / E-AC3 / DTS est lu même si l'appareil ne le gère pas (décodeur FFmpeg).
 - **AFR** (fréquence d'image automatique) sur les boîtiers TV, avec ExoPlayer : l'écran passe en 24, 25, 50 ou 60 Hz selon la vidéo.
 - Zapping par glisser haut/bas ou à la télécommande, avec le guide accessible depuis la lecture.
-- Avance et retour de 5 s à 10 min, au choix parmi 18 sauts (pastille « 10 s » de la barre) : les appuis rapprochés s'additionnent, et on peut maintenir la flèche. Un saut plus long que ce qui reste s'arrête 15 secondes avant la fin.
+- Avance et retour de 5 s à 10 min, au choix parmi 18 sauts (pastille « 10 s » de la barre). L'image se fige au premier appui, les suivants s'additionnent (total affiché : « [+00:30] ») et la vidéo n'est déplacée qu'une fois, 2 secondes après le dernier (0,7 seconde au doigt) ; OK y va tout de suite, Retour annule. Un saut plus long que ce qui reste s'arrête 15 secondes avant la fin.
+- Barre de lecture à la télécommande : un gros point rond apparaît, un appui avance d'une minute, et la touche maintenue la fait défiler en quelques secondes.
 - Choix de la piste audio et des sous-titres, format d'image (adapter, étirer, zoom, 16:9, 4:3).
 - Bouton **« Plus de fonctions »** (⋮) : revoir depuis le début, enregistrer, multi-écrans, chaîne précédente, mettre en pause le direct, minuterie de veille, décalage du son, image dans l'image, ouvrir dans un autre lecteur.
 - Son **5.1 / 7.1** préféré au choix, Dolby et DTS envoyés à l'ampli ou décodés par l'appareil, décodage par l'appli si l'appareil bute sur une vidéo.
