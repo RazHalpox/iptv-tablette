@@ -16,11 +16,14 @@ import androidx.media3.extractor.ExtractorInput
 import androidx.media3.extractor.ExtractorOutput
 import androidx.media3.extractor.ExtractorsFactory
 import androidx.media3.extractor.ForwardingExtractorInput
+import androidx.media3.extractor.ForwardingTrackOutput
 import androidx.media3.extractor.PositionHolder
 import androidx.media3.extractor.SeekMap
 import androidx.media3.extractor.SeekPoint
+import androidx.media3.extractor.TrackOutput
 import androidx.media3.extractor.ts.TsExtractor
 import java.io.IOException
+import java.util.concurrent.ConcurrentHashMap
 
 /*
  * Replay d'une chaîne (MPEG-TS envoyé d'un trait par le serveur, sans durée ni possibilité de reprendre plus loin).
@@ -34,14 +37,23 @@ import java.io.IOException
 /** La connexion a été coupée en route : le replay est à redemander. */
 class ReplayCutException : IOException("replay à redemander")
 
-/** Une demande de replay. */
-private class ReplayRequest {
+/** Un replay demandé au serveur, à partir d'une minute. */
+class ReplayStream(url: String, http: DataSource.Factory, extractors: ExtractorsFactory) {
     /** Vrai pour du MPEG-TS, le format habituel : pour les autres (MP4…), ExoPlayer garde son fonctionnement normal. */
-    @Volatile var oneWay = false
-    @Volatile var opened = false
+    @Volatile internal var oneWay = false
+    @Volatile internal var opened = false
+    /** Dernier instant reçu de chaque piste (image et son), en microsecondes. */
+    internal val received = ConcurrentHashMap<Int, Long>()
+
+    /** Jusqu'où il est en mémoire, à compter de cette minute. En pause, le lecteur ne le dit qu'une fois par seconde. */
+    val loadedMs: Long get() = (received.values.minOrNull() ?: 0L) / 1000
+
+    val source: MediaSource = ProgressiveMediaSource.Factory({ ReplayDataSource(http.createDataSource(), this) }, ReplayExtractors(extractors, this))
+        .setLoadErrorHandlingPolicy(ReplayErrors)
+        .createMediaSource(MediaItem.fromUri(url))
 }
 
-private class ReplayDataSource(private val http: DataSource, private val request: ReplayRequest) : DataSource {
+private class ReplayDataSource(private val http: DataSource, private val request: ReplayStream) : DataSource {
     override fun open(dataSpec: DataSpec): Long {
         if (request.oneWay && request.opened) throw ReplayCutException()
         http.open(dataSpec)
@@ -68,7 +80,7 @@ private object InMemoryOnly : SeekMap {
     override fun getSeekPoints(timeUs: Long) = SeekMap.SeekPoints(SeekPoint.START)
 }
 
-private class ReplayTsExtractor(private val ts: Extractor, private val request: ReplayRequest) : Extractor {
+private class ReplayTsExtractor(private val ts: Extractor, private val request: ReplayStream) : Extractor {
     private var source: ExtractorInput? = null
     private var endless: ExtractorInput? = null
 
@@ -78,7 +90,9 @@ private class ReplayTsExtractor(private val ts: Extractor, private val request: 
     override fun init(output: ExtractorOutput) {
         request.oneWay = true // appelé seulement si c'est bien du MPEG-TS
         ts.init(object : ExtractorOutput {
-            override fun track(id: Int, type: Int) = output.track(id, type)
+            override fun track(id: Int, type: Int): TrackOutput = output.track(id, type).let {
+                if (type == C.TRACK_TYPE_VIDEO || type == C.TRACK_TYPE_AUDIO) Watched(it, id, request) else it
+            }
             override fun endTracks() = output.endTracks()
             override fun seekMap(seekMap: SeekMap) = output.seekMap(InMemoryOnly)
         })
@@ -100,7 +114,15 @@ private class ReplayTsExtractor(private val ts: Extractor, private val request: 
     override fun getUnderlyingImplementation(): Extractor = ts.underlyingImplementation
 }
 
-private class ReplayExtractors(private val all: ExtractorsFactory, private val request: ReplayRequest) : ExtractorsFactory {
+/** Note au passage jusqu'où une piste est chargée. */
+private class Watched(output: TrackOutput, private val id: Int, private val request: ReplayStream) : ForwardingTrackOutput(output) {
+    override fun sampleMetadata(timeUs: Long, flags: Int, size: Int, offset: Int, cryptoData: TrackOutput.CryptoData?) {
+        super.sampleMetadata(timeUs, flags, size, offset, cryptoData)
+        if (timeUs > (request.received[id] ?: -1L)) request.received[id] = timeUs
+    }
+}
+
+private class ReplayExtractors(private val all: ExtractorsFactory, private val request: ReplayStream) : ExtractorsFactory {
     private fun adapt(list: Array<Extractor>): Array<Extractor> =
         Array(list.size) { i -> list[i].let { if (it.underlyingImplementation is TsExtractor) ReplayTsExtractor(it, request) else it } }
 
@@ -115,11 +137,4 @@ private object ReplayErrors : DefaultLoadErrorHandlingPolicy() {
         val absent = e is HttpDataSource.InvalidResponseCodeException && (e.responseCode == 404 || e.responseCode == 410)
         return if (e is ReplayCutException || absent) C.TIME_UNSET else super.getRetryDelayMsFor(loadErrorInfo)
     }
-}
-
-fun replaySource(url: String, http: DataSource.Factory, extractors: ExtractorsFactory): MediaSource {
-    val request = ReplayRequest()
-    return ProgressiveMediaSource.Factory({ ReplayDataSource(http.createDataSource(), request) }, ReplayExtractors(extractors, request))
-        .setLoadErrorHandlingPolicy(ReplayErrors)
-        .createMediaSource(MediaItem.fromUri(url))
 }

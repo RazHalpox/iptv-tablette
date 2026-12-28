@@ -160,7 +160,7 @@ class ExoEngine(context: Context, private val userAgent: String, private val opt
     private fun newMedia() {
         lastPtsUs = -1L; deltaSumUs = 0L; deltaCount = 0
         dropped = 0
-        replay = false
+        replay = null
         skipTo = -1L
     }
 
@@ -173,7 +173,8 @@ class ExoEngine(context: Context, private val userAgent: String, private val opt
     }
 
     // ---- Replay : déplacements dans ce qui est en mémoire (voir ReplaySource.kt) ----
-    private var replay = false
+    private var replay: ReplayStream? = null
+    private fun loadedMs(): Long = maxOf(player.bufferedPosition, replay?.loadedMs ?: 0L)
     /** Point le plus loin atteint : au-delà de [PlayerOptions.keepBehindMs] derrière lui, c'est effacé. */
     private var farthest = 0L
     /** Début de minute en train d'être passé, jusqu'ici (-1 : non). */
@@ -189,9 +190,10 @@ class ExoEngine(context: Context, private val userAgent: String, private val opt
     override fun loadReplay(url: String, skipMs: Long) {
         if (released) return
         newMedia()
-        replay = true
         farthest = 0L
-        player.setMediaSource(replaySource(url, PlayerFactory.http(userAgent), PlayerFactory.extractors()))
+        val stream = ReplayStream(url, PlayerFactory.http(userAgent), PlayerFactory.extractors())
+        replay = stream
+        player.setMediaSource(stream.source)
         player.prepare()
         if (skipMs <= 0) {
             player.play()
@@ -210,7 +212,7 @@ class ExoEngine(context: Context, private val userAgent: String, private val opt
         override fun run() {
             val to = skipTo
             if (released || to < 0) return
-            val loaded = player.bufferedPosition
+            val loaded = loadedMs()
             if (player.playbackState == Player.STATE_READY) {
                 val now = android.os.SystemClock.uptimeMillis()
                 if (skipStart == 0L) { skipStart = now; skipLoaded = loaded }
@@ -231,11 +233,11 @@ class ExoEngine(context: Context, private val userAgent: String, private val opt
     }
 
     override fun seekInBuffer(ms: Long): Boolean {
-        if (released || !replay || skipTo >= 0) return false
+        if (released || replay == null || skipTo >= 0) return false
         if (player.playbackState != Player.STATE_READY && player.playbackState != Player.STATE_BUFFERING) return false
         farthest = maxOf(farthest, player.currentPosition)
         val first = (farthest - options.keepBehindMs + 1_000).coerceAtLeast(0)
-        if (ms < first || ms > player.bufferedPosition - 300) return false
+        if (ms < first || ms > loadedMs() - 300) return false
         player.seekTo(ms)
         return true
     }

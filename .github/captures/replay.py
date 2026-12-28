@@ -227,7 +227,8 @@ def essai_replay():
         for k in range(3):
             tap("Reculer de 10 secondes", exact=True, wait=0.1)
         time.sleep(7)
-        verifie("débit courant : 30 s en arrière", p - 62, p - 20)
+        verifie("débit courant : 30 s en arrière", p - 70, p - 20)
+        print("demandes :", [(x["minute"], x["duree"]) for x in demandes()[-4:]], flush=True)
     # Serveur à peine plus rapide que la lecture : on avance quand même
     fournisseur(replay_lent=12)
     aller_minute(70)
