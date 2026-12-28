@@ -705,6 +705,22 @@ def essai_enreg():
     p = bar()
     dit("lecture de l'enregistrement", True, bool(p) and p[1] > 30)
     print("barre :", p, flush=True)
+    # On se déplace dans l'enregistrement : le compteur suit, sans revenir au début
+    sh("input keyevent 127")
+    time.sleep(1)
+    if p and TV:
+        q = bar() or p
+        sh("input keyevent 22")
+        time.sleep(3)
+        r = bar()
+        dit(f"avancer dans l'enregistrement : {q[0]} s puis {r and r[0]} s", True, bool(r) and q[0] + 7 <= r[0] <= q[0] + 14)
+    elif p:
+        show_controls()
+        seek(0.6)
+        time.sleep(3)
+        show_controls()
+        r = bar()
+        dit(f"avancer dans l'enregistrement : {p[0]} s puis {r and r[0]} s sur {p[1]} s", True, bool(r) and abs(r[0] - 0.6 * p[1]) < 6)
     quitter_lecteur()
     # Enregistrements prévus et rappel, appli en arrière-plan : HLS, HLS chiffré, connexion coupée toutes les 20 s
     base = dict(l[0], fichier="", taille=0, commence=0, termine=0, note="", rep="NEVER", etat="PLANNED")
