@@ -48,6 +48,8 @@ interface Engine {
     /** [lift] : hauteur occupée par les commandes en bas de l'écran (part de la hauteur) ; les sous-titres passent au-dessus. */
     fun configureView(view: View, resizeIdx: Int, style: SubtitleStyle, lift: Float = 0f)
     fun load(url: String, startMs: Long)
+    /** Le flux a une image, mais cet appareil ne sait pas la décoder avec ce lecteur : écran noir, avec le son. */
+    val pictureUnreadable: Boolean get() = false
     /** Replay : [url] le donne d'un trait, à partir d'une minute. [skipMs] : début de cette minute à passer, si [canSkip]. */
     fun loadReplay(url: String, skipMs: Long) = load(url, 0L)
     /** Replay : vaut-il la peine d'attendre un peu pour passer les [ms] premières millisecondes de la minute demandée ? */
@@ -175,6 +177,9 @@ class ExoEngine(context: Context, private val userAgent: String, private val opt
     }
 
     // ---- Replay : déplacements dans ce qui est en mémoire (voir ReplaySource.kt) ----
+    override val pictureUnreadable: Boolean
+        get() = player.currentTracks.let { it.containsType(C.TRACK_TYPE_VIDEO) && !it.isTypeSupported(C.TRACK_TYPE_VIDEO, /* allowExceedsCapabilities = */ true) }
+
     private var replay: ReplayStream? = null
     private fun loadedMs(): Long = maxOf(player.bufferedPosition, replay?.loadedMs ?: 0L)
     /** Point le plus loin atteint : au-delà de [PlayerOptions.keepBehindMs] derrière lui, c'est effacé. */

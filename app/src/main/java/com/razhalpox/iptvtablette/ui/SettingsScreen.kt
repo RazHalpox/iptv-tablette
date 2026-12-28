@@ -253,6 +253,12 @@ private fun SetSwitch(title: String, subtitle: String?, checked: Boolean, onChan
 
 @Composable
 private fun SetChoice(title: String, subtitle: String?, options: List<String>, selected: Int, onSelect: (Int) -> Unit) {
+    SetFrame(title, subtitle) { ChoiceBar(options, selected, onSelect) }
+}
+
+/** Cadre d'un réglage : titre, explication, puis les choix. */
+@Composable
+private fun SetFrame(title: String, subtitle: String?, choices: @Composable () -> Unit) {
     Column(
         Modifier
             .fillMaxWidth()
@@ -263,7 +269,7 @@ private fun SetChoice(title: String, subtitle: String?, options: List<String>, s
         Text(title, fontSize = 18.sp, lineHeight = 24.sp, fontWeight = FontWeight.SemiBold, color = Color.White)
         if (subtitle != null) Text(subtitle, color = Color(0xFFC9D1DC), fontSize = 14.sp, lineHeight = 20.sp, modifier = Modifier.padding(top = 2.dp))
         Spacer(Modifier.height(12.dp))
-        ChoiceBar(options, selected, onSelect)
+        choices()
     }
 }
 
@@ -851,7 +857,16 @@ private fun RemoteSettings(vm: AppViewModel) {
 
 @Composable
 private fun SeekStepChoice(vm: AppViewModel, title: String, subtitle: String) {
-    SetChoice(title, subtitle, SEEK_STEPS.map { seekStepLabel(it) }, SEEK_STEPS.indexOf(vm.seekStepSeconds).coerceAtLeast(0)) { vm.setSeekStepPref(SEEK_STEPS[it]) }
+    SetFrame(title, subtitle) {
+        // Les secondes, puis les minutes
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            SEEK_STEPS.partition { it < 60 }.toList().forEach { steps ->
+                androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    steps.forEach { NxChip(seekStepLabel(it), { vm.setSeekStepPref(it) }, filled = it == vm.seekStepSeconds) }
+                }
+            }
+        }
+    }
 }
 
 /** Tablette et téléphone : gestes sur l'image. */

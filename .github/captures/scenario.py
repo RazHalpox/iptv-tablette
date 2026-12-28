@@ -1565,15 +1565,7 @@ def sauts():
     print("enregistré :", sh(f"run-as {PKG} grep saut_s shared_prefs/reglages.xml").strip(), flush=True)
     # Valeur inconnue : le choix juste au-dessus
     reglage('<int name="saut_s" value="35" />')
-    if MODE == "tele":
-        rail("Réglages", wait=2)
-    else:
-        rubric("Réglages", MODE == "telephone", wait=2)
-    shot("sauts_reglages", 0)
-    for nom in ("Télécommande", "Commandes tactiles", "Commandes"):
-        if find(nom):
-            (go(nom, ok=True, wait=1.5) if MODE == "tele" else tap(nom, wait=1.5))
-            break
+    reglages("Commandes")
     shot("sauts_reglages_commandes", 0)
     ouvrir_serie("essai des fins", "Amis pour la vie")
     pause()

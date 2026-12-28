@@ -27,7 +27,7 @@ def infos_lecteur():
     else:
         show_controls()
         tap("Infos techniques", exact=True, wait=1.5)
-    t = " / ".join(x.replace("\n", " / ") for x in textes() if "Décodeur" in x or "Images perdues" in x)
+    t = " / ".join(x.replace("\n", " / ") for x in textes() if "Images perdues" in x or x == "VLC")
     if TV:
         key("back", wait=1)
     return t[:260]
@@ -41,8 +41,7 @@ def chaines_qui_bougent(titre, sortes):
             key("right")
         if not find("Une FHD"):
             choisir("Toutes les chaînes", wait=1.5) if find("Toutes les chaînes") else None
-        t = time.time()
-        lancer("Une FHD", wait=9)
+        lancer("Une FHD", wait=12 if SORTES[k] == "MPEG-2" else 9)
         bouge, d = image_bouge()
         if SORTES[k] == "radio":
             sh("input keyevent 126")
@@ -50,15 +49,19 @@ def chaines_qui_bougent(titre, sortes):
         else:
             dit(f"{titre}, {SORTES[k]} : l'image bouge {d}", True, bouge)
         shot("im_" + slug(titre) + f"_{k}", 0)
-        print("infos :", infos_lecteur(), flush=True)
+        t = infos_lecteur()
+        print("infos :", t, flush=True)
+        if SORTES[k] == "MPEG-2" and "tabl" in MODE:  # cette tablette n'a pas de décodeur pour lui : VLC prend le relais
+            dit(f"{titre}, MPEG-2 sans décodeur", True, "VLC" in t)
         quitter_lecteur()
         time.sleep(1)
     fournisseur(flux=0)
 
 
 def essai_image():
-    chaines_qui_bougent("puce de l'appareil", range(6))
-    relancer(image_logicielle=True)
+    # MPEG-2 en dernier : si VLC a pris le relais, l'appli s'en souvient pour cette chaîne
+    chaines_qui_bougent("puce de l'appareil", (0, 1, 2, 3, 5, 4))
+    relancer(image_logicielle=True, chaines_vlc=None)
     chaines_qui_bougent("décodeur logiciel", range(4))
     dit("plantage", False, crashed())
 

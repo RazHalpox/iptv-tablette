@@ -12,7 +12,7 @@ def encoder(nom, *codec, image=True):
 
 
 def sans_separateurs(source, cible):
-    """ffmpeg en met toujours : ils deviennent ici des unités sans effet, que les lecteurs ignorent."""
+    """ffmpeg en met toujours : ils deviennent ici des zéros, permis avant chaque unité."""
     b = bytearray(open(source, "rb").read())
     for k in range(0, len(b), 188):
         avec = b[k + 3] >> 4 & 3
@@ -23,7 +23,7 @@ def sans_separateurs(source, cible):
             continue
         i += 9 + b[i + 8]
         if b[i:i + 5] == b"\0\0\0\1\x09":
-            b[i + 4] = 0x0C
+            b[i + 3] = b[i + 4] = b[i + 5] = 0
     open(cible, "wb").write(b)
 
 

@@ -379,6 +379,17 @@ fun PlayerScreen(vm: AppViewModel, request: PlayRequest) {
             ((!switched && channel.url.isEmpty()) || (autoEngine && !useVlc && !triedVlc && !vm.vlcBlockedFor(channel)))
     )
 
+    /** En automatique, passe cette chaîne à VLC (une seule fois). Renvoie faux si ce n'est pas possible. */
+    fun tryVlc(why: String): Boolean {
+        if (channel == null || !autoEngine || useVlc || triedVlc || vm.vlcBlockedFor(channel)) return false
+        triedVlc = true
+        switched = false
+        useAlt = vm.prefersAltFormat(channel)
+        useVlc = true
+        infoToast = why
+        return true
+    }
+
     fun playNext() {
         val n = nextEp ?: return
         if (nextLaunched) return
@@ -765,7 +776,12 @@ fun PlayerScreen(vm: AppViewModel, request: PlayRequest) {
         cb.onPlayingChanged = { isPlaying = it }
         cb.onBuffering = { buffering = it }
         cb.onTooSlow = { ms -> if (replay != null) jumpReplay(replay, replayBase + ms, exact = false) }
-        cb.onReady = {
+        cb.onReady = ready@{
+            // Écran noir avec le son : un MPEG-2 ou un HEVC que l'appareil ne sait pas décoder
+            if (!readySeen && engine.pictureUnreadable) {
+                if (tryVlc("Cet appareil ne lit pas l'image avec ExoPlayer : essai avec VLC…")) return@ready
+                infoToast = "Cet appareil ne lit pas l'image avec ExoPlayer. Essaie VLC : bouton « EXO » en bas."
+            }
             errorText = null
             retries = 0
             readySeen = true
@@ -892,13 +908,7 @@ fun PlayerScreen(vm: AppViewModel, request: PlayRequest) {
                 if (!switched && channel.url.isEmpty()) {
                     switched = true
                     useAlt = !useAlt
-                } else if (autoEngine && !useVlc && !triedVlc && !vm.vlcBlockedFor(channel)) {
-                    triedVlc = true
-                    switched = false
-                    useAlt = vm.prefersAltFormat(channel)
-                    useVlc = true
-                    infoToast = "Pas d'image avec ExoPlayer : essai avec VLC…"
-                } else {
+                } else if (!tryVlc("Pas d'image avec ExoPlayer : essai avec VLC…")) {
                     engine.stopStream()
                     buffering = false
                     errorFinal = true
@@ -1841,7 +1851,8 @@ private fun SeekButton(seconds: Int, forward: Boolean, onClick: () -> Unit) {
         )
         Text(
             (if (minutes) seconds / 60 else seconds).toString(), color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold,
-            modifier = Modifier.offset(y = up).padding(top = 4.dp),
+            // Un peu plus bas que le milieu : la pointe de la flèche touchait le chiffre
+            modifier = Modifier.offset(y = up + 4.dp),
         )
         if (minutes) {
             Text(
