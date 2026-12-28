@@ -86,7 +86,7 @@ def aller_minute(minute, lecture=True):
         time.sleep(1)
         b = bar()
         if b:
-            sh(f"input tap {int(b[2] + 42 + (b[3] - b[2] - 84) * minute * 60 / MATCH)} {b[4]}")
+            sh(f"input tap {int(b[2] + (b[3] - b[2]) * minute * 60 / MATCH)} {b[4]}")
 
 
 def bouton_lecteur(nom, wait):
