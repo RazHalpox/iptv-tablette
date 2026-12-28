@@ -148,8 +148,9 @@ def essai_sauts(nom, saut_, attente, *suite, action=None, duree=0.0, demande=Tru
     planche(slug(nom), vues, a, b)
     ecran_entier(slug(nom), (a + b) // 2)
     dit(f"{moteur}, {nom} : de {hms(p)} à {hms(q)} (saut de {saut_} s)", True, saut_ - marge <= q - p <= saut_ + ecoule + marge)
+    # (tablette simulée : le film de l'écran s'arrête parfois avant la reprise ; la position dit alors si la lecture est repartie)
     voulu = (duree_appuis(suite) if suite else duree) + attente
-    dit(f"{moteur}, {nom} : image arrêtée {s} s (voulu {voulu:.1f} s, et le temps de charger), puis elle repart", True, voulu - 0.4 <= s <= voulu + 3 and repart)
+    dit(f"{moteur}, {nom} : image arrêtée {s} s (voulu {voulu:.1f} s, et le temps de charger), puis elle repart", True, voulu - 0.4 <= s <= voulu + 3 and (repart or q - p > saut_ + 1))
     if demande:  # (VLC fait plusieurs demandes pour un même saut)
         dit(f"{moteur}, {nom} : demandé au fournisseur {neuves[:6]} s après le dernier appui (voulu {attente} s)", True,
             bool(neuves) and attente - 0.45 <= min(neuves) <= attente + 1.6 and (len(neuves) <= 2 or moteur == "VLC"))
