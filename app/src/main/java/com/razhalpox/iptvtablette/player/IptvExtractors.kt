@@ -30,13 +30,15 @@ class IptvExtractors : ExtractorsFactory {
         .setTsExtractorFlags(tsFlags)
         .setConstantBitrateSeekingEnabled(true)
 
-    override fun createExtractors(): Array<Extractor> = pair(delimited.createExtractors(), searched.createExtractors())
+    override fun createExtractors(): Array<Extractor> = withChoice(delimited.createExtractors())
 
     override fun createExtractors(uri: Uri, responseHeaders: Map<String, List<String>>): Array<Extractor> =
-        pair(delimited.createExtractors(uri, responseHeaders), searched.createExtractors(uri, responseHeaders))
+        withChoice(delimited.createExtractors(uri, responseHeaders))
 
-    private fun pair(a: Array<Extractor>, b: Array<Extractor>): Array<Extractor> =
-        Array(a.size) { i -> if (a[i].underlyingImplementation is TsExtractor) TsChooser(a[i], b[i]) else a[i] }
+    private fun isTs(e: Extractor) = e.underlyingImplementation is TsExtractor
+
+    private fun withChoice(list: Array<Extractor>): Array<Extractor> =
+        Array(list.size) { i -> list[i].let { e -> if (isTs(e)) TsChooser(e) { searched.createExtractors().first(::isTs) } else e } }
 
     override fun setSubtitleParserFactory(subtitleParserFactory: SubtitleParser.Factory): ExtractorsFactory {
         delimited.setSubtitleParserFactory(subtitleParserFactory)
@@ -46,20 +48,20 @@ class IptvExtractors : ExtractorsFactory {
 }
 
 /** Choisit, à la première lecture, l'extracteur qui convient au flux. */
-private class TsChooser(private val delimited: Extractor, private val searched: Extractor) : Extractor {
+private class TsChooser(private val delimited: Extractor, private val searched: () -> Extractor) : Extractor {
     private var chosen: Extractor? = null
     private var output: ExtractorOutput? = null
     private var start: Pair<Long, Long>? = null // position demandée avant le choix
 
-    override fun sniff(input: ExtractorInput): Boolean = searched.sniff(input)
-    override fun getSniffFailureDetails() = searched.sniffFailureDetails
+    override fun sniff(input: ExtractorInput): Boolean = delimited.sniff(input)
+    override fun getSniffFailureDetails() = delimited.sniffFailureDetails
 
     override fun init(output: ExtractorOutput) {
         this.output = output
     }
 
     override fun read(input: ExtractorInput, seekPosition: PositionHolder): Int {
-        val e = chosen ?: (if (picturesAreDelimited(input)) delimited else searched).also { e ->
+        val e = chosen ?: (if (picturesAreDelimited(input)) delimited else searched()).also { e ->
             output?.let { e.init(it) }
             start?.let { (position, timeUs) -> e.seek(position, timeUs) }
             chosen = e
@@ -71,12 +73,9 @@ private class TsChooser(private val delimited: Extractor, private val searched: 
         chosen?.seek(position, timeUs) ?: run { start = position to timeUs }
     }
 
-    override fun release() {
-        delimited.release()
-        searched.release()
-    }
+    override fun release() = (chosen ?: delimited).release()
 
-    override fun getUnderlyingImplementation(): Extractor = (chosen ?: searched).underlyingImplementation
+    override fun getUnderlyingImplementation(): Extractor = (chosen ?: delimited).underlyingImplementation
 }
 
 private const val PACKET = 188
