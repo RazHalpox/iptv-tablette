@@ -808,6 +808,7 @@ def essai_enreg():
         sh("input keyevent 22 22")
         voulu = p and p[0] + 20
     else:
+        descendre_a("Essai HLS")
         choisir("Essai HLS", wait=8)
         show_controls()
         p = bar()
