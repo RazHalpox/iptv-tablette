@@ -69,6 +69,9 @@ SERIES_RAW += [
     {"id": 1396, "name": "Zz essai des fins", "first_air_date": "2008-01-20", "overview": "Minutages inventés.", "vote_average": 5.0},
     {"id": 85937, "name": "Zz vraies fins", "first_air_date": "2019-04-06", "overview": "Minutages des vraies bases.", "vote_average": 5.0},
 ]
+# Séries regardées jusqu'à un épisode au numéro plus ou moins long, seulement pour l'essai du bouton principal
+if "bouton" in os.environ.get("PARTIE", ""):
+    SERIES_RAW += [{"id": 0, "name": f"Zz bouton {k}", "first_air_date": "2021-01-11", "overview": "Un numéro d'épisode à lire en entier.", "vote_average": 5.0} for k in ("court", "moyen", "long")]
 # Première base, saison 1 de la série d'essai (les épisodes absents y sont inconnus)
 FINS_1 = {
     1: {"intro": [{"start_ms": 60000, "end_ms": 120000}], "credits": [{"start_ms": 1290000, "end_ms": None}]},
@@ -230,12 +233,15 @@ def series_info(sid):
     name = r.get("name", "?")
     img = IMG + "w300" + r["backdrop_path"] if r.get("backdrop_path") else ""
     eps = {}
-    for s in range(1, 2 if sid - 7000 >= ESSAI else 4):
+    saisons = {1: range(1, 7)} if sid - 7000 >= ESSAI else {s: range(1, 13) for s in (1, 2, 3)}
+    if name.startswith("Zz bouton"):
+        saisons = {3: range(1, 15), 22: range(1080, 1092)}
+    for s, numeros in saisons.items():
         eps[str(s)] = [{
             "id": str(sid * 1000 + s * 100 + e), "episode_num": e, "season": s, "container_extension": "mkv",
             "title": f"|FR| {name} {s:02d}x{e:02d} - {EP_TITLES[(e - 1) % 12]} (MULTI)",
             "info": {"duration": "00:23:40", "plot": "Le héros découvre un secret bien gardé et doit choisir entre ses amis et sa mission. " * 3, "movie_image": img},
-        } for e in range(1, 7 if sid - 7000 >= ESSAI else 13)]
+        } for e in numeros]
     return {"seasons": [], "info": {
         "name": name, "plot": r.get("overview", ""), "genre": "Animation, Action & Adventure, Science-Fiction & Fantastique", "cast": "",
         "releaseDate": r.get("first_air_date", ""), "rating": str(round(r.get("vote_average", 0), 1)),

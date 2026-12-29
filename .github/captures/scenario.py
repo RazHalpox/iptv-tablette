@@ -23,6 +23,9 @@ PARTS = [x for x in os.environ.get("PARTIE", "").replace(" ", "").split(",") if 
 THEMES = {"theme0": "Cyan", "theme6": "Cosmos", "theme7": "Azur", "theme8": "Miel", "theme9": "Noir violet", "theme10": "Noir bleu"}
 THEME = next((x for x in PARTS if x in THEMES), None)
 PARTS = [x for x in PARTS if x not in THEMES]
+# « texte115 », « texte130 » : les mêmes morceaux avec l'écriture agrandie (même effet que « Taille du texte » dans l'appli)
+TEXTE = next((x for x in PARTS if re.fullmatch(r"texte\d{3}", x)), "texte100")
+PARTS = [x for x in PARTS if x != TEXTE]
 os.makedirs(OUT, exist_ok=True)
 n_shot = 0
 
@@ -195,6 +198,7 @@ def crashed():
 def start():
     sh("settings put secure immersive_mode_confirmations confirmed")
     sh("settings put global window_animation_scale 0")
+    sh(f"settings put system font_scale {int(TEXTE[5:]) / 100}")
     sh(f"am start -n {PKG}/.MainActivity")
     wait_for("Lunar", 40)
     time.sleep(3)
@@ -1615,8 +1619,8 @@ def choix():
     crashed()
 
 
-NOUVEAUTES = {"confort", "chaines", "sauvegarde", "enreg", "multi", "demarrage", "ouverture", "vod", "historique", "replay", "image", "barre", "barre_vlc", "barre_generiques", "barre_replay", "barre_demo"}
-for _f in ("nouveautes.py", "vitesse.py", "ouverture.py", "memoire.py", "vod.py", "replay.py", "image.py", "barre.py"):
+NOUVEAUTES = {"confort", "chaines", "sauvegarde", "enreg", "multi", "demarrage", "ouverture", "vod", "historique", "replay", "image", "barre", "barre_vlc", "barre_generiques", "barre_replay", "barre_demo", "bouton"}
+for _f in ("nouveautes.py", "vitesse.py", "ouverture.py", "memoire.py", "vod.py", "replay.py", "image.py", "barre.py", "bouton.py"):
     exec(compile(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), _f)).read(), _f, "exec"))
 
 adb("wait-for-device")

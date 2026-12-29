@@ -1,9 +1,17 @@
 package com.razhalpox.iptvtablette.ui
 
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.composed
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
@@ -24,17 +32,29 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.layout
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.collectLatest
 import kotlin.math.pow
 
 // ======================= Effets de la charte « Cyan Premium » =======================
@@ -123,6 +143,74 @@ internal fun Modifier.pillClickable(onClick: () -> Unit): Modifier = composed {
     )
 }
 
+/** Un texte trop long pour son bouton rétrécit jusqu'à cette part de sa taille ; au-delà, il défile. */
+private const val TEXT_MIN_FIT = 0.9f
+
+/**
+ * Texte d'un bouton, sur une ligne, qu'on peut toujours lire jusqu'au bout. S'il dépasse de peu, il rétrécit à peine pour
+ * tenir ; sinon il glisse jusqu'à la fin, s'y arrête le temps de la lire, puis revient. Tant que [moving] est faux (bouton
+ * pas sélectionné à la télécommande), il ne bouge pas et finit par « … ».
+ */
+@Composable
+private fun ButtonText(text: String, color: Color, fontSize: TextUnit, fontWeight: FontWeight, moving: () -> Boolean) {
+    var hidden by remember { mutableIntStateOf(0) } // largeur cachée d'un texte qui défile, en pixels
+    val shift = remember { Animatable(0f) }
+    val speed = with(LocalDensity.current) { 40.dp.toPx() } // par seconde
+    LaunchedEffect(text, speed) {
+        snapshotFlow { hidden }.collectLatest { h ->
+            shift.snapTo(0f)
+            val slide = tween<Float>((h * 1000 / speed).toInt())
+            while (h > 0) {
+                delay(1_500)
+                shift.animateTo(h.toFloat(), slide)
+                delay(2_500)
+                shift.animateTo(0f, slide)
+            }
+        }
+    }
+    Text(
+        text, color = color, fontSize = fontSize, fontWeight = fontWeight, maxLines = 1, overflow = TextOverflow.Ellipsis,
+        modifier = Modifier
+            .graphicsLayer {
+                clip = hidden > 0
+                compositingStrategy = if (hidden > 0) CompositingStrategy.Offscreen else CompositingStrategy.Auto
+            }
+            .drawWithContent {
+                drawContent()
+                if (hidden > 0) fadeText(shift.value, hidden - shift.value)
+            }
+            .layout { m, c ->
+                val full = m.maxIntrinsicWidth(c.maxHeight)
+                val fit = if (full > c.maxWidth) c.maxWidth.toFloat() / full else 1f
+                val slides = fit < TEXT_MIN_FIT && moving()
+                hidden = if (slides) full - c.maxWidth else 0
+                if (slides || fit in TEXT_MIN_FIT..<1f) {
+                    val p = m.measure(c.copy(minWidth = 0, maxWidth = full))
+                    layout(c.maxWidth, p.height) {
+                        p.placeWithLayer(0, 0) {
+                            if (slides) translationX = -shift.value else {
+                                scaleX = fit
+                                scaleY = fit
+                                transformOrigin = TransformOrigin(0f, 0.5f)
+                            }
+                        }
+                    }
+                } else {
+                    val p = m.measure(c)
+                    layout(p.width, p.height) { p.place(0, 0) }
+                }
+            },
+    )
+}
+
+/** Efface en douceur les bords d'un texte qui défile, là où il en reste à lire : [before] pixels cachés à gauche, [after] à droite. */
+private fun DrawScope.fadeText(before: Float, after: Float) {
+    val edge = 18.dp.toPx()
+    val w = (edge / size.width).coerceAtMost(0.5f)
+    fun side(hidden: Float) = Color.Black.copy(alpha = 1f - (hidden / edge).coerceAtMost(1f))
+    drawRect(Brush.horizontalGradient(0f to side(before), w to Color.Black, 1f - w to Color.Black, 1f to side(after)), blendMode = BlendMode.DstIn)
+}
+
 /** Bouton principal (Lecture) : dégradé bleu électrique → cyan lumineux. */
 @Composable
 fun PrimaryButton(
@@ -133,6 +221,8 @@ fun PrimaryButton(
     height: Dp = 54.dp,
 ) {
     val shape = RoundedCornerShape(height / 2)
+    val tv = LocalIsTv.current
+    var selected by remember { mutableStateOf(false) }
     Row(
         modifier
             .height(height)
@@ -140,6 +230,7 @@ fun PrimaryButton(
             .focusRing(height / 2)
             .clip(shape)
             .background(PlayBrush)
+            .onFocusChanged { selected = it.isFocused }
             .pillClickable(onClick)
             .padding(horizontal = if (height < 52.dp) 20.dp else 28.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -150,10 +241,7 @@ fun PrimaryButton(
             Icon(icon, contentDescription = null, tint = P.onPlay, modifier = Modifier.size(26.dp))
             Spacer(Modifier.width(8.dp))
         }
-        Text(
-            text, color = P.onPlay, fontSize = if (height < 52.dp) 17.sp else 18.sp, fontWeight = FontWeight.SemiBold,
-            maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
-        )
+        ButtonText(text, P.onPlay, if (height < 52.dp) 17.sp else 18.sp, FontWeight.SemiBold) { !tv || selected }
     }
 }
 
@@ -176,6 +264,8 @@ fun GhostButton(
 ) {
     val shape = RoundedCornerShape(height / 2)
     val fg = if (accent) AccentBright else TextMain
+    val tv = LocalIsTv.current
+    var selected by remember { mutableStateOf(false) }
     Row(
         modifier
             .height(height)
@@ -183,6 +273,7 @@ fun GhostButton(
             .clip(shape)
             .background(if (accent) Accent.copy(alpha = 0.06f) else Color.White.copy(alpha = 0.08f))
             .border(if (accent) 1.5.dp else 1.dp, if (accent) AccentBright.copy(alpha = 0.8f) else Color.White.copy(alpha = 0.22f), shape)
+            .onFocusChanged { selected = it.isFocused }
             .pillClickable(onClick)
             .padding(horizontal = if (height < 46.dp) 15.dp else 24.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -192,10 +283,7 @@ fun GhostButton(
             Icon(icon, contentDescription = null, tint = fg, modifier = Modifier.size(if (height < 46.dp) 20.dp else 24.dp))
             Spacer(Modifier.width(if (height < 46.dp) 7.dp else 10.dp))
         }
-        Text(
-            text, color = fg, fontSize = if (height < 46.dp) 15.sp else 17.sp, fontWeight = FontWeight.Medium,
-            maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
-        )
+        ButtonText(text, fg, if (height < 46.dp) 15.sp else 17.sp, FontWeight.Medium) { !tv || selected }
     }
 }
 
@@ -229,7 +317,7 @@ fun NxChip(
         contentAlignment = Alignment.Center,
     ) {
         Text(
-            label, fontSize = 15.sp, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+            label, fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
             color = when {
                 filled -> Color.White
                 outlinedAccent -> AccentBright

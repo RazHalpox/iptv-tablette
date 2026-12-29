@@ -94,6 +94,8 @@ jobs:
           # Archive d'une chaîne, seulement pour l'essai des replays (une minute et demie de préparation)
           case "$PARTIE" in *replay*) python3 "$GITHUB_WORKSPACE/.github/captures/archive.py";; esac
           case "$PARTIE" in *image*) python3 "$GITHUB_WORKSPACE/.github/captures/flux.py";; esac
+          # Lecture du texte des boutons sur les photos
+          case "$PARTIE" in *bouton*) sudo apt-get install -y -qq tesseract-ocr tesseract-ocr-fra > /dev/null;; esac
           # Film de 2 h 09 (cinq fois le même morceau), seulement pour l'essai de la barre de lecture
           case "$PARTIE" in *barre*)
             case "$PARTIE" in
