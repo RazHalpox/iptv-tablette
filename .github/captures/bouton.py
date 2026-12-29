@@ -124,7 +124,7 @@ def essai_bouton():
                 s = selected()
                 dit(cas + " : sélectionné en arrivant", True, bool(s) and any(s[1][0] <= b[0] and b[2] <= s[1][2] and s[1][1] <= b[1] and b[3] <= s[1][3] for b in find(texte, True)))
             attendu = ATTENDU[k][1 if PHONE else 0][i]
-            dit(cas, attendu, comportement(cas, f"{k}_{round(taille * 100)}", texte))
+            dit(cas, attendu, comportement(cas, f"{k}_{round(taille * 100)}", texte, 16 if attendu == "défile" else 8))  # un aller-retour entier
             if TV:  # une autre case sélectionnée : plus rien ne bouge
                 key("down", wait=1)
                 r = comportement(cas + ", pas sélectionné", f"{k}_{round(taille * 100)}_repos", texte, 5)
