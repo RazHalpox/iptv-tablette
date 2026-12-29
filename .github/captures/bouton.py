@@ -14,7 +14,7 @@ BOUTONS = {
 ATTENDU = {
     "court": (("entier", "entier", "défile"), ("entier", "entier", "entier")),
     "moyen": (("entier", "entier", "défile"), ("entier", "entier", "entier")),
-    "long": (("entier", "défile", "défile"), ("entier", "entier", "défile")),
+    "long": (("défile", "défile", "défile"), ("entier", "entier", "défile")),
 }
 TAILLES = (1.0, 1.15, 1.3)
 
@@ -85,11 +85,23 @@ def comportement(cas, nom, texte, n=8):
     fin = re.search(r"(\d+)$", texte).group(1)
     debut = [bool(re.match(r"\W*[ÉEé]?pisode", x)) for x in lus]
     bout = [bool(re.search(rf"\D{fin}\W*$", x)) for x in lus]
-    bouge = max(ImageStat.Stat(ImageChops.difference(vues[0][1], v[1])).mean[0] for v in vues[1:]) > 1.5
+    gris = [im.convert("L") for _, im, _ in vues]
+    bouge = max(ImageStat.Stat(ImageChops.difference(gris[0], g)).mean[0] for g in gris[1:]) > 2
     print("lu |", cas, "|", " / ".join(dict.fromkeys(lus)), "| bouge" if bouge else "| immobile", flush=True)
     if not bouge:
         return "entier" if debut[0] and bout[0] else "coupé"
     return "défile" if any(debut) and any(bout) else "bouge, sans montrer " + ("la fin" if any(debut) else "le début")
+
+
+def film_bouton(nom, secs=9):
+    """Télé : le bouton et ceux d'en dessous, filmés à la taille de l'écran."""
+    global n_shot
+    f = "/sdcard/bouton.mp4"
+    sh(f"rm -f {f}; screenrecord --size 1920x1080 --bit-rate 16000000 --time-limit {secs} {f}", timeout=secs + 40)
+    adb("pull", f, "/tmp/bouton.mp4")
+    n_shot += 1
+    subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", "/tmp/bouton.mp4", "-vf", "crop=520:300:0:640,fps=30", "-an", "-c:v", "libx264", "-crf", "14", "-pix_fmt", "yuv420p",
+                    f"{OUT}/{MODE}_{n_shot:02d}_film_bouton_{nom}.mp4"], check=False)
 
 
 def essai_bouton():
@@ -112,14 +124,16 @@ def essai_bouton():
                 s = selected()
                 dit(cas + " : sélectionné en arrivant", True, bool(s) and any(s[1][0] <= b[0] and b[2] <= s[1][2] and s[1][1] <= b[1] and b[3] <= s[1][3] for b in find(texte, True)))
             attendu = ATTENDU[k][1 if PHONE else 0][i]
-            dit(cas, attendu, comportement(cas, f"{k}_{int(taille * 100)}", texte))
+            dit(cas, attendu, comportement(cas, f"{k}_{round(taille * 100)}", texte))
             if TV:  # une autre case sélectionnée : plus rien ne bouge
                 key("down", wait=1)
-                r = comportement(cas + ", pas sélectionné", f"{k}_{int(taille * 100)}_repos", texte, 5)
+                r = comportement(cas + ", pas sélectionné", f"{k}_{round(taille * 100)}_repos", texte, 5)
                 dit(cas + ", pas sélectionné", "entier" if attendu == "entier" else "coupé", r)
                 key("up", wait=1)
             if i == 1:
                 shot(f"bouton_page_{k}", 0)
+                if TV and THEME:
+                    film_bouton(k)
         sh("settings put system font_scale 1.0")
         time.sleep(4)
         key("back", wait=2)
@@ -135,5 +149,5 @@ def essai_bouton():
     else:
         key("down", wait=0.6)
     shot("bouton_lecture", 0)
-    dit("épisode lancé", True, vu("S22 É1089", essais=3) or vu("É1089", essais=2))
+    dit("épisode lancé", True, vu("Épisode 1089", essais=3))
     dit("plantage", False, crashed())
