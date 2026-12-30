@@ -62,12 +62,25 @@ internal class ImageVlc : View() {
     @Volatile var recues = 0L
         private set
 
+    /** Vraie taille de la vidéo (largeur, hauteur) si le fichier la donne. */
+    @Volatile var tailleAnnoncee: () -> Pair<Int, Int>? = { null }
+
+    /**
+     * Les vidéos sont codées par blocs : VLC annonce 738 lignes pour une image qui en a 720, et l'étirerait pour les remplir.
+     * On lui redemande la vraie taille : celle du fichier, sinon le format de télévision le plus proche.
+     */
+    private fun vraieTaille(l: Int, h: Int): Pair<Int, Int> {
+        tailleAnnoncee()?.let { (a, b) -> if (a in l - 63..l && b in h - 63..h) return a to b }
+        fun blocs(x: Int, b: Int) = (x + b - 1) / b * b
+        return l to (LIGNES.firstOrNull { x -> h - x in 0..34 && (h - blocs(x, 32) in 0..2 || h - blocs(x, 16) in 0..2) } ?: h)
+    }
+
     // Gardés ici : VLC les appelle tant que le lecteur existe, ils ne doivent pas être effacés de la mémoire
     val debut = LibVlc.DebutImage { _, format, largeur, haut, lignes, colonnes ->
-        // Les vidéos sont codées par blocs : 1080 lignes deviennent 1088, dont 8 vides
-        val h = when (haut.value) { 1088 -> 1080; 544 -> 540; 2176 -> 2160; 368 -> 360; else -> haut.value }
+        val (l, h) = vraieTaille(largeur.value, haut.value)
+        largeur.value = l
         haut.value = h
-        val m = Memoire(largeur.value, h)
+        val m = Memoire(l, h)
         format.write(0, "RV32".toByteArray(), 0, 4)
         lignes.setInt(0, m.ligne)
         colonnes.setInt(0, m.lignes)
@@ -131,5 +144,7 @@ internal class ImageVlc : View() {
 
     private companion object {
         val PINCEAU = Paint()
+        /** Hauteurs d'image habituelles, les plus courantes d'abord. */
+        val LIGNES = intArrayOf(1080, 720, 2160, 576, 540, 480, 360, 1440, 800, 404, 352, 288, 270, 240)
     }
 }

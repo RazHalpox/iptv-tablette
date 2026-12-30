@@ -36,6 +36,7 @@ class VlcEngine(
     private val image = ImageVlc()
     private var vlcInstance: Pointer? = null
     private var mp: Pointer? = null
+    @Volatile private var media: Pointer? = null
     private val fil = Executors.newSingleThreadExecutor { r -> Thread(r, "vlc").apply { isDaemon = true } }
     @Volatile private var released = false
     override var paused = false
@@ -55,7 +56,9 @@ class VlcEngine(
     @Volatile private var texteActif = -1
     @Volatile private var infos = Infos()
 
-    private class Infos(val video: String = "", val codec: String = "", val pixels: Float = 1f, val canaux: Map<Int, Int> = emptyMap())
+    private class Infos(
+        val video: String = "", val codec: String = "", val pixels: Float = 1f, val canaux: Map<Int, Int> = emptyMap(), val taille: Pair<Int, Int>? = null,
+    )
 
     private val evenements = LibVlc.Evenement { ev, _ -> recu(ev.getInt(0), ev) }
     private val suivreVolume: () -> Unit = { appliquerVolume() }
@@ -71,6 +74,7 @@ class VlcEngine(
             if (style.bold) add("--freetype-bold")
         }
         Volume.suivre(suivreVolume)
+        image.tailleAnnoncee = { lib?.let { l -> media?.let { m -> lireInfos(l, m).taille } } }
         Appli.moteur = this
         faire {
             val l = lib ?: return@faire
@@ -179,7 +183,8 @@ class VlcEngine(
             }
             options.forEach { l.libvlc_media_add_option(m, it) }
             l.libvlc_media_player_set_media(p, m)
-            l.libvlc_media_release(m)
+            media?.let { l.libvlc_media_release(it) }
+            media = m // gardé jusqu'à la vidéo suivante : sa vraie taille y est demandée au moment de l'afficher
             l.libvlc_media_player_play(p)
         }
     }
@@ -223,7 +228,7 @@ class VlcEngine(
     // ---------- Pistes ----------
 
     private fun relirePistes() = vlc { l, p ->
-        infos = lireInfos(l, p)
+        infos = media?.let { lireInfos(l, it) } ?: Infos()
         image.pixels = infos.pixels
         fun liste(tete: Pointer?, actif: Int, texte: Boolean): List<TrackItem> {
             val out = ArrayList<TrackItem>()
@@ -243,8 +248,7 @@ class VlcEngine(
         dire { callbacks.onTracksChanged() }
     }
 
-    private fun lireInfos(l: LibVlc, p: Pointer): Infos {
-        val m = l.libvlc_media_player_get_media(p) ?: return Infos()
+    private fun lireInfos(l: LibVlc, m: Pointer): Infos {
         val ref = PointerByReference()
         val n = l.libvlc_media_tracks_get(m, ref)
         var r = Infos()
@@ -253,6 +257,7 @@ class VlcEngine(
             var video = ""
             var codec = ""
             var pixels = 1f
+            var taille: Pair<Int, Int>? = null
             for (t in ref.value.getPointerArray(0, n)) {
                 val details = t.getPointer(24) ?: continue
                 when (t.getInt(12)) {
@@ -266,15 +271,15 @@ class VlcEngine(
                         val fn = details.getInt(16)
                         val fd = details.getInt(20)
                         codec = nom
+                        if (la > 0 && h > 0) taille = la to h
                         if (sn > 0 && sd > 0) pixels = sn.toFloat() / sd
                         video = (if (la > 0) "$la×$h · " else "") + nom + if (fn > 0 && fd > 0) " · ${(fn.toFloat() / fd).roundToInt()} i/s" else ""
                     }
                 }
             }
-            r = Infos(video, codec, pixels.takeIf { it in 0.3f..3f } ?: 1f, canaux)
+            r = Infos(video, codec, pixels.takeIf { it in 0.3f..3f } ?: 1f, canaux, taille)
             l.libvlc_media_tracks_release(ref.value, n)
         }
-        l.libvlc_media_release(m)
         return r
     }
 
@@ -319,14 +324,15 @@ class VlcEngine(
     private class Mesures(val debit: Int, val affichees: Long, val perdues: Long, val abimes: Int, val coupures: Int)
     @Volatile private var mesures: Mesures? = null
 
-    private fun mesurer() = vlc { l, p ->
-        val m = l.libvlc_media_player_get_media(p) ?: return@vlc
+    private fun mesurer() = vlc { l, _ ->
+        val m = media ?: return@vlc
+        // Une chaîne en direct ne donne la taille et le format de l'image qu'après quelques secondes
+        if (infos.taille == null) lireInfos(l, m).let { if (it.taille != null) { infos = it; image.pixels = it.pixels } }
         val s = Memory(64)
         if (l.libvlc_media_get_stats(m, s) != 0) {
             // Structure libvlc_media_stats_t : débit (4), paquets abîmés (16), coupures (20), images affichées (32) et perdues (36)
             mesures = Mesures((s.getFloat(4) * 8000f).toInt(), s.getInt(32).toLong(), s.getInt(36).toLong(), s.getInt(16), s.getInt(20))
         }
-        l.libvlc_media_release(m)
     }
 
     override fun techInfo(): String {
@@ -364,6 +370,8 @@ class VlcEngine(
                 for (t in SUIVIS) l.libvlc_event_detach(em, t, evenements, null)
                 l.libvlc_media_player_stop(p)
                 l.libvlc_media_player_release(p)
+                media?.let { l.libvlc_media_release(it) }
+                media = null
             }
         }
         fil.shutdown()
