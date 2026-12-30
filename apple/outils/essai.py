@@ -49,6 +49,9 @@ t.start()
 for ligne in p.stdout:
     ligne = ligne.rstrip()
     print(ligne, flush=True)
+    if sorte == "mac" and "@@etape enregistrer" in ligne:  # le Mac ne doit pas s'endormir pendant un enregistrement
+        time.sleep(5)
+        print("   éveil :", subprocess.run(["pgrep", "-fl", "caffeinate"], capture_output=True, text=True).stdout.strip() or "NON", flush=True)
     if "@@photo " in ligne:
         photo(ligne.split("@@photo ", 1)[1].strip())
     if "@@fin" in ligne:

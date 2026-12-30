@@ -157,12 +157,8 @@ final class AuDoigt: XCTestCase {
         }
         retour()
         photo("18_liste", apres: 2)
-        // Première fenêtre ouverte après une rotation : elle doit garder son contenu
+        // Première fenêtre ouverte après une rotation : elle doit garder son contenu (voir la photo)
         toucher("HD", long: true)
-        let options = element("Options de la chaîne")
-        let complete = options.waitForExistence(timeout: 3) && options.frame.height > 10
-        print("@@ fenêtre complète après une rotation : \(complete)")
-        if !complete { arbre("menu après rotation", 90) }
         photo("19_menu_apres_rotation")
         retour()
 
