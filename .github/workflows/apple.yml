@@ -103,7 +103,13 @@ jobs:
           LUNAR_DOSSIER: /tmp/lunar
         run: |
           system_profiler SPDisplaysDataType | grep -iE "resolution|chipset" || true
-          python3 outils/essai.py mac /tmp/photos "$(cat outils/parcours.txt)" -- "$PWD/lunar/build/compose/binaries/main/app/Lunar TV.app/Contents/MacOS/Lunar TV" || true
+          APPLI="$PWD/lunar/build/compose/binaries/main/app/Lunar TV.app"
+          python3 outils/essai.py mac /tmp/photos "$(cat outils/parcours.txt)" -- bash outils/ouvrir_mac.sh "$APPLI" || true
+          pkill -f "Lunar TV.app/Contents/MacOS" || true; sleep 3
+          LUNAR_VLC_JOURNAL=1 python3 outils/essai.py mac /tmp/photos "$(cat outils/parcours_reglages.txt)" -- bash outils/ouvrir_mac.sh "$APPLI" > /tmp/reglages.log || true
+          grep "@@\|photo" /tmp/reglages.log
+          echo "--- sous-titres dans le journal de VLC"
+          grep -iE "freetype|subsdec|text renderer|spu |font|cvpx|videotoolbox|using video|error" /tmp/reglages.log | sort | uniq -c | sort -rn | head -60
       - name: Photos
         if: always()
         run: bash apple/outils/photos.sh /tmp/photos 1300

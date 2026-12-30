@@ -1,5 +1,8 @@
 package com.razhalpox.iptvtablette.apple
 
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.setValue
 import com.razhalpox.iptvtablette.data.PlaylistConfig
 import com.razhalpox.iptvtablette.ui.AppViewModel
 import com.razhalpox.iptvtablette.ui.CAT_ALL
@@ -12,6 +15,10 @@ import kotlinx.coroutines.delay
  * l'autre et annonce chaque photo à prendre. Il ne démarre que si on le demande au lancement (LUNAR_ESSAI).
  */
 object Essai {
+    /** Rubrique des réglages à ouvrir (-1 : aucune). */
+    var rubrique by mutableIntStateOf(-1)
+        private set
+
     suspend fun jouer(texte: String) {
         for (ligne in texte.split(';', '\n').map { it.trim() }.filter { it.isNotEmpty() }) {
             println("@@etape $ligne")
@@ -55,6 +62,7 @@ object Essai {
                 vm.tab = Tab.valueOf(p[1])
                 vm.railCollapsed = false
             }
+            "rubrique" -> rubrique = n
             "replier" -> vm.railCollapsed = true
             "retour" -> Retour.executer()
             "chaine" -> vm.playChannel(vm.channelsFor(CAT_ALL), n)

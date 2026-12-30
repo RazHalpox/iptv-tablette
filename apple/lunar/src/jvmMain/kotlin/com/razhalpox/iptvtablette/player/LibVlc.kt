@@ -117,7 +117,9 @@ internal object Vlc {
     @Synchronized
     fun instance(options: List<String>): Pointer? = instances.getOrPut(options) {
         val l = lib ?: return null
-        val base = listOf("--intf=dummy", "--no-video-title-show", "--quiet", "--no-metadata-network-access") + if (SUR_MAC || SUR_WINDOWS) emptyList() else listOf("--no-xlib")
+        // LUNAR_VLC_JOURNAL : tout ce que dit VLC, pour chercher une panne
+        val journal = if (System.getenv("LUNAR_VLC_JOURNAL") != null) "--verbose=2" else "--quiet"
+        val base = listOf("--intf=dummy", "--no-video-title-show", journal, "--no-metadata-network-access") + if (SUR_MAC || SUR_WINDOWS) emptyList() else listOf("--no-xlib")
         // Une seule option refusée empêche VLC de démarrer : on retente sans celles des sous-titres
         for (o in listOf(base + options, base, emptyList())) l.libvlc_new(o.size, o.toTypedArray())?.let { return@getOrPut it }
         souci = "VLC n'a pas démarré : ${l.libvlc_errmsg() ?: "raison inconnue"}"

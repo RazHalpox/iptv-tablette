@@ -111,7 +111,8 @@ compose.desktop {
             vendor = "Lunar TV"
             // VLC, préparé par outils/vlc.sh
             appResourcesRootDir.set(layout.buildDirectory.dir("vlc"))
-            modules("java.instrument", "java.net.http", "jdk.unsupported", "jdk.crypto.ec", "java.naming", "java.management")
+            // jdk.localedata : les noms des jours et des mois en français
+            modules("java.instrument", "java.naming", "java.management", "jdk.unsupported", "jdk.crypto.ec", "jdk.localedata")
             macOS {
                 bundleID = "com.razhalpox.lunartv"
                 dockName = "Lunar TV"

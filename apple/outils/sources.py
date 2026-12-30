@@ -126,6 +126,8 @@ RETOUCHES = {
               "        if (touchePleinEcran(e)) return true\n"
               "        // Dans le guide, les flèches déplacent la sélection\n"
               "        val code = if (guideMode) e.touche.keyCode else e.toucheLecteur\n        val down = e.type == KeyEventType.KeyDown\n        if (code == swallowKey) {"),
+        # Mac : VLC seul, toujours avec ses réglages (désentrelacement, sous-titres)
+        bloc("        mutableStateOf(\n            if (live != null) channel?.let { vm.manualEngineFor(it) }", "    var triedVlc by", "        mutableStateOf(true)\n    }\n", pour=MAC),
         # La fréquence de l'écran ne se règle que sur les boîtiers TV
         bloc("    // AFR (boîtiers TV) : une fois l'image lancée", "    // Minutages des génériques : demandés une fois", ""),
         texte("Android refuse la petite fenêtre : vérifie que « Image dans l'image » est autorisé pour Lunar TV",
@@ -237,6 +239,10 @@ RETOUCHES = {
         bloc('    SetSwitch(\n        "Son décodé par l\'appli avec ExoPlayer"', '    SetChoice(\n        "Ouvrir dans une autre appli"', "\n"),
         texte('"VLC, MX Player… Lunar TV', '"VLC, Infuse… Lunar TV', pour=IOS),
         texte("items(Section.entries) { s ->", "items(RUBRIQUES) { s ->", fois=2),
+        # Essais automatiques : photo de chaque rubrique
+        texte("    var section by rememberSaveable { mutableStateOf(Section.GENERAL) }\n",
+              "    var section by rememberSaveable { mutableStateOf(Section.GENERAL) }\n"
+              "    LaunchedEffect(Essai.rubrique) { RUBRIQUES.getOrNull(Essai.rubrique)?.let { section = it } }\n"),
         texte("private val HOURS = listOf(0, 6, 12, 24, 48)",
               "/** Rubriques utiles sur cet appareil. */\n"
               "private val RUBRIQUES = Section.entries.filter { it != Section.RECORDINGS || com.razhalpox.iptvtablette.apple.ENREGISTREMENTS }\n\n"

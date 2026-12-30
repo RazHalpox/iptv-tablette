@@ -26,6 +26,7 @@ import com.razhalpox.iptvtablette.apple.Retour
 import com.razhalpox.iptvtablette.apple.SUR_MAC
 import java.awt.AWTEvent
 import java.awt.Dimension
+import java.awt.GraphicsEnvironment
 import java.awt.Toolkit
 import java.awt.event.InputEvent
 import java.awt.event.MouseEvent
@@ -41,7 +42,11 @@ fun main() {
     Appli.preparer()
     ClicDroit.installer()
     application {
-        val etat = rememberWindowState(size = DpSize(1280.dp, 800.dp), position = WindowPosition(Alignment.Center))
+        // La place libre à l'écran : sans la barre des menus ni le Dock
+        val place = remember { GraphicsEnvironment.getLocalGraphicsEnvironment().maximumWindowBounds }
+        val etat = rememberWindowState(
+            size = DpSize(minOf(1280, place.width).dp, minOf(800, place.height).dp), position = WindowPosition(Alignment.Center),
+        )
         fun fermer() {
             // Fermer l'appli arrête l'enregistrement : on demande avant
             if (RecordingService.enCours && JOptionPane.showConfirmDialog(
