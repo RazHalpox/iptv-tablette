@@ -23,6 +23,9 @@ PARTS = [x for x in os.environ.get("PARTIE", "").replace(" ", "").split(",") if 
 THEMES = {"theme0": "Cyan", "theme6": "Cosmos", "theme7": "Azur", "theme8": "Miel", "theme9": "Noir violet", "theme10": "Noir bleu"}
 THEME = next((x for x in PARTS if x in THEMES), None)
 PARTS = [x for x in PARTS if x not in THEMES]
+# « texte115 », « texte130 » : les mêmes morceaux avec l'écriture agrandie (même effet que « Taille du texte » dans l'appli)
+TEXTE = next((x for x in PARTS if re.fullmatch(r"texte\d{3}", x)), "texte100")
+PARTS = [x for x in PARTS if x != TEXTE]
 os.makedirs(OUT, exist_ok=True)
 n_shot = 0
 
@@ -195,6 +198,7 @@ def crashed():
 def start():
     sh("settings put secure immersive_mode_confirmations confirmed")
     sh("settings put global window_animation_scale 0")
+    sh(f"settings put system font_scale {int(TEXTE[5:]) / 100}")
     sh(f"am start -n {PKG}/.MainActivity")
     wait_for("Lunar", 40)
     time.sleep(3)
@@ -718,13 +722,13 @@ def rail(label, wait=3):
 
 
 def tele_connexion():
-    wait_for("Plus tard", 45)  # la vérification peut prendre un moment juste après l'allumage
-    shot("fenetre_mise_a_jour", 2)
-    where("fenêtre de mise à jour")
-    key("left")
-    shot("fenetre_mise_a_jour_plus_tard", 0.6)
-    where("après gauche")
-    go("Plus tard", ok=True)
+    if wait_for("Plus tard", 45):  # la vérification peut prendre un moment juste après l'allumage ; rien si c'est la dernière version
+        shot("fenetre_mise_a_jour", 2)
+        where("fenêtre de mise à jour")
+        key("left")
+        shot("fenetre_mise_a_jour_plus_tard", 0.6)
+        where("après gauche")
+        go("Plus tard", ok=True)
     # Ajout d'une playlist : type, nom, adresse, utilisateur, mot de passe, de haut en bas
     shot("ajout_playlist")
     where("ajout de playlist")
@@ -1262,6 +1266,7 @@ def fins():
         key("down", wait=0.6)
         go("Épisode suivant", exact=True, steps=14, ok=True, wait=6)  # OK tout de suite, avant que les commandes se masquent
     else:
+        pause()  # sinon les commandes se masquent (et l'épisode finit) avant l'appui, sur une tablette simulée un peu lente
         show_controls()
         shot("e4_bouton_suivant", 0)
         tap("Épisode suivant", exact=True, wait=6)
@@ -1615,8 +1620,8 @@ def choix():
     crashed()
 
 
-NOUVEAUTES = {"confort", "chaines", "sauvegarde", "enreg", "multi", "demarrage", "ouverture", "vod", "historique", "replay", "image", "barre", "barre_vlc", "barre_generiques", "barre_replay", "barre_demo"}
-for _f in ("nouveautes.py", "vitesse.py", "ouverture.py", "memoire.py", "vod.py", "replay.py", "image.py", "barre.py"):
+NOUVEAUTES = {"confort", "chaines", "sauvegarde", "enreg", "multi", "demarrage", "ouverture", "vod", "historique", "replay", "image", "barre", "barre_vlc", "barre_generiques", "barre_replay", "barre_demo", "bouton"}
+for _f in ("nouveautes.py", "vitesse.py", "ouverture.py", "memoire.py", "vod.py", "replay.py", "image.py", "barre.py", "bouton.py"):
     exec(compile(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), _f)).read(), _f, "exec"))
 
 adb("wait-for-device")
@@ -1634,6 +1639,8 @@ try:
         essai_replay_avant()
     elif PARTS == ["image_avant"]:
         essai_image_avant()
+    elif PARTS == ["barre_publiee"]:
+        essai_barre_publiee()
     elif PARTS == ["installation"]:
         essai_installation()
     elif PARTS == ["champ"]:

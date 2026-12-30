@@ -1,4 +1,4 @@
-# ======================= Barre de lecture et sauts (à demander : PARTIE=barre, barre_vlc, barre_generiques, barre_replay, barre_demo) =======================
+# ======================= Barre de lecture et sauts (à demander : PARTIE=barre, barre_vlc, barre_generiques, barre_replay, barre_publiee, barre_demo) =======================
 #
 # Au premier appui l'image et le son s'arrêtent, le total des appuis s'affiche à côté du temps, et la vidéo n'est déplacée
 # qu'une fois, un peu après le dernier. Sur la barre, un appui vaut une minute et la touche maintenue la fait défiler.
@@ -340,6 +340,26 @@ def essai_barre_replay():
         q = essai_sauts(nom, saut_, 2.0, *suite, demande=None, avant=sur_la_barre, marge=40)
         dit(f"{nom} : demandes au fournisseur", 1, len(demandes()) - n)
         verifie(nom, q - 1, q + 5)
+    dit("plantage", False, crashed())
+
+
+def essai_barre_publiee():
+    """La barre dans le fichier publié (code réduit), avec ses réglages d'origine."""
+    installer_publiee()
+    (tele_connexion if TV else connect_touch)()
+    fiche_film("Edge of Tomorrow")
+    lancer_lecture()
+    time.sleep(3)
+    ou(127)
+    if TV:
+        essai_sauts("fichier publié, trois appuis sur la barre", 180, 2.0, ("right", 0.85), ("right", 0.85), ("right", 5), avant=sur_la_barre)
+        essai_sauts("fichier publié, touche maintenue 2 s", 33 * 60, 2.0, ("right", 5, 2.0), avant=sur_la_barre)
+    else:
+        x, y = bouton_rond()
+        essai_sauts("fichier publié, trois appuis sur le bouton rond", 30, 0.7, ((x, y), 0.45), ((x, y), 0.45), ((x, y), 3), demande=None)
+        ou(127)
+        p, _, x1, x2, y = bar()
+        essai_sauts("fichier publié, appui sur la barre au quart", LONG // 4 - p, 0.0, ((int(x1 + (x2 - x1) * 0.25), y), 4))
     dit("plantage", False, crashed())
 
 
