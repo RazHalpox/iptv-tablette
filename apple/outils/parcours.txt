@@ -33,3 +33,6 @@ photo 11_lecture_film
 sauter 300
 attendre 3
 lecture
+texte 0
+attendre 5
+photo 12_sous_titres

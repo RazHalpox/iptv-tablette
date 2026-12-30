@@ -8,7 +8,11 @@ if [ ! -f direct.ts ]; then
   mkdir -p hls && (cd hls && openssl rand 16 > cle.key && printf 'http://127.0.0.1:8080/hls/cle.key\ncle.key\n' > cle.info
     ffmpeg -v error -i ../direct.ts -c copy -f hls -hls_time 4 -hls_list_size 0 -hls_segment_filename 'clair%03d.ts' clair.m3u8
     ffmpeg -v error -i ../direct.ts -c copy -f hls -hls_time 4 -hls_list_size 0 -hls_key_info_file cle.info -hls_segment_filename 'code%03d.ts' code.m3u8)
-  printf '1\n00:00:01,000 --> 00:20:00,000\nSous-titre d essai\n' > s.srt
+  # Un sous-titre toutes les 3 secondes, comme dans un vrai film (un seul très long ne se verrait plus après une reprise de lecture)
+  python3 - > s.srt <<'FIN'
+def h(s): return "%02d:%02d:%02d" % (s // 3600, s // 60 % 60, s % 60)
+for n, s in enumerate(range(1, 1416, 3), 1): print("%d\n%s,000 --> %s,900\nSous-titre d'essai, %s\n" % (n, h(s), h(s + 2), h(s)))
+FIN
   ffmpeg -v error -f lavfi -i testsrc2=size=640x360:rate=12 -f lavfi -i sine=440 -i s.srt -i s.srt -map 0:v -map 1:a -map 1:a -map 2:s -map 3:s \
     -metadata:s:a:0 language=fre -metadata:s:a:1 language=eng -metadata:s:s:0 language=fre -metadata:s:s:1 language=eng \
     -t 1420 -c:v libx264 -preset ultrafast -b:v 200k -g 24 -pix_fmt yuv420p -c:a aac -c:s srt film.mkv
