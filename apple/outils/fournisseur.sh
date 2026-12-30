@@ -11,7 +11,7 @@ if [ ! -f direct.ts ]; then
   # Un sous-titre toutes les 3 secondes, comme dans un vrai film (un seul très long ne se verrait plus après une reprise de lecture)
   python3 - > s.srt <<'FIN'
 def h(s): return "%02d:%02d:%02d" % (s // 3600, s // 60 % 60, s % 60)
-for n, s in enumerate(range(1, 1416, 3), 1): print("%d\n%s,000 --> %s,900\nSous-titre d'essai, %s\n" % (n, h(s), h(s + 2), h(s)))
+for n, s in enumerate(range(1, 1416, 3), 1): print("%d\n%s,000 --> %s,000\nSous-titre d'essai, %s\n" % (n, h(s), h(s + 3), h(s)))
 FIN
   ffmpeg -v error -f lavfi -i testsrc2=size=640x360:rate=12 -f lavfi -i sine=440 -i s.srt -i s.srt -map 0:v -map 1:a -map 1:a -map 2:s -map 3:s \
     -metadata:s:a:0 language=fre -metadata:s:a:1 language=eng -metadata:s:s:0 language=fre -metadata:s:s:1 language=eng \

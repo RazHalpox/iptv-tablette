@@ -60,6 +60,13 @@ final class AuDoigt: XCTestCase {
         return false
     }
 
+    /// Ouvre une rubrique du menu. Sur iPad, il se replie dans la TV et les films : on le rouvre d'abord.
+    private func menu(_ surIphone: String, _ surIpad: String? = nil) {
+        let nom = ipad ? surIpad ?? surIphone : surIphone
+        if ipad, !element(nom, exact: true).exists { toucher("Menu principal", attente: 2, exact: true); pause(1) }
+        toucher(nom, exact: true)
+    }
+
     private func toucherEcran(_ x: Double, _ y: Double) { app.coordinate(withNormalizedOffset: CGVector(dx: x, dy: y)).tap() }
 
     /// Glisse depuis le bord gauche, comme pour revenir en arrière partout sur iPhone.
@@ -109,7 +116,7 @@ final class AuDoigt: XCTestCase {
         photo("06_accueil", apres: 6)
 
         // Une chaîne : menu par un appui long, puis lecture avec VLC
-        toucher(ipad ? "TV en direct" : "TV", exact: true)
+        menu("TV", "TV en direct")
         photo("07_direct", apres: 3)
         toucher("Deux FHD", long: true)
         photo("08_menu_chaine")
@@ -132,22 +139,32 @@ final class AuDoigt: XCTestCase {
         pause(0.5)
         if toucher("Plus de fonctions", attente: 3) {
             photo("14_plus_de_fonctions")
-            if toucher("Image dans l'image", attente: 3) {
+            if ipad, toucher("Image dans l'image", attente: 3) {
                 photo("15_petite_fenetre", apres: 4)
                 XCUIDevice.shared.press(.home)
                 photo("16_petite_fenetre_accueil", apres: 3)
                 app.activate()
                 photo("17_petite_fenetre_retour", apres: 3)
+            } else if toucher("Minuterie de veille", attente: 3) { // deuxième fenêtre, puis on la ferme en touchant à côté
+                photo("15_minuterie")
+                toucherEcran(0.03, 0.5)
+                pause(1)
+                partie("se fermera toute seule", "toucher à côté ferme la fenêtre")
             } else {
                 retour()
             }
         }
         retour()
         photo("18_liste", apres: 2)
+        // Première fenêtre ouverte après une rotation : elle doit garder son contenu
+        toucher("HD", long: true)
+        let options = element("Options de la chaîne")
+        print("@@ fenêtre complète après une rotation : \(options.waitForExistence(timeout: 3) && options.frame.height > 10)")
+        photo("19_menu_apres_rotation")
+        retour()
 
         // Films : fiche, retour, recherche
-        if element("Films", exact: true).exists == false { retour() }
-        toucher("Films", exact: true)
+        menu("Films")
         photo("20_films", apres: 3)
         toucher("Dune")
         photo("21_fiche", apres: 3)
@@ -155,20 +172,20 @@ final class AuDoigt: XCTestCase {
         photo("22_fiche_bas")
         retour()
         photo("23_retour_films")
-        toucher(ipad ? "Recherche" : "Chercher", exact: true)
+        menu("Chercher", "Recherche")
         pause(1)
         toucherEcran(ipad ? 0.6 : 0.4, ipad ? 0.07 : 0.09)
         app.typeText("aven")
         photo("24_recherche", apres: 3)
         app.typeText("\n")
 
-        // Sauvegarde dans un fichier
-        toucher("Réglages", exact: true)
+        // Sauvegarde dans un fichier. La fenêtre « Fichiers » appartient à iOS : l'essai ne voit pas ses boutons, il touche « Enregistrer » à sa place
+        menu("Réglages")
         pause(1)
-        if chercher("Enregistrer dans un fichier") {
-            photo("30_fichiers", apres: 5)
-            arbre("fichiers", 80)
-            for b in ["Annuler", "Cancel", "Fermer", "Close"] where element(b, exact: true).exists { toucher(b, attente: 1, exact: true) }
+        if !ipad, chercher("Enregistrer dans un fichier") {
+            photo("30_fichiers", apres: 9)
+            toucherEcran(0.81, 0.124)
+            print("@@ sauvegarde rangée dans Fichiers : \(element("Sauvegarde enregistrée").waitForExistence(timeout: 12))")
             photo("31_apres_fichiers")
             toucher("Fermer", attente: 2, exact: true)
         }
@@ -185,7 +202,7 @@ final class AuDoigt: XCTestCase {
                 photo("33_recu")
                 toucher("Restaurer", attente: 3, exact: true)
                 photo("34_restaure", apres: 12)
-                toucher("Réglages", exact: true)
+                menu("Réglages")
                 if chercher("Envoyer vers un autre appareil") {
                     pause(1.5)
                     app.typeText(String(chiffres.prefix(3)) + "4321")

@@ -241,6 +241,8 @@ RETOUCHES = {
         texte("    Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {\n",
               "    Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {\n"
               "        androidx.activity.compose.BackHandler(onBack = onDismiss)\n", pour=IOS),
+        texte("                Modifier.padding(if (short) 10.dp else 24.dp).widthIn(max = 800.dp),\n",
+              "                Modifier.dansLEcran().padding(if (short) 10.dp else 24.dp).widthIn(max = 800.dp),\n", pour=IOS),
     ],
 
     # ---------- Écrans ----------
@@ -249,15 +251,19 @@ RETOUCHES = {
         texte("onDismissRequest = onDismissRequest, confirmButton = scaled(confirmButton),",
               "onDismissRequest = onDismissRequest,\n"
               "        confirmButton = scaled { androidx.activity.compose.BackHandler(properties.dismissOnBackPress, onDismissRequest); confirmButton() },", pour=IOS),
+        texte("        modifier = Modifier.ignoreHeldOk().then(if (wide)", "        modifier = Modifier.dansLEcran(properties.usePlatformDefaultWidth && !wide).ignoreHeldOk().then(if (wide)", pour=IOS),
     ],
     "ui/CategoryEditor.kt": [
         texte("        properties = DialogProperties(usePlatformDefaultWidth = false),\n    ) {\n",
               "        properties = DialogProperties(usePlatformDefaultWidth = false),\n    ) {\n"
               "        androidx.activity.compose.BackHandler { save(); onClose() }\n", pour=IOS),
+        texte("Surface(color = Bg, contentColor = Color.White, modifier = Modifier.fillMaxSize())", "Surface(color = Bg, contentColor = Color.White, modifier = Modifier.dansLEcran().fillMaxSize())", pour=IOS),
     ],
     "ui/Phone.kt": [
         texte("        Dialog(onDismissRequest = { open = false }) {\n",
               "        Dialog(onDismissRequest = { open = false }) {\n            androidx.activity.compose.BackHandler { open = false }\n", pour=IOS),
+        texte("                Modifier\n                    .fillMaxWidth()\n                    .heightIn(max = 560.dp)\n",
+              "                Modifier\n                    .dansLEcran(normale = true)\n                    .fillMaxWidth()\n                    .heightIn(max = 560.dp)\n", pour=IOS),
     ],
     "ui/Tv.kt": [
         # Clavier à l'écran : iOS place lui-même le champ au-dessus
@@ -311,7 +317,6 @@ RETOUCHES = {
              "                        // Tout est relu depuis les réglages restaurés\n"
              "                        com.razhalpox.iptvtablette.apple.Plateforme.relancer()\n"),
         texte("Tablette, téléphone et boîtier TV reliés à la même box", "Tablette, téléphone, ordinateur et boîtier TV reliés à la même box"),
-        texte('"Sauvegarde enregistrée."', '"Sauvegarde prête : choisis où la ranger."', pour=IOS),
     ],
     "ui/UpdateUi.kt": [
         imports("android.content.Intent", "android.net.Uri", "android.provider.Settings", "androidx.core.content.FileProvider"),

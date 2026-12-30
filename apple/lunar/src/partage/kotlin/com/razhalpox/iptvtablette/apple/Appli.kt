@@ -5,11 +5,14 @@ import android.content.res.Configuration
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableFloatStateOf
@@ -18,6 +21,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.unit.IntSize
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.viewModelScope
@@ -65,6 +69,11 @@ object Appli {
         }
         BoxWithConstraints(Modifier.fillMaxSize()) {
             val taille = Configuration(maxWidth.value.toInt(), maxHeight.value.toInt())
+            val marges = WindowInsets.safeDrawing
+            SideEffect {
+                PlaceEcran.taille = IntSize(constraints.maxWidth, constraints.maxHeight)
+                PlaceEcran.marges = marges
+            }
             CompositionLocalProvider(LocalConfiguration provides taille) {
                 AppTheme {
                     // La couleur du thème va jusqu'aux bords, même derrière le clavier de l'iPhone

@@ -7,7 +7,9 @@ import java.io.File
 import java.io.FileOutputStream
 import java.io.InputStream
 import java.io.OutputStream
+import kotlin.coroutines.cancellation.CancellationException
 import kotlinx.cinterop.ExperimentalForeignApi
+import platform.Foundation.NSCondition
 import platform.Foundation.NSTemporaryDirectory
 import platform.Foundation.NSURL
 import platform.UIKit.UIApplication
@@ -39,7 +41,8 @@ object Fichiers {
         val d = Delegue(suite)
         delegue = d
         p.delegate = d
-        dessus()?.presentViewController(p, true, null)
+        val v = dessus()
+        if (v == null) suite(null) else v.presentViewController(p, true, null)
     }
 
     /** Écran affiché par-dessus les autres. */
@@ -55,6 +58,7 @@ object Fichiers {
         suite(u?.path?.let { Uri.fromFile(File(it)) })
     }
 
+    /** Fermer le fichier demande où le ranger, et attend la réponse. À appeler en dehors du fil de l'écran. */
     fun ecrire(uri: Uri): OutputStream? {
         val f = File(uri.chemin ?: return null)
         val sortie = FileOutputStream(f)
@@ -63,7 +67,21 @@ object Fichiers {
             override fun write(b: ByteArray, off: Int, len: Int) = sortie.write(b, off, len)
             override fun close() {
                 sortie.close()
-                Plateforme.aLEcran { montrer(UIDocumentPickerViewController(forExportingURLs = listOf(NSURL.fileURLWithPath(f.path)), asCopy = true)) { f.delete() } }
+                val attente = NSCondition()
+                var range: Boolean? = null
+                Plateforme.aLEcran {
+                    montrer(UIDocumentPickerViewController(forExportingURLs = listOf(NSURL.fileURLWithPath(f.path)), asCopy = true)) { u ->
+                        f.delete()
+                        attente.lock()
+                        range = u != null
+                        attente.broadcast()
+                        attente.unlock()
+                    }
+                }
+                attente.lock()
+                while (range == null) attente.wait()
+                attente.unlock()
+                if (range == false) throw CancellationException("annulé")
             }
         }
     }
