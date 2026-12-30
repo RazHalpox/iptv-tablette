@@ -157,7 +157,7 @@ def titre_du_film():
         time.sleep(5)
 
         def titre():
-            f = find("Black Pearl")
+            f = [b for b in find("Black Pearl") if b[0] > 500]  # (l'affiche, à gauche, porte le même texte)
             return (f[0][1], f[0][3] - f[0][1]) if f else None
         t = titre()
         garder(f"titre_{round(taille * 100)}", ecran_complet())
