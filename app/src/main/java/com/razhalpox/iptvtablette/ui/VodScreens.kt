@@ -3,6 +3,9 @@
 package com.razhalpox.iptvtablette.ui
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.ScrollState
+import androidx.compose.foundation.gestures.BringIntoViewSpec
+import androidx.compose.foundation.gestures.LocalBringIntoViewSpec
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.material.icons.filled.Movie
 import androidx.compose.material.icons.filled.AutoAwesome
@@ -24,6 +27,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
@@ -52,10 +56,12 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
-import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
@@ -64,12 +70,16 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.composed
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.layout
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -460,18 +470,32 @@ fun MovieDetailScreen(vm: AppViewModel, movie: Movie) {
                     GlowPoster(info?.poster ?: movie.poster, movie.name, Modifier.width(290.dp))
                 }
                 Spacer(Modifier.width(40.dp))
-                Column(
-                    Modifier
-                        .weight(1f)
-                        .verticalScroll(rememberScrollState())
-                        .padding(top = 48.dp),
-                    verticalArrangement = Arrangement.spacedBy(12.dp),
-                ) {
-                    details()
+                val scroll = rememberScrollState()
+                val usual = LocalBringIntoViewSpec.current
+                val tv = LocalIsTv.current
+                CompositionLocalProvider(LocalBringIntoViewSpec provides remember(scroll, usual, tv) { if (tv) TopFirst(scroll, usual) else usual }) {
+                    Column(
+                        Modifier
+                            .weight(1f)
+                            .verticalScroll(scroll)
+                            .padding(top = 48.dp),
+                        verticalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        CompositionLocalProvider(LocalBringIntoViewSpec provides usual) { details() } // rangées de versions et d'acteurs
+                    }
                 }
             }
         }
     }
+}
+
+/**
+ * Défilement d'une page à la télécommande : tant que l'élément sélectionné tient sur le premier écran, la page reste tout en
+ * haut. Avec la règle habituelle des télés ([usual]), qui le remonte au tiers de l'écran, un long titre perdait sa première ligne.
+ */
+private class TopFirst(private val scroll: ScrollState, private val usual: BringIntoViewSpec) : BringIntoViewSpec {
+    override fun calculateScrollDistance(offset: Float, size: Float, containerSize: Float): Float =
+        if (scroll.value + offset + size <= containerSize) 0f - scroll.value else usual.calculateScrollDistance(offset, size, containerSize)
 }
 
 // ===================== Séries =====================
@@ -645,21 +669,17 @@ fun SeriesDetailScreen(vm: AppViewModel, series: Series) {
                 val episodes = if (i == null || seasons.isEmpty()) emptyList() else i.seasons[seasons[idx]] ?: emptyList()
                 // Une seule liste qui défile : le titre, le résumé et le casting remontent et disparaissent
                 // pour laisser la place aux épisodes ; la ligne des saisons reste collée en haut.
-                // La barre des saisons n'a pas de fond au repos ; un léger dégradé apparaît seulement
-                // quand elle reste collée en haut et que les épisodes passent dessous.
-                val pinned by remember { androidx.compose.runtime.derivedStateOf { listState.firstVisibleItemIndex >= FIRST_EPISODE - 1 } }
-                val barAlpha by androidx.compose.animation.core.animateFloatAsState(if (pinned) 1f else 0f, label = "barre")
                 LazyColumn(Modifier.weight(1f).fillMaxSize(), state = listState) {
                     item { Spacer(Modifier.height(48.dp)) }
                     item {
-                        Text(series.name, fontSize = 34.sp, lineHeight = 40.sp, fontWeight = FontWeight.Bold, color = Color.White, style = onImage())
+                        Text(series.name, fontSize = 34.sp, lineHeight = 40.sp, fontWeight = FontWeight.Bold, color = Color.White, style = onImage(), modifier = Modifier.fadeAtTop(listState, 1))
                     }
                     when {
                         failed -> item { EpisodesFailed(Modifier.focusRequester(mainFocus)) { attempt++ } }
                         i == null -> item { CircularProgressIndicator(color = Accent, modifier = Modifier.padding(16.dp)) }
                         else -> {
                             item {
-                                Column {
+                                Column(Modifier.fadeAtTop(listState, 2)) {
                                     val meta = metaLine(yearOf(i.releaseDate), i.genre, "", ratingBadge(i.rating))
                                     if (meta.isNotBlank()) Text(meta, color = AccentBright, fontSize = 18.sp, lineHeight = 25.sp, fontWeight = FontWeight.Medium, style = onImage(), modifier = Modifier.padding(top = 6.dp))
                                     val plot = i.plot.ifBlank { extra?.overview.orEmpty() }
@@ -670,16 +690,12 @@ fun SeriesDetailScreen(vm: AppViewModel, series: Series) {
                             if (seasons.isEmpty()) {
                                 item { Text("Aucun épisode disponible.", color = TextDim, fontSize = 16.sp, modifier = Modifier.padding(top = 12.dp)) }
                             } else {
-                                stickyHeader {
-                                    Box(Modifier.fillMaxWidth().padding(bottom = 6.dp)) {
-                                        if (barAlpha > 0f) SeasonShade(Modifier.matchParentSize()) { barAlpha }
-                                        SeasonRow(seasons, idx, onSeason)
-                                    }
-                                }
+                                stickyHeader { SeasonRow(seasons, idx, onSeason, Modifier.padding(bottom = 6.dp)) }
                                 itemsIndexed(episodes, key = { _, e -> e.id }) { n, e ->
                                     EpisodeRow(
                                         vm, series, i, e,
-                                        if (n == 0 && resumeTarget == null) Modifier.focusRequester(mainFocus) else Modifier,
+                                        Modifier.fadeAtTop(listState, FIRST_EPISODE + n)
+                                            .then(if (n == 0 && resumeTarget == null) Modifier.focusRequester(mainFocus) else Modifier),
                                     )
                                 }
                                 item { Spacer(Modifier.height(24.dp)) }
@@ -693,46 +709,49 @@ fun SeriesDetailScreen(vm: AppViewModel, series: Series) {
 }
 
 /**
- * Voile sombre derrière la ligne des saisons quand les épisodes passent dessous. Il déborde un peu et s'estompe sur
- * les quatre côtés : on ne voit pas de bande aux bords nets posée sur l'image.
+ * Élément n° [index] de la fiche d'une série : il s'efface en douceur en quittant le haut de la page. Pour un épisode, c'est juste
+ * sous la ligne des saisons, qui y reste collée : elle est ainsi posée sur l'image de fond, sans bande sombre derrière elle.
  */
-@Composable
-private fun SeasonShade(modifier: Modifier, alpha: () -> Float) {
-    Box(
-        modifier
-            .layout { m, c ->
-                val e = 28.dp.roundToPx()
-                val p = m.measure(androidx.compose.ui.unit.Constraints.fixed(c.maxWidth + 2 * e, c.maxHeight + 6.dp.roundToPx()))
-                layout(c.maxWidth, c.maxHeight) { p.place(-e, 0) }
-            }
-            .graphicsLayer { compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.Offscreen }
-            .drawBehind {
-                val a = alpha()
-                drawRect(
-                    Brush.verticalGradient(
-                        0f to Bg.copy(alpha = 0.6f * a), 0.12f to Bg.copy(alpha = 0.97f * a), 0.7f to Bg.copy(alpha = 0.93f * a), 1f to Color.Transparent,
-                    )
-                )
-                val side = 28.dp.toPx() / size.width
-                drawRect(
-                    Brush.horizontalGradient(0f to Color.Transparent, side to Color.Black, 1f - side to Color.Black, 1f to Color.Transparent),
-                    blendMode = androidx.compose.ui.graphics.BlendMode.DstIn,
-                )
-            },
-    )
+private fun Modifier.fadeAtTop(list: LazyListState, index: Int): Modifier = composed {
+    val soft = with(LocalDensity.current) { 14.dp.roundToPx() }
+    // Hauteur déjà passée au-dessus de la limite : 0 pour tout ce qui est plus bas, qui ne se redessine donc pas
+    val above by remember(list, index, soft) {
+        derivedStateOf {
+            val shown = list.layoutInfo.visibleItemsInfo
+            fun item(n: Int) = shown.firstOrNull { it.index == n }
+            val limit = if (index < FIRST_EPISODE) soft else item(FIRST_EPISODE - 1)?.let { it.offset + it.size } ?: 0
+            (limit - (item(index)?.offset ?: limit)).coerceAtLeast(0)
+        }
+    }
+    graphicsLayer { compositingStrategy = if (above > 0) CompositingStrategy.Offscreen else CompositingStrategy.Auto }
+        .drawWithContent {
+            drawContent()
+            if (above > 0) drawRect(
+                Brush.verticalGradient(listOf(Color.Transparent, Color.Black), startY = (above - soft).toFloat(), endY = (above + minOf(above, soft)).toFloat()),
+                blendMode = BlendMode.DstIn,
+            )
+        }
 }
 
 /** Ligne des saisons ; elle s'ouvre sur la saison en cours, même si c'est la quinzième. */
 @Composable
-private fun SeasonRow(seasons: List<Int>, current: Int, onSeason: (Int) -> Unit) {
+private fun SeasonRow(seasons: List<Int>, current: Int, onSeason: (Int) -> Unit, modifier: Modifier = Modifier) {
     val state = androidx.compose.foundation.lazy.rememberLazyListState(initialFirstVisibleItemIndex = (current - 1).coerceAtLeast(0))
     LazyRow(
         state = state,
-        contentPadding = PaddingValues(vertical = 10.dp, horizontal = 4.dp),
+        contentPadding = PaddingValues(vertical = 10.dp, horizontal = 16.dp),
         horizontalArrangement = Arrangement.spacedBy(10.dp),
-        modifier = Modifier.fillMaxWidth(),
+        // 12 dp de plus de chaque côté que la page : le halo de la première saison n'est plus coupé net
+        modifier = modifier.layout { m, c ->
+            val e = 12.dp.roundToPx()
+            val p = m.measure(c.copy(minWidth = c.maxWidth + 2 * e, maxWidth = c.maxWidth + 2 * e))
+            layout(c.maxWidth, p.height) { p.place(-e, 0) }
+        },
     ) {
-        items(seasons.size) { k -> NxChip(seasonLabel(seasons[k]), { onSeason(k) }, filled = k == current) }
+        items(seasons.size) { k ->
+            // Verre sombre : le nom reste lisible sur une image claire
+            NxChip(seasonLabel(seasons[k]), { onSeason(k) }, Modifier.background(Bg.copy(alpha = 0.45f), RoundedCornerShape(50)), filled = k == current)
+        }
     }
 }
 
