@@ -10,3 +10,4 @@ onglet LIVE; chaine_id 1011; lecture; photo 14_apple_hls_code
 onglet LIVE; chaine 0; lecture; photo 15_vlc_direct
 onglet MOVIES; video http://127.0.0.1:8080/movie/essai/secret/1.mp4; lecture; texte 0; attendre 3; photo 16_apple_mp4; sauter 300; attendre 3; lecture
 onglet MOVIES; lire_film 1; lecture; texte 0; attendre 3; photo 17_vlc_mkv; sauter 300; attendre 3; lecture
+onglet LIVE; replay 0; lecture; photo 18_replay

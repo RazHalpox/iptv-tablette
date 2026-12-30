@@ -5,11 +5,13 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.setValue
 import com.razhalpox.iptvtablette.data.PlayRequest
 import com.razhalpox.iptvtablette.data.PlaylistConfig
+import com.razhalpox.iptvtablette.data.Recordings
 import com.razhalpox.iptvtablette.ui.AppViewModel
 import com.razhalpox.iptvtablette.ui.CAT_ALL
 import com.razhalpox.iptvtablette.ui.Screen
 import com.razhalpox.iptvtablette.ui.Tab
 import java.io.File
+import java.lang.System
 import kotlinx.coroutines.delay
 
 /**
@@ -86,6 +88,22 @@ object Essai {
             "multi" -> lancer { vm.navigate(Screen.Multi(vm.channelsFor(CAT_ALL)[n])) }
             "film" -> vm.navigate(Screen.MovieDetail(vm.moviesFor(CAT_ALL)[n]))
             "lire_film" -> lancer { vm.playMovie(vm.moviesFor(CAT_ALL)[n]) }
+            // Un programme déjà passé de cette chaîne
+            "replay" -> {
+                val ch = vm.channelsFor(CAT_ALL)[n]
+                val p = vm.archiveFor(ch).lastOrNull { vm.canCatchup(ch, it) && it.stop < System.currentTimeMillis() }
+                println("@@replay de ${ch.name} : ${p?.title}")
+                if (p != null) lancer { vm.playCatchup(ch, p) }
+            }
+            // Enregistre une chaîne pendant 20 secondes, puis relit le fichier
+            "enregistrer" -> {
+                val debut = System.currentTimeMillis()
+                val id = vm.record(vm.channelsFor(CAT_ALL)[n], "Essai", debut, debut + 20_000)?.id.orEmpty()
+                jusqua(40) { Recordings.get(id)?.active == false }
+                val r = Recordings.get(id)
+                println("@@enregistrement ${r?.state} : ${r?.size} octets, ${r?.path} ${r?.note}")
+                if (r != null && r.size > 0) lancer { vm.playRecording(r) }
+            }
             "serie" -> vm.navigate(Screen.SeriesDetail(vm.seriesFor(CAT_ALL)[n]))
             "theme" -> vm.setAccentPref(n)
             "sauter" -> Appli.moteur?.seekTo(n * 1000L)

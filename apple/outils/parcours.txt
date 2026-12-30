@@ -36,3 +36,15 @@ lecture
 texte 0
 attendre 5
 photo 12_sous_titres
+onglet LIVE
+replay 0
+lecture
+photo 13_replay
+onglet LIVE
+multi 0
+lecture
+photo 14_multi
+onglet LIVE
+enregistrer 0
+lecture
+photo 15_enregistrement
