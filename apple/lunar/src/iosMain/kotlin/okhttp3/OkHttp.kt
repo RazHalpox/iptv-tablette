@@ -2,6 +2,7 @@
 
 package okhttp3
 
+import com.razhalpox.iptvtablette.BuildConfig
 import com.razhalpox.iptvtablette.apple.Verrou
 import com.razhalpox.iptvtablette.apple.jvm.Charsets
 import java.io.IOException
@@ -206,7 +207,10 @@ internal class Echange(private val limite: Long) : InputStream() {
 
     fun terminee(e: NSError?) = garder {
         fini = true
-        if (e != null) erreur = traduire(e)
+        if (e != null) {
+            erreur = traduire(e)
+            if (BuildConfig.ESSAI && e.code != -999L) println("@@reseau ${e.code} ${e.localizedDescription}")
+        }
         attente.broadcast()
     }
 

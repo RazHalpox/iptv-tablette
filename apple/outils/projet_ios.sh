@@ -21,7 +21,7 @@ if file build/MobileVLCKit.xcframework/*/MobileVLCKit.framework/MobileVLCKit | g
 xcodegen generate --quiet
 if [ "$SORTE" = simulateur ]; then
   xcodebuild -project LunarTV.xcodeproj -scheme LunarTV -configuration Debug -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' \
-    -derivedDataPath build/xcode ARCHS=arm64 ONLY_ACTIVE_ARCH=NO CODE_SIGNING_ALLOWED=NO COMPILER_INDEX_STORE_ENABLE=NO build
+    -derivedDataPath build/xcode ARCHS=arm64 ONLY_ACTIVE_ARCH=NO CODE_SIGN_IDENTITY=- CODE_SIGNING_REQUIRED=NO COMPILER_INDEX_STORE_ENABLE=NO build-for-testing
 else
   # Sans signature : Sideloadly, AltStore ou Xcode la mettent au moment de l'installation
   xcodebuild -project LunarTV.xcodeproj -scheme LunarTV -configuration Release -sdk iphoneos -destination 'generic/platform=iOS' \

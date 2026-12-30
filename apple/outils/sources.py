@@ -163,6 +163,8 @@ RETOUCHES = {
         texte('                item(Icons.Filled.GraphicEq, "Décalage du son", delayLabel(vm.audioDelayMs).takeIf { vm.audioDelayMs != 0 }) { showDelay = true },\n',
               '                if (useVlc) item(Icons.Filled.GraphicEq, "Décalage du son", delayLabel(vm.audioDelayMs).takeIf { vm.audioDelayMs != 0 }) { showDelay = true } else null,\n', pour=IOS),
         texte("if (remember { pipSupported(context) }) item(", "if (!useVlc && pipSupported(context)) item(", pour=IOS),
+        texte("                    Modifier\n                        .padding(start = GUIDE_VIDEO_PAD, top = GUIDE_VIDEO_PAD)\n",
+              "                    Modifier\n                        .sansEncoche()\n                        .padding(start = GUIDE_VIDEO_PAD, top = GUIDE_VIDEO_PAD)\n"),
         # La fréquence de l'écran ne se règle que sur les boîtiers TV
         bloc("    // AFR (boîtiers TV) : une fois l'image lancée", "    // Minutages des génériques : demandés une fois", ""),
         texte("Android refuse la petite fenêtre : vérifie que « Image dans l'image » est autorisé pour Lunar TV",
@@ -185,6 +187,15 @@ RETOUCHES = {
         texte('                if (channel != null) {\n                    if (recordingId != null) item(',
               '                if (channel != null && com.razhalpox.iptvtablette.apple.ENREGISTREMENTS) {\n                    if (recordingId != null) item('),
         texte("else if (live != null) showRecord = true", "else if (live != null && com.razhalpox.iptvtablette.apple.ENREGISTREMENTS) showRecord = true"),
+    ],
+    "player/GuideOverlay.kt": [
+        # iPad tenu debout, petite fenêtre : la vidéo réduite laisse la place à la fiche du programme
+        texte("if (com.razhalpox.iptvtablette.ui.LocalIsPhone.current) 12.dp", "if (ecranEtroit()) 12.dp"),
+        texte("if (com.razhalpox.iptvtablette.ui.LocalIsPhone.current) 288.dp", "if (ecranEtroit()) 288.dp"),
+        texte("if (com.razhalpox.iptvtablette.ui.LocalIsPhone.current) 162.dp", "if (ecranEtroit()) 162.dp"),
+        # iPhone couché : rien sous l'encoche
+        texte("            .then(if (seeThrough) Modifier.background(Bg.copy(alpha = op)) else Modifier)\n    ) {\n",
+              "            .then(if (seeThrough) Modifier.background(Bg.copy(alpha = op)) else Modifier)\n            .sansEncoche()\n    ) {\n"),
     ],
     "player/PlayerMenus.kt": [
         bloc("fun openInOtherPlayer(", "/** L'appareil sait-il afficher une vidéo dans une petite fenêtre ? */",

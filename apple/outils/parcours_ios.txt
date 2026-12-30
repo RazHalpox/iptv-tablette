@@ -1,0 +1,12 @@
+attendre 6; photo 01_premier_ecran
+playlist http://127.0.0.1:8080 essai secret; catalogue; attendre 15; photo 02_accueil
+onglet LIVE; photo 03_direct; guide
+onglet MOVIES; photo 04_films; film 0; attendre 3; photo 05_fiche_film
+onglet SERIES; serie 0; attendre 3; photo 06_fiche_serie
+onglet SPORT; attendre 4; photo 07_sport
+onglet SETTINGS; photo 08_reglages; rubrique 4; photo 08b_lecteur; rubrique 5; photo 08c_commandes; rubrique 8; photo 08d_apropos
+onglet LIVE; chaine_id 1010; lecture; photo 12_apple_hls; ouvrir_guide; photo 13_guide_encoche
+onglet LIVE; chaine_id 1011; lecture; photo 14_apple_hls_code
+onglet LIVE; chaine 0; lecture; photo 15_vlc_direct
+onglet MOVIES; video http://127.0.0.1:8080/movie/essai/secret/1.mp4; lecture; texte 0; attendre 3; photo 16_apple_mp4; sauter 300; attendre 3; lecture
+onglet MOVIES; lire_film 1; lecture; texte 0; attendre 3; photo 17_vlc_mkv; sauter 300; attendre 3; lecture

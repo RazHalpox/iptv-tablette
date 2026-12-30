@@ -14,7 +14,9 @@ settings:
     TARGETED_DEVICE_FAMILY: "1,2"
     ENABLE_USER_SCRIPT_SANDBOXING: NO
     CODE_SIGN_STYLE: Automatic
-    ENABLE_BITCODE: NO
+    # Sinon Xcode réécrit les images PNG dans un format à lui, que l'appli ne sait pas lire (logo invisible)
+    COMPRESS_PNG_FILES: NO
+    STRIP_PNG_TEXT: NO
 targets:
   LunarTV:
     type: application
@@ -84,3 +86,27 @@ targets:
           [UIInterfaceOrientationPortrait, UIInterfaceOrientationPortraitUpsideDown, UIInterfaceOrientationLandscapeLeft, UIInterfaceOrientationLandscapeRight]
         UIUserInterfaceStyle: Dark
         UIStatusBarStyle: UIStatusBarStyleLightContent
+
+  # Essai au doigt dans un simulateur (voir outils/simulateur.sh)
+  Essais:
+    type: bundle.ui-testing
+    platform: iOS
+    sources: [Essais]
+    dependencies:
+      - target: LunarTV
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.razhalpox.lunartv.essais
+        GENERATE_INFOPLIST_FILE: YES
+        TEST_TARGET_NAME: LunarTV
+schemes:
+  LunarTV:
+    build:
+      targets:
+        LunarTV: all
+        Essais: [test]
+    run:
+      config: Debug
+    test:
+      config: Debug
+      targets: [Essais]

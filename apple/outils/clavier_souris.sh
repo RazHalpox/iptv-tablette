@@ -35,6 +35,6 @@ xdotool key l; photo c14_liste 1.5
 xdotool key Escape; sleep 1; xdotool key Escape; photo c15_retour 2
 xdotool mousemove 700 500; for k in $(seq 1 12); do xdotool click 5; done; photo c16_defilement
 clic 80 170; sleep 1; xdotool key Escape; xdotool key Escape; xdotool key Escape; photo c17_accueil_echap 2
-clic 80 255; clic 640 90; xdotool type --delay 40 "avengers"; photo c18_recherche 4
+clic 80 222; sleep 1; clic 640 90; xdotool type --delay 40 "avengers"; photo c18_recherche 4
 echo "--- journal"; grep -iE "exception|error|erreur" /tmp/clavier.log | head -20; tail -3 /tmp/clavier.log
 xdotool windowclose "$W" 2>/dev/null; sleep 2; pkill -f "com.razhalpox.iptvtablette.MainKt"; exit 0

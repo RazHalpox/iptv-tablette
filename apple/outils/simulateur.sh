@@ -1,25 +1,51 @@
 #!/usr/bin/env bash
-# Lance l'appli dans un iPhone et un iPad simulés, et la photographie (voir Essai.kt).
-APPLI=ios/build/xcode/Build/Products/Debug-iphonesimulator/LunarTV.app
-xcrun simctl list devices available | grep -E "iPhone|iPad" | head -30
-essayer() { # nom de l'appareil, préfixe des photos, parcours
+# Lance l'appli dans un iPhone et un iPad simulés : parcours automatique (voir Essai.kt), puis essai au doigt (ios/Essais).
+P=ios/build/xcode/Build/Products
+APPLI=$P/Debug-iphonesimulator/LunarTV.app
+mkdir -p /tmp/photos
+xcrun simctl list devices available | grep -E "iPhone|iPad|-- iOS" | head -30
+
+preparer() { # nom de l'appareil
   export APPAREIL=$(xcrun simctl list devices available -j | python3 -c "
 import json, sys
 l = [d for v in json.load(sys.stdin)['devices'].values() for d in v if d['name'].startswith('$1')]
 print(l[-1]['udid'] if l else '')")
-  [ -n "$APPAREIL" ] || { echo "pas de $1"; return; }
+  [ -n "$APPAREIL" ] || { echo "pas de $1"; return 1; }
   echo "=== $1 : $APPAREIL"
   xcrun simctl boot "$APPAREIL"; xcrun simctl bootstatus "$APPAREIL" > /dev/null
   xcrun simctl spawn "$APPAREIL" defaults write .GlobalPreferences AppleLanguages -array fr-FR
   xcrun simctl spawn "$APPAREIL" defaults write .GlobalPreferences AppleLocale fr_FR
-  xcrun simctl install "$APPAREIL" "$APPLI" || return
-  python3 outils/essai.py ios "/tmp/photos/$2" "$(cat "$3")" -- xcrun simctl launch --console-pty --terminate-running-process "$APPAREIL" com.razhalpox.lunartv
-  for f in "/tmp/photos/$2"/*.png; do [ -f "$f" ] && mv "$f" "/tmp/photos/$2_$(basename "$f")"; done; rmdir "/tmp/photos/$2" 2>/dev/null
-  # Plantage éventuel
-  find ~/Library/Logs/DiagnosticReports -name "LunarTV*" -newer "$APPLI" 2>/dev/null | tail -1 | while read -r r; do echo "--- plantage : $r"; head -c 6000 "$r"; done
-  xcrun simctl shutdown "$APPAREIL"
+  sleep 20 # le temps que l'appareil simulé finisse de s'installer : il ne répond pas bien avant
 }
-mkdir -p /tmp/photos
-essayer "iPhone 17" tel outils/parcours.txt
-essayer "iPad Pro 11" ipad outils/parcours.txt
+
+plantages() {
+  find ~/Library/Logs/DiagnosticReports -name "LunarTV*" -newer /tmp/photos/depart 2>/dev/null | while read -r r; do echo "--- plantage : $r"; python3 - "$r" <<'FIN'
+import json, sys
+t = open(sys.argv[1]).read(); e, c = t.split("\n", 1); c = json.loads(c)
+print(c.get("exception"), c.get("termination"), c.get("asi"))
+f = next((x for x in c["threads"] if x.get("triggered")), c["threads"][0])
+for x in f["frames"][:28]: print("  ", x.get("symbol", "?")[:150], x.get("sourceFile", ""), x.get("sourceLine", ""))
+FIN
+  done
+  touch /tmp/photos/depart
+}
+
+parcourir() { # préfixe des photos, parcours
+  xcrun simctl install "$APPAREIL" "$APPLI" || return
+  python3 outils/essai.py ios "/tmp/photos/$1" "$(cat "$2")" -- xcrun simctl launch --console-pty --terminate-running-process "$APPAREIL" com.razhalpox.lunartv
+  for f in "/tmp/photos/$1"/*.png; do [ -f "$f" ] && mv "$f" "/tmp/photos/$1_$(basename "$f")"; done; rmdir "/tmp/photos/$1" 2>/dev/null
+  plantages
+}
+
+au_doigt() {
+  xcrun simctl terminate "$APPAREIL" com.razhalpox.lunartv 2>/dev/null
+  xcrun simctl uninstall "$APPAREIL" com.razhalpox.lunartv
+  local x=$(ls $P/*.xctestrun | head -1)
+  timeout 900 xcodebuild test-without-building -xctestrun "$x" -destination "id=$APPAREIL" 2>&1 | grep -E "^@@|^   |error:|Test Case|failed|passed|\*\*" | cut -c1-260
+  plantages
+}
+touch /tmp/photos/depart
+if preparer "iPhone 17"; then parcourir tel outils/parcours_ios.txt; au_doigt; xcrun simctl shutdown "$APPAREIL"; fi
+if preparer "iPad Pro 11"; then parcourir ipad outils/parcours_ipad.txt; au_doigt; xcrun simctl shutdown "$APPAREIL"; fi
+rm -f /tmp/photos/depart
 exit 0

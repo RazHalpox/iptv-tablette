@@ -3,6 +3,7 @@ package com.razhalpox.iptvtablette.apple
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.setValue
+import com.razhalpox.iptvtablette.data.PlayRequest
 import com.razhalpox.iptvtablette.data.PlaylistConfig
 import com.razhalpox.iptvtablette.ui.AppViewModel
 import com.razhalpox.iptvtablette.ui.CAT_ALL
@@ -58,6 +59,7 @@ object Essai {
             "guide" -> println("@@guide ${jusqua(60) { vm.epg.isNotEmpty() }} : ${vm.epg.size} chaînes")
             "ouvrir_guide" -> vm.openGuide()
             "onglet" -> {
+                vm.sortWizard = 0
                 while (vm.stack.size > 1) vm.back()
                 vm.tab = Tab.valueOf(p[1])
                 vm.railCollapsed = false
@@ -66,6 +68,8 @@ object Essai {
             "replier" -> vm.railCollapsed = true
             "retour" -> Retour.executer()
             "chaine" -> vm.playChannel(vm.channelsFor(CAT_ALL), n)
+            "chaine_id" -> vm.channelsFor(CAT_ALL).let { l -> vm.playChannel(l, l.indexOfFirst { it.streamId == p[1] }) }
+            "video" -> vm.navigate(Screen.Player(PlayRequest.Vod("Vidéo d'essai", "", p[1], "")))
             "multi" -> vm.navigate(Screen.Multi(vm.channelsFor(CAT_ALL)[n]))
             "film" -> vm.navigate(Screen.MovieDetail(vm.moviesFor(CAT_ALL)[n]))
             "lire_film" -> vm.playMovie(vm.moviesFor(CAT_ALL)[n])
@@ -81,6 +85,7 @@ object Essai {
                 println("@@lecture $ok : ${m?.label}, de $avant à ${m?.positionMs} ms sur ${m?.durationMs}, hauteur ${m?.videoHeight}")
                 m?.techInfo()
                 delay(500)
+                println("@@etat avance=${m?.positionMs} pause=${m?.paused} image_illisible=${m?.pictureUnreadable} sans_texte=${m?.isTextDisabled()}")
                 println("@@infos " + m?.techInfo()?.replace("\n", " | "))
                 println("@@pistes " + (m?.audioTracks().orEmpty() + m?.textTracks().orEmpty()).joinToString(" / ") { it.label + if (it.selected) " *" else "" })
             }

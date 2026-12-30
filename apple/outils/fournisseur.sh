@@ -13,7 +13,19 @@ if [ ! -f direct.ts ]; then
     -metadata:s:a:0 language=fre -metadata:s:a:1 language=eng -metadata:s:s:0 language=fre -metadata:s:s:1 language=eng \
     -t 1420 -c:v libx264 -preset ultrafast -b:v 200k -g 24 -pix_fmt yuv420p -c:a aac -c:s srt film.mkv
 fi
-sed 's/10\.0\.2\.2/127.0.0.1/g' "$D/.github/captures/serveur.py" > /tmp/faux/serveur.py
+if [ ! -f film.mp4 ]; then # pour le lecteur d'Apple, qui ne lit pas les mkv
+  ffmpeg -v error -f lavfi -i testsrc2=size=1280x720:rate=24 -f lavfi -i sine=440 -f lavfi -i sine=880 -i s.srt -map 0:v -map 1:a -map 2:a -map 3:s \
+    -metadata:s:a:0 language=fra -metadata:s:a:1 language=eng -metadata:s:s:0 language=fra -disposition:a:1 0 \
+    -t 600 -c:v libx264 -preset ultrafast -b:v 400k -g 48 -pix_fmt yuv420p -c:a aac -c:s mov_text -movflags +faststart film.mp4
+fi
+python3 - "$D/.github/captures/serveur.py" <<'FIN'
+import sys
+s = open(sys.argv[1], encoding="utf-8").read().replace("10.0.2.2", "127.0.0.1")
+a = '            if u.path.startswith(("/movie/", "/series/", "/timeshift/")):\n'
+assert a in s, "le faux fournisseur a changé"
+s = s.replace(a, a + '                if u.path.endswith(".mp4"):\n                    return self.file(os.path.join(MEDIA, "film.mp4"), "video/mp4")\n')
+open("/tmp/faux/serveur.py", "w", encoding="utf-8").write(s)
+FIN
 nohup python3 /tmp/faux/serveur.py > /tmp/faux/serveur.log 2>&1 &
 for k in $(seq 1 60); do curl -s -o /dev/null "http://127.0.0.1:8080/player_api.php" && break; sleep 2; done
 cat /tmp/faux/serveur.log

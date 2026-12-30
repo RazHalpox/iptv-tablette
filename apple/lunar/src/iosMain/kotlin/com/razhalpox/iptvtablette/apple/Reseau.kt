@@ -9,6 +9,7 @@ import coil3.network.NetworkHeaders
 import coil3.network.NetworkRequest
 import coil3.network.NetworkResponse
 import coil3.network.NetworkResponseBody
+import com.razhalpox.iptvtablette.BuildConfig
 import com.razhalpox.iptvtablette.data.DEFAULT_USER_AGENT
 import java.io.IOException
 import java.lang.System
@@ -53,7 +54,10 @@ private object Images : NetworkClient {
         val tache = session.dataTaskWithRequest(r) { donnees, reponse, erreur ->
             val http = reponse as? NSHTTPURLResponse
             if (http != null && donnees != null) suite.resume(donnees to http)
-            else suite.resumeWithException(IOException(erreur?.localizedDescription ?: "pas de réponse"))
+            else {
+                if (BuildConfig.ESSAI && erreur?.code != -999L) println("@@reseau image ${erreur?.code} ${erreur?.localizedDescription} ${r.URL?.host}")
+                suite.resumeWithException(IOException(erreur?.localizedDescription ?: "pas de réponse"))
+            }
         }
         suite.invokeOnCancellation { tache.cancel() }
         tache.resume()
