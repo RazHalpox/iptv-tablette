@@ -9,14 +9,13 @@ on:
 permissions:
   contents: read
 
-concurrency:
-  group: apple
-  cancel-in-progress: true
-
 jobs:
   # Compile pour ordinateur, puis parcourt l'appli avec un faux fournisseur
   ordinateur:
     if: "!contains(github.event.head_commit.message, 'ios]') || contains(github.event.head_commit.message, '[ordinateur]')"
+    concurrency:
+      group: apple-ordinateur
+      cancel-in-progress: true
     runs-on: ubuntu-latest
     timeout-minutes: 40
     steps:
@@ -61,6 +60,9 @@ jobs:
   # Vérifie le code de l'iPhone et de l'iPad (plus vite que sur un Mac)
   verifier-ios:
     if: contains(github.event.head_commit.message, '[verif-ios]')
+    concurrency:
+      group: apple-verifier-ios
+      cancel-in-progress: true
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
@@ -83,6 +85,9 @@ jobs:
   # L'appli Mac, fabriquée et essayée sur un vrai Mac
   mac:
     if: contains(github.event.head_commit.message, '[mac]')
+    concurrency:
+      group: apple-mac
+      cancel-in-progress: true
     runs-on: macos-26
     timeout-minutes: 45
     steps:
@@ -139,6 +144,9 @@ jobs:
   # iPhone et iPad : l'appli est fabriquée, lancée dans des appareils simulés et photographiée
   ios:
     if: contains(github.event.head_commit.message, '[ios]')
+    concurrency:
+      group: apple-ios
+      cancel-in-progress: true
     runs-on: macos-26
     timeout-minutes: 70
     steps:

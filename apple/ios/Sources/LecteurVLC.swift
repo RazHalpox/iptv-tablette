@@ -217,6 +217,8 @@ final class LecteurVLC: NSObject, LecteurNatif, VLCMediaPlayerDelegate {
                 tamponDit = false
                 ecoute.pret()
                 if h > 0 { ecoute.hauteur(h: h) }
+                // L'écran applique d'abord la langue préférée du son, puis celle des sous-titres, chaque fois à l'annonce des pistes
+                for t in [0.8, 2.0] { DispatchQueue.main.asyncAfter(deadline: .now() + t) { [weak self] in if let self, !self.ferme { self.ecoute.pistes() } } }
             }
             return
         }

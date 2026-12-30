@@ -72,6 +72,7 @@ internal interface LibVlc : Library {
         const val DUREE = 0x111
         const val IMAGE = 0x112
         const val PISTE = 0x114
+        const val PISTE_CHOISIE = 0x116
     }
 }
 

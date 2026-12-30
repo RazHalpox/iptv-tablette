@@ -11,6 +11,7 @@ import com.sun.jna.ptr.PointerByReference
 import java.util.concurrent.Executors
 import java.util.concurrent.RejectedExecutionException
 import javax.swing.SwingUtilities
+import javax.swing.Timer
 import kotlin.math.roundToInt
 
 /** Sur ordinateur, il n'y a qu'un moteur : VLC lit tout. */
@@ -54,6 +55,12 @@ class VlcEngine(
     @Volatile private var sons = emptyList<TrackItem>()
     @Volatile private var textes = emptyList<TrackItem>()
     @Volatile private var texteActif = -1
+    @Volatile private var sonActif = -1
+
+    // Vidéo en cours. [puce] : décodée par la puce vidéo, qui garde ses images pour elle : VLC ne peut pas y écrire de sous-titres
+    @Volatile private var adresse = ""
+    @Volatile private var puce = false
+    @Volatile private var ouverture = 0
     @Volatile private var infos = Infos()
 
     private class Infos(
@@ -126,7 +133,7 @@ class VlcEngine(
             LibVlc.DUREE -> duree = ev.getLong(16)
             LibVlc.FIN -> { enLecture = false; dire { callbacks.onEnded() } }
             LibVlc.ERREUR -> { enLecture = false; dire { callbacks.networkError = false; callbacks.onError("VLC n'a pas pu lire ce flux.") } }
-            LibVlc.PISTE -> relirePistes()
+            LibVlc.PISTE, LibVlc.PISTE_CHOISIE -> relirePistes()
         }
     }
 
@@ -141,7 +148,14 @@ class VlcEngine(
             callbacks.onReady()
             callbacks.onVideoHeight(image.hauteur)
         }
+        // L'écran applique d'abord la langue préférée du son, puis celle des sous-titres, chaque fois à l'annonce des pistes
+        val celle = ouverture
+        plusTard(800) { if (celle == ouverture) relirePistes() }
+        // Film en 4K sans sous-titres : la puce vidéo prend le relais du processeur
+        plusTard(2_500) { if (celle == ouverture && hardware && !puce && deinterlace == 0 && image.hauteur > 1500 && texteActif < 0) rouvrir(puce = true) }
     }
+
+    private fun plusTard(ms: Int, f: () -> Unit) = Timer(ms) { if (!released) f() }.apply { isRepeats = false; start() }
 
     override fun createView(context: Context): View = image
     override fun releaseView(view: View) = Unit
@@ -151,11 +165,28 @@ class VlcEngine(
     }
 
     override fun load(url: String, startMs: Long) {
+        // Les films ont souvent des sous-titres, et le désentrelacement veut des images en mémoire : le processeur s'en charge
+        puce = hardware && deinterlace == 0 && !FILM.containsMatchIn(url)
+        ouvrir(url, startMs, emptyList())
+    }
+
+    /** Reprend au même endroit et avec les mêmes pistes, en changeant de décodage. */
+    private fun rouvrir(puce: Boolean, texte: Int = texteActif) {
+        if (released || adresse.isEmpty()) return
+        this.puce = puce
+        val pistes = listOfNotNull(sonActif.takeIf { it >= 0 }?.let { ":audio-track-id=$it" }, texte.takeIf { it >= 0 }?.let { ":sub-track-id=$it" })
+        dire { callbacks.onBuffering(true) }
+        ouvrir(adresse, if (duree > 0) position() else 0L, pistes)
+    }
+
+    private fun ouvrir(url: String, startMs: Long, pistes: List<String>) {
         if (released) return
         if (lib == null) {
             dire { callbacks.onError(Vlc.souci.ifEmpty { "VLC est introuvable." }) }
             return
         }
+        adresse = url
+        ouverture++
         paused = false
         readyFired = false
         goal = -1
@@ -178,8 +209,9 @@ class VlcEngine(
                 add(":network-caching=$cachingMs")
                 add(":http-reconnect")
                 add(":http-user-agent=$userAgent")
-                if (!hardware) { add(":avcodec-hw=none"); add(":no-videotoolbox") }
+                if (!puce) { add(":avcodec-hw=none"); add(":no-videotoolbox") }
                 if (startMs > 0) add(":start-time=${startMs / 1000.0}")
+                addAll(pistes)
             }
             options.forEach { l.libvlc_media_add_option(m, it) }
             l.libvlc_media_player_set_media(p, m)
@@ -242,7 +274,8 @@ class VlcEngine(
             if (tete != null) l.libvlc_track_description_list_release(tete)
             return out
         }
-        sons = liste(l.libvlc_audio_get_track_description(p), l.libvlc_audio_get_track(p), false)
+        sonActif = l.libvlc_audio_get_track(p)
+        sons = liste(l.libvlc_audio_get_track_description(p), sonActif, false)
         texteActif = l.libvlc_video_get_spu(p)
         textes = liste(l.libvlc_video_get_spu_description(p), texteActif, true)
         dire { callbacks.onTracksChanged() }
@@ -290,6 +323,7 @@ class VlcEngine(
         if (released) return
         val id = t.ref as Int
         if (t.isText) texteActif = id
+        if (t.isText && puce) return rouvrir(puce = false, texte = id)
         vlc { l, p -> if (t.isText) l.libvlc_video_set_spu(p, id) else l.libvlc_audio_set_track(p, id) }
         relirePistes()
     }
@@ -338,7 +372,7 @@ class VlcEngine(
     override fun techInfo(): String {
         mesurer()
         return buildString {
-            append("Lecteur : VLC")
+            append("Lecteur : VLC" + if (puce) " · puce vidéo" else "")
             appendLine(when (deinterlace) { 1 -> " (désentrelacement standard)"; 2 -> " (désentrelacement fluide 50 i/s)"; else -> "" })
             if (infos.video.isNotEmpty()) appendLine("Vidéo : ${infos.video}")
             mesures?.let { m ->
@@ -378,8 +412,10 @@ class VlcEngine(
     }
 
     private companion object {
+        val FILM = Regex("""\.(mkv|mp4|avi|m4v|mov|wmv|flv|mpe?g|webm|divx)(\?|$)""", RegexOption.IGNORE_CASE)
         val SUIVIS = intArrayOf(
-            LibVlc.TAMPON, LibVlc.LECTURE, LibVlc.PAUSE, LibVlc.ARRET, LibVlc.FIN, LibVlc.ERREUR, LibVlc.TEMPS, LibVlc.DUREE, LibVlc.IMAGE, LibVlc.PISTE,
+            LibVlc.TAMPON, LibVlc.LECTURE, LibVlc.PAUSE, LibVlc.ARRET, LibVlc.FIN, LibVlc.ERREUR, LibVlc.TEMPS, LibVlc.DUREE, LibVlc.IMAGE,
+            LibVlc.PISTE, LibVlc.PISTE_CHOISIE,
         )
     }
 }
