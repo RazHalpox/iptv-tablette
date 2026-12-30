@@ -101,9 +101,9 @@ object Plateforme {
     /** Fils pour lire des fichiers et attendre le réseau. */
     val enFond: CoroutineDispatcher get() = Dispatchers.IO
 
-    /** Sur Mac : l'écran ne s'éteint pas pendant une vidéo. */
-    fun garderAllume(): Process? = if (!SUR_MAC) null else try {
-        ProcessBuilder("/usr/bin/caffeinate", "-d", "-i", "-w", ProcessHandle.current().pid().toString()).start()
+    /** Empêche le Mac de s'endormir, et son écran de s'éteindre si [ecran] est vrai, jusqu'à l'arrêt du programme renvoyé. */
+    fun garderAllume(ecran: Boolean): Process? = if (!SUR_MAC) null else try {
+        ProcessBuilder(listOfNotNull("/usr/bin/caffeinate", "-d".takeIf { ecran }, "-i", "-w", ProcessHandle.current().pid().toString())).start()
     } catch (_: Exception) {
         null
     }
@@ -191,7 +191,7 @@ object Fichiers {
 @Composable
 fun EcranVideo() {
     DisposableEffect(Unit) {
-        val veille = Plateforme.garderAllume()
+        val veille = Plateforme.garderAllume(ecran = true)
         onDispose { veille?.destroy() }
     }
 }

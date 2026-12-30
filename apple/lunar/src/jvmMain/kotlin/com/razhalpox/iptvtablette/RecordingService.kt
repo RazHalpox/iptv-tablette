@@ -14,6 +14,7 @@ import java.util.concurrent.ConcurrentHashMap
 object RecordingService {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val jobs = ConcurrentHashMap<String, Job>()
+    private var eveil: Process? = null
 
     /** Lance ce qui doit être enregistré maintenant. */
     @Synchronized
@@ -26,10 +27,21 @@ object RecordingService {
                     Recorder(context.applicationContext, r.id).run()
                 } finally {
                     jobs.remove(r.id)
+                    resterEveille()
                 }
             }
         }
+        resterEveille()
     }
 
-    val enCours: Boolean get() = jobs.isNotEmpty()
+    /** Un Mac laissé seul ne s'endort pas pendant un enregistrement (seul son écran s'éteint). */
+    @Synchronized
+    private fun resterEveille() {
+        if (!enCours) {
+            eveil?.destroy()
+            eveil = null
+        } else if (eveil == null) eveil = com.razhalpox.iptvtablette.apple.Plateforme.garderAllume(ecran = false)
+    }
+
+    val enCours: Boolean get() = jobs.values.any { it.isActive }
 }

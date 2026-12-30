@@ -121,6 +121,7 @@ compose.desktop {
                 infoPlist {
                     extraKeysRawXml = """
                         <key>NSAppTransportSecurity</key><dict><key>NSAllowsArbitraryLoads</key><true/></dict>
+                        <key>LSAppNapIsDisabled</key><true/>
                         <key>NSLocalNetworkUsageDescription</key><string>Pour recevoir ou envoyer tes réglages à un autre appareil de la maison, et lire les flux de ton réseau.</string>
                     """.trimIndent()
                 }
