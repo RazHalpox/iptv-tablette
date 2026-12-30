@@ -20,7 +20,8 @@ photo c03_apres_connexion
 grep -v "^@@" /tmp/clavier.log | tail -5
 W=$(xdotool search --name "^Lunar TV$" | tail -1)
 echo "fenêtre $W : $(xdotool getwindowgeometry "$W" | tr '\n' ' ')"
-clic 80 "${Y_DIRECT:-255}"; photo c04_direct 2
+clic 686 543; sleep 1 # « Plus tard »
+clic 80 282; photo c04_direct 2
 clic 700 300 3; photo c05_clic_droit
 xdotool key Escape; photo c06_echap
 clic 700 300; sleep 6; xdotool mousemove 600 500; sleep 5; photo c07_lecture_sans_commandes 1
