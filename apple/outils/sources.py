@@ -128,6 +128,15 @@ RETOUCHES = {
               "        val code = if (guideMode) e.touche.keyCode else e.toucheLecteur\n        val down = e.type == KeyEventType.KeyDown\n        if (code == swallowKey) {"),
         # Mac : VLC seul, toujours avec ses réglages (désentrelacement, sous-titres)
         bloc("        mutableStateOf(\n            if (live != null) channel?.let { vm.manualEngineFor(it) }", "    var triedVlc by", "        mutableStateOf(true)\n    }\n", pour=MAC),
+        # Mac : la souris réveille les commandes et règle le volume avec sa molette ; double-clic pour le plein écran
+        texte("            .onPreviewKeyEvent { onRemoteKey(it) }\n",
+              "            .sourisVideo(controlsVisible, { if (!guideMode) poke() }) { v -> Volume.regler(Volume.niveau + v); gaugeType = 1; gaugeValue = Volume.niveau; gaugeTick++ }\n"
+              "            .onPreviewKeyEvent { onRemoteKey(it) }\n", pour=MAC),
+        texte("                        onDoubleTap = { off ->\n                            if (live == null) {\n"
+              "                                val step = vm.seekStepSeconds * 1000L\n"
+              "                                if (off.x < size.width / 2) seekBy(-step) else seekBy(step)\n                            }\n                        },\n",
+              "                        onDoubleTap = { com.razhalpox.iptvtablette.apple.Plateforme.pleinEcran() },\n", pour=MAC),
+        bloc("                .pointerInput(Unit) {\n                    var total = 0f\n", "        )\n\n        if (gaugeType != 0) {\n", "", pour=MAC),
         # iPhone et iPad : ce que le lecteur d'Apple ne sait pas lire (mkv, avi, replays…) part directement dans VLC
         texte('            else vm.vodEngine == "vlc"\n', '            else vm.vodEngine == "vlc" || vod?.let { !ExoEngine.saitLire(it.url) } == true\n', pour=IOS),
         # … et s'il échoue quand même, VLC prend le relais aussitôt
@@ -307,7 +316,8 @@ private fun TouchSettings(vm: AppViewModel) {
     )
     Group("Souris et pavé tactile")
     Hint(
-        "• Clic sur l'image : afficher ou masquer les commandes\\n" +
+        "• Sur l'image : bouger la souris montre les commandes, un clic les cache, un double-clic passe en plein écran\\n" +
+            "• Molette ou deux doigts sur l'image : volume\\n" +
             "• Clic droit ou clic maintenu sur une chaîne, une catégorie, une affiche ou un épisode : son menu"
     )
 }
@@ -326,6 +336,11 @@ def preparer(plateforme, chemin, s):
     for pour, f in RETOUCHES.get(chemin, []):
         if plateforme in pour:
             s = f(s)
+    s = s.replace(" (OK maintenu à la télécommande)", "")
+    if plateforme == "mac":
+        # À la souris, l'appui long est un clic droit
+        for a, b in [("Appui long", "Clic droit"), ("appui long", "clic droit"), ("Appuie sur l'étoile", "Clique sur l'étoile"), ("Appuie sur « Favori »", "Clique sur « Favori »")]:
+            s = s.replace(a, b)
     s = re.sub(r"\.nativeKeyEvent\b", ".touche", s)
     extra = "import com.razhalpox.iptvtablette.apple.*\n"
     if plateforme == "ios":

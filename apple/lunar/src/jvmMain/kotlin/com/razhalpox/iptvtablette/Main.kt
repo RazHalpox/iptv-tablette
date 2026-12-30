@@ -15,7 +15,9 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Window
+import androidx.compose.ui.window.WindowPlacement
 import androidx.compose.ui.window.WindowPosition
+import androidx.compose.ui.window.WindowState
 import androidx.compose.ui.window.application
 import androidx.compose.ui.window.rememberWindowState
 import com.razhalpox.iptvtablette.apple.Appli
@@ -42,10 +44,11 @@ fun main() {
     Appli.preparer()
     ClicDroit.installer()
     application {
-        // La place libre à l'écran : sans la barre des menus ni le Dock
-        val place = remember { GraphicsEnvironment.getLocalGraphicsEnvironment().maximumWindowBounds }
+        val depart = remember { Place.retrouver() }
         val etat = rememberWindowState(
-            size = DpSize(minOf(1280, place.width).dp, minOf(800, place.height).dp), position = WindowPosition(Alignment.Center),
+            placement = if (depart.agrandie) WindowPlacement.Maximized else WindowPlacement.Floating,
+            size = DpSize(depart.largeur.dp, depart.hauteur.dp),
+            position = if (depart.x == null || depart.y == null) WindowPosition(Alignment.Center) else WindowPosition(depart.x.dp, depart.y.dp),
         )
         fun fermer() {
             // Fermer l'appli arrête l'enregistrement : on demande avant
@@ -54,6 +57,7 @@ fun main() {
                     "Lunar TV", JOptionPane.YES_NO_OPTION, JOptionPane.WARNING_MESSAGE,
                 ) != JOptionPane.YES_OPTION
             ) return
+            Place.retenir(etat)
             Reglages.toutEcrire()
             exitApplication()
         }
@@ -77,6 +81,34 @@ fun main() {
             LaunchedEffect(Unit) { System.getenv("LUNAR_ESSAI")?.let { Essai.jouer(it) } }
             val appuis = LocalViewConfiguration.current
             CompositionLocalProvider(LocalViewConfiguration provides remember(appuis) { AppuisSouris(appuis) }) { Appli.Ecran() }
+        }
+    }
+}
+
+/** Place de la fenêtre : la même qu'à la dernière fermeture, si elle tient encore à l'écran. */
+private class Place(val x: Int?, val y: Int?, val largeur: Int, val hauteur: Int, val agrandie: Boolean) {
+    companion object {
+        private val sp by lazy { Reglages.ouvrir("fenetre") }
+
+        fun retrouver(): Place {
+            // Sans la barre des menus ni le Dock
+            val libre = GraphicsEnvironment.getLocalGraphicsEnvironment().maximumWindowBounds
+            val l = sp.getInt("l", 1280).coerceIn(960, maxOf(960, libre.width))
+            val h = sp.getInt("h", 800).coerceIn(600, maxOf(600, libre.height))
+            val x = sp.getInt("x", -1)
+            val y = sp.getInt("y", -1)
+            val visible = GraphicsEnvironment.getLocalGraphicsEnvironment().screenDevices.any { it.defaultConfiguration.bounds.contains(x + l / 2, y + 20) }
+            return if (sp.contains("x") && visible) Place(x, y, l, h, sp.getBoolean("agrandie", false)) else Place(null, null, l, h, false)
+        }
+
+        fun retenir(e: WindowState) {
+            if (e.placement == WindowPlacement.Fullscreen) return
+            val p = e.position
+            val s = sp.edit().putBoolean("agrandie", e.placement == WindowPlacement.Maximized)
+            if (e.placement == WindowPlacement.Floating && p is WindowPosition.Absolute) {
+                s.putInt("x", p.x.value.toInt()).putInt("y", p.y.value.toInt()).putInt("l", e.size.width.value.toInt()).putInt("h", e.size.height.value.toInt())
+            }
+            s.apply()
         }
     }
 }

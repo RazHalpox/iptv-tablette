@@ -1,4 +1,4 @@
 attendre 5; onglet SETTINGS
 rubrique 1; photo r1_listes; rubrique 2; photo r2_guide; rubrique 3; photo r3_apparence; rubrique 4; photo r4_lecteur; rubrique 5; photo r5_enregistrements
 rubrique 6; photo r6_commandes; rubrique 7; photo r7_parental; rubrique 8; photo r8_avances; rubrique 9; photo r9_apropos
-onglet MOVIES; lire_film 1; lecture; attendre 3; photo s1_sous_titres
+onglet MOVIES; lire_film 1; lecture; texte 0; attendre 3; photo s1_sous_titres; lecture; retour; onglet LIVE; chaine 0; lecture; attendre 5; photo s2_direct_sans_souris

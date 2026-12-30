@@ -72,6 +72,7 @@ object Essai {
             "serie" -> vm.navigate(Screen.SeriesDetail(vm.seriesFor(CAT_ALL)[n]))
             "theme" -> vm.setAccentPref(n)
             "sauter" -> Appli.moteur?.seekTo(n * 1000L)
+            "texte" -> Appli.moteur?.let { m -> m.textTracks().getOrNull(n)?.let { m.select(it) } }
             "lecture" -> {
                 val ok = jusqua(30) { Appli.moteur.let { it != null && it.isPlaying && it.positionMs > 500 } }
                 val avant = Appli.moteur?.positionMs ?: -1
