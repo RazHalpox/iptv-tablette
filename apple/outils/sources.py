@@ -319,7 +319,7 @@ private fun TouchSettings(vm: AppViewModel) {
 }
 
 # Fonctions de Java et de Kotlin/JVM qui n'existent pas sur iOS : même nom, même usage, écrites dans src/iosMain
-IMPORTS_IOS = "import java.lang.*\nimport kotlin.concurrent.Volatile\nimport com.razhalpox.iptvtablette.apple.jvm.*\n"
+IMPORTS_IOS = "import java.lang.*\nimport kotlin.concurrent.Volatile\nimport kotlinx.coroutines.IO\nimport com.razhalpox.iptvtablette.apple.jvm.*\n"
 
 
 def preparer(plateforme, chemin, s):

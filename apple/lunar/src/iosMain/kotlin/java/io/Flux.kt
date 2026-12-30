@@ -168,6 +168,8 @@ class DataInputStream(private val source: InputStream) : InputStream() {
         v
     }
 
+    fun readDouble(): Double = Double.fromBits(readLong())
+
     fun readBoolean(): Boolean = read().also { if (it < 0) throw EOFException("fin du fichier") } != 0
 
     fun readUTF(): String {
@@ -278,6 +280,7 @@ class DataOutputStream(private val sortie: OutputStream) : OutputStream() {
     }
 
     fun writeBoolean(v: Boolean) = write(if (v) 1 else 0)
+    fun writeDouble(v: Double) = writeLong(v.toRawBits())
 
     /** Texte court : sa longueur sur deux octets, puis ses lettres. */
     fun writeUTF(s: String) {

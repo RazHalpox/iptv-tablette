@@ -1,7 +1,6 @@
 package com.razhalpox.iptvtablette.data
 
 import com.razhalpox.iptvtablette.apple.Plateforme
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import okhttp3.Request
 import org.json.JSONObject
@@ -22,7 +21,7 @@ object Updater {
     private const val API = "https://api.github.com/repos/RazHalpox/iptv-tablette/releases/latest"
 
     /** Version plus récente que celle installée, ou null s'il n'y en a pas (ou si elle n'existe pas pour cet appareil). */
-    suspend fun latest(installed: Long): UpdateInfo? = withContext(Dispatchers.IO) {
+    suspend fun latest(installed: Long): UpdateInfo? = withContext(Plateforme.enFond) {
         val texte = Net.client.newCall(
             Request.Builder().url(API).header("Accept", "application/vnd.github+json").header("User-Agent", "LunarTV").build(),
         ).execute().use { r ->
@@ -44,7 +43,7 @@ object Updater {
     }
 
     suspend fun download(info: UpdateInfo, dest: File, progress: (Float) -> Unit) {
-        withContext(Dispatchers.IO) { dest.parentFile?.mkdirs() }
+        withContext(Plateforme.enFond) { dest.parentFile?.mkdirs() }
         Net.download(info.url, "LunarTV", dest)
         progress(1f)
     }

@@ -10,6 +10,8 @@ import coil3.network.NetworkFetcher
 import coil3.network.okhttp.OkHttpNetworkFetcherFactory
 import com.razhalpox.iptvtablette.data.DEFAULT_USER_AGENT
 import com.razhalpox.iptvtablette.data.Net
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.Dispatchers
 import okhttp3.Dispatcher
 import java.awt.Desktop
 import java.awt.FileDialog
@@ -95,6 +97,9 @@ object Plateforme {
     fun luminosite(): Float = 0.5f
     fun reglerLuminosite(@Suppress("UNUSED_PARAMETER") v: Float) = Unit
     fun filEnArrierePlan() { Thread.currentThread().priority = Thread.MIN_PRIORITY }
+
+    /** Fils pour lire des fichiers et attendre le réseau. */
+    val enFond: CoroutineDispatcher get() = Dispatchers.IO
 
     /** Sur Mac : l'écran ne s'éteint pas pendant une vidéo. */
     fun garderAllume(): Process? = if (!SUR_MAC) null else try {

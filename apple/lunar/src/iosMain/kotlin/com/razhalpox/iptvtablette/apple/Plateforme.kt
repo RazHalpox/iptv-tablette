@@ -13,6 +13,9 @@ import java.net.URLEncoder
 import kotlin.experimental.ExperimentalNativeApi
 import kotlinx.cinterop.ExperimentalForeignApi
 import kotlinx.cinterop.useContents
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.IO
 import platform.AVKit.AVPictureInPictureController
 import platform.Foundation.NSApplicationSupportDirectory
 import platform.Foundation.NSBundle
@@ -94,6 +97,9 @@ object Plateforme {
     }
 
     fun filEnArrierePlan() = Unit
+
+    /** Fils pour lire des fichiers et attendre le réseau. */
+    val enFond: CoroutineDispatcher get() = Dispatchers.IO
 
     // ---------- Autres applis ----------
 
