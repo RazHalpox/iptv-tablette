@@ -7,8 +7,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.viewinterop.UIKitInteropProperties
 import androidx.compose.ui.viewinterop.UIKitView
 import com.razhalpox.iptvtablette.apple.Appli
+import com.razhalpox.iptvtablette.apple.Reglages
 import com.razhalpox.iptvtablette.apple.Volume
 import com.razhalpox.iptvtablette.data.SubtitleStyle
+import java.lang.System
 import platform.UIKit.UIView
 
 /*
@@ -107,11 +109,34 @@ class ExoEngine(@Suppress("UNUSED_PARAMETER") context: Context, userAgent: Strin
 
     companion object {
         private val DIRECT = Regex("""^(https?://.+/live/[^?]+)\.ts(\?.*)?$""")
-        fun enHls(url: String): String = DIRECT.replace(url) { it.groupValues[1] + ".m3u8" + it.groupValues[2] }
+        /** Forme courte des playlists M3U : serveur/utilisateur/motdepasse/numéro. */
+        private val COURT = Regex("""^(https?://[^/]+)/([^/]+)/([^/]+)/(\d+)$""")
+
+        fun enHls(url: String): String =
+            if (COURT.matches(url)) COURT.replace(url) { val (s, u, m, n) = it.destructured; "$s/live/$u/$m/$n.m3u8" }
+            else DIRECT.replace(url) { it.groupValues[1] + ".m3u8" + it.groupValues[2] }
 
         /** Le lecteur d'Apple sait-il lire ce fichier ? Sinon (mkv, avi, ts…), VLC s'en charge directement. */
         fun saitLire(url: String): Boolean =
             url.substringBefore('?').substringBefore('#').substringAfterLast('/').substringAfterLast('.', "").lowercase() in setOf("mp4", "m4v", "mov", "m3u8")
+    }
+}
+
+/**
+ * Le lecteur d'Apple arrive-t-il à lire les chaînes de ce fournisseur ? Certains ne les donnent pas en HLS : après trois chaînes
+ * de suite que seul VLC a su lire, il passe en premier pendant une semaine, et le changement de chaîne redevient immédiat.
+ */
+object ChainesApple {
+    private const val SEMAINE = 7 * 24 * 3600_000L
+    private val sp by lazy { Reglages.ouvrir("lecteur_apple") }
+    private fun serveur(url: String) = url.substringAfter("://").substringBefore('/')
+
+    fun possible(url: String): Boolean = sp.getInt("echecs " + serveur(url), 0) < 3 || System.currentTimeMillis() - sp.getLong("date " + serveur(url), 0) > SEMAINE
+
+    fun noter(url: String, reussi: Boolean) {
+        val s = serveur(url)
+        val n = sp.getInt("echecs $s", 0)
+        if (reussi) { if (n > 0) sp.edit().remove("echecs $s").apply() } else sp.edit().putInt("echecs $s", n + 1).putLong("date $s", System.currentTimeMillis()).apply()
     }
 }
 

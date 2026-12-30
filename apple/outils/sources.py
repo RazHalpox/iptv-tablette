@@ -139,6 +139,12 @@ RETOUCHES = {
         bloc("                .pointerInput(Unit) {\n                    var total = 0f\n", "        )\n\n        if (gaugeType != 0) {\n", "", pour=MAC),
         # iPhone et iPad : ce que le lecteur d'Apple ne sait pas lire (mkv, avi, replays…) part directement dans VLC
         texte('            else vm.vodEngine == "vlc"\n', '            else vm.vodEngine == "vlc" || vod?.let { !ExoEngine.saitLire(it.url) } == true\n', pour=IOS),
+        # Fournisseur dont les chaînes ne passent jamais avec le lecteur d'Apple : VLC directement
+        texte("(autoEngine && channel != null && vm.channelNeedsVlc(channel))",
+              "(autoEngine && channel != null && (vm.channelNeedsVlc(channel) || !ChainesApple.possible(vm.liveUrl(channel, false))))", pour=IOS),
+        texte("            if (autoEngine) vm.rememberVlcChannel(channel, useVlc)\n",
+              "            if (autoEngine) vm.rememberVlcChannel(channel, useVlc)\n"
+              "            if (autoEngine && (!useVlc || triedVlc)) ChainesApple.noter(vm.liveUrl(channel, false), !useVlc)\n", pour=IOS),
         # … et s'il échoue quand même, VLC prend le relais aussitôt
         texte("        if (channel == null || !autoEngine || useVlc || triedVlc || vm.vlcBlockedFor(channel)) return false\n",
               "        if (channel == null) {\n"
@@ -187,6 +193,15 @@ RETOUCHES = {
         texte('                if (channel != null) {\n                    if (recordingId != null) item(',
               '                if (channel != null && com.razhalpox.iptvtablette.apple.ENREGISTREMENTS) {\n                    if (recordingId != null) item('),
         texte("else if (live != null) showRecord = true", "else if (live != null && com.razhalpox.iptvtablette.apple.ENREGISTREMENTS) showRecord = true"),
+    ],
+    "player/MultiScreen.kt": [
+        # Une chaîne que le lecteur d'Apple ne lit pas passe à VLC au deuxième essai
+        texte("    val vlc = remember(ch.key) { vm.manualEngineFor(ch) ?: (vm.liveEngine == \"vlc\" || (vm.liveEngine == \"auto\" && vm.channelNeedsVlc(ch))) }\n",
+              "    val vlc = remember(ch.key, attempt > 0) {\n"
+              "        vm.manualEngineFor(ch) ?: (vm.liveEngine == \"vlc\" ||\n"
+              "            (vm.liveEngine == \"auto\" && (attempt > 0 || vm.channelNeedsVlc(ch) || !ChainesApple.possible(vm.liveUrl(ch, false)))))\n"
+              "    }\n", pour=IOS),
+        texte("vm.prefersAltFormat(ch) != (attempt % 2 == 1)", "vm.prefersAltFormat(ch) != (attempt > 0 && attempt % 2 == 0)", pour=IOS),
     ],
     "player/GuideOverlay.kt": [
         # iPad tenu debout, petite fenêtre : la vidéo réduite laisse la place à la fiche du programme

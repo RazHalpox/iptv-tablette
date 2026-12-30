@@ -51,6 +51,11 @@ final class LecteurVLC: NSObject, LecteurNatif, VLCMediaPlayerDelegate {
             player = VLCMediaPlayer(options: options)
             Self.ouverts[cle] = player.libraryInstance
         }
+        if ProcessInfo.processInfo.environment["LUNAR_VLC_JOURNAL"] != nil { // tout ce que dit VLC, pour chercher une panne
+            let j = VLCConsoleLogger()
+            j.level = .debug
+            player.libraryInstance.loggers = [j]
+        }
         super.init()
         toile.backgroundColor = .black
         toile.isUserInteractionEnabled = false

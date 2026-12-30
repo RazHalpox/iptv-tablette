@@ -269,6 +269,7 @@ final class LecteurApple: NSObject, LecteurNatif, AVPictureInPictureControllerDe
             kCMTextMarkupAttribute_RelativeFontSize as String: [80, 100, 125, 150, 190][Int(max(0, min(4, style.taille)))],
             kCMTextMarkupAttribute_ForegroundColorARGB as String: couleurs[Int(max(0, min(2, style.couleur)))],
             kCMTextMarkupAttribute_CharacterBackgroundColorARGB as String: [style.fond == 2 ? 1 : style.fond == 1 ? 0.55 : 0, 0, 0, 0] as [CGFloat],
+            kCMTextMarkupAttribute_BackgroundColorARGB as String: [0, 0, 0, 0] as [CGFloat],
             kCMTextMarkupAttribute_CharacterEdgeStyle as String:
                 style.contour == 0 ? kCMTextMarkupCharacterEdgeStyle_Uniform : style.contour == 1 ? kCMTextMarkupCharacterEdgeStyle_DropShadow : kCMTextMarkupCharacterEdgeStyle_None,
             kCMTextMarkupAttribute_BoldStyle as String: style.gras,
