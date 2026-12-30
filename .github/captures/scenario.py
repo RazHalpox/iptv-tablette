@@ -1620,8 +1620,8 @@ def choix():
     crashed()
 
 
-NOUVEAUTES = {"confort", "chaines", "sauvegarde", "enreg", "multi", "demarrage", "ouverture", "vod", "historique", "replay", "image", "barre", "barre_vlc", "barre_generiques", "barre_replay", "barre_demo", "bouton"}
-for _f in ("nouveautes.py", "vitesse.py", "ouverture.py", "memoire.py", "vod.py", "replay.py", "image.py", "barre.py", "bouton.py"):
+NOUVEAUTES = {"confort", "chaines", "sauvegarde", "enreg", "multi", "demarrage", "ouverture", "vod", "historique", "replay", "image", "barre", "barre_vlc", "barre_generiques", "barre_replay", "barre_demo", "bouton", "saisons"}
+for _f in ("nouveautes.py", "vitesse.py", "ouverture.py", "memoire.py", "vod.py", "replay.py", "image.py", "barre.py", "bouton.py", "saisons.py"):
     exec(compile(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), _f)).read(), _f, "exec"))
 
 adb("wait-for-device")
@@ -1641,6 +1641,8 @@ try:
         essai_image_avant()
     elif PARTS == ["barre_publiee"]:
         essai_barre_publiee()
+    elif PARTS == ["saisons_avant"]:
+        essai_saisons_avant()
     elif PARTS == ["installation"]:
         essai_installation()
     elif PARTS == ["champ"]:

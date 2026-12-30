@@ -72,6 +72,11 @@ SERIES_RAW += [
 # Séries regardées jusqu'à un épisode au numéro plus ou moins long, seulement pour l'essai du bouton principal
 if "bouton" in os.environ.get("PARTIE", ""):
     SERIES_RAW += [{"id": 0, "name": f"Zz bouton {k}", "first_air_date": "2021-01-11", "overview": "Un numéro d'épisode à lire en entier.", "vote_average": 5.0} for k in ("court", "moyen", "long")]
+# Série sur une image de fond claire (dessinée par ciel.py), seulement pour l'essai de la ligne des saisons
+DECOR = f"http://10.0.2.2:{PORT}/decor/"
+if "saisons" in os.environ.get("PARTIE", ""):
+    SERIES_RAW.append({"id": 0, "name": "Zz nuages d'été", "first_air_date": "2024-07-01", "vote_average": 8.2, "decor": True,
+                       "overview": "Une petite montgolfière suit les nuages d'un bout à l'autre du pays. À chaque escale, son pilote se fait un nouvel ami, et le ciel change de couleur."})
 # Première base, saison 1 de la série d'essai (les épisodes absents y sont inconnus)
 FINS_1 = {
     1: {"intro": [{"start_ms": 60000, "end_ms": 120000}], "credits": [{"start_ms": 1290000, "end_ms": None}]},
@@ -142,11 +147,16 @@ for i, (t, n, y, c) in enumerate(FIXES):
         "container_extension": "mkv", "tmdb": str(n),
     })
 
+# Titre sur deux lignes et deux versions : la fiche dépasse l'écran (essai de la ligne des saisons)
+if "saisons" in os.environ.get("PARTIE", ""):
+    for k, (t, c) in enumerate((("|FR| Pirates des Caraïbes : La Malédiction du Black Pearl (2003)", "20"), ("|FR| Pirates des Caraïbes : La Malédiction du Black Pearl 4K (MULTI)", "22"))):
+        MOVIES.append({"num": 950 + k, "name": t, "stream_id": 9600 + k, "stream_icon": "", "rating": "7.8", "added": "1500000000", "category_id": c, "container_extension": "mkv", "tmdb": "22"})
+
 SERIES = []
 for i, r in enumerate(SERIES_RAW):
     SERIES.append({
         "num": i + 1, "name": f"|FR| {r.get('name', '?')} (MULTI)", "series_id": 7000 + i,
-        "cover": IMG + "w342" + r["poster_path"] if r.get("poster_path") else "", "plot": r.get("overview", ""),
+        "cover": DECOR + "affiche.jpg" if r.get("decor") else IMG + "w342" + r["poster_path"] if r.get("poster_path") else "", "plot": r.get("overview", ""),
         "rating": str(round(r.get("vote_average", 0), 1)), "category_id": SER_CATS[i % 3][0],
         "last_modified": str(int(time.time()) - i * 50000), "releaseDate": r.get("first_air_date", ""), "tmdb": str(r["id"] or ""),
     })
@@ -215,6 +225,9 @@ def logo(i):
 
 
 def vod_info(sid):
+    if sid >= 9600:
+        return {"info": {"plot": "Un forgeron et un pirate partent à la recherche d'un bateau maudit. " * 5, "genre": "Aventure, Fantastique, Action", "releasedate": "2003-08-13", "duration": "02:23:00", "rating": "7.8",
+                         "director": "Réalisateur d'Essai"}, "movie_data": {"stream_id": sid}}
     if sid >= 9500:
         t, _, y, _ = FIXES[(sid - 9500) % len(FIXES)]
         return {"info": {"plot": f"{t}, un film toujours présent dans la playlist d'essai.", "genre": "Action", "releasedate": f"{y}-06-01", "duration": "01:52:00", "rating": "7.5"}, "movie_data": {"stream_id": sid}}
@@ -236,17 +249,19 @@ def series_info(sid):
     saisons = {1: range(1, 7)} if sid - 7000 >= ESSAI else {s: range(1, 13) for s in (1, 2, 3)}
     if name.startswith("Zz bouton"):
         saisons = {3: range(1, 15), 22: range(1080, 1092)}
+    if r.get("decor"):
+        saisons = {s: range(1, 13) for s in (1, 2, 3)}
     for s, numeros in saisons.items():
         eps[str(s)] = [{
             "id": str(sid * 1000 + s * 100 + e), "episode_num": e, "season": s, "container_extension": "mkv",
             "title": f"|FR| {name} {s:02d}x{e:02d} - {EP_TITLES[(e - 1) % 12]} (MULTI)",
-            "info": {"duration": "00:23:40", "plot": "Le héros découvre un secret bien gardé et doit choisir entre ses amis et sa mission. " * 3, "movie_image": img},
+            "info": {"duration": "00:23:40", "plot": "Le héros découvre un secret bien gardé et doit choisir entre ses amis et sa mission. " * 3, "movie_image": f"{DECOR}ep{e % 6}.jpg" if r.get("decor") else img},
         } for e in numeros]
     return {"seasons": [], "info": {
         "name": name, "plot": r.get("overview", ""), "genre": "Animation, Action & Adventure, Science-Fiction & Fantastique", "cast": "",
         "releaseDate": r.get("first_air_date", ""), "rating": str(round(r.get("vote_average", 0), 1)),
-        "cover": IMG + "w500" + r["poster_path"] if r.get("poster_path") else "",
-        "backdrop_path": [IMG + "w1280" + r["backdrop_path"]] if r.get("backdrop_path") else [],
+        "cover": DECOR + "affiche.jpg" if r.get("decor") else IMG + "w500" + r["poster_path"] if r.get("poster_path") else "",
+        "backdrop_path": [DECOR + "fond.jpg"] if r.get("decor") else [IMG + "w1280" + r["backdrop_path"]] if r.get("backdrop_path") else [],
     }, "episodes": eps}
 
 
@@ -617,6 +632,9 @@ class H(BaseHTTPRequestHandler):
                 return self.send(XML, "application/xml")
             if u.path == "/guide2.xml":
                 return self.send(guide2(), "application/xml")
+            if u.path.startswith("/decor/"):
+                with open(os.path.join(MEDIA, "decor", os.path.basename(u.path)), "rb") as f:
+                    return self.send(f.read(), "image/jpeg")
             if u.path.startswith("/logo/"):
                 return self.send(logo(int(re.search(r"(\d+)", u.path).group(1))), "image/png")
             if u.path.startswith("/live/"):
