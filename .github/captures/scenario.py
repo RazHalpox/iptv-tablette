@@ -1266,6 +1266,7 @@ def fins():
         key("down", wait=0.6)
         go("Épisode suivant", exact=True, steps=14, ok=True, wait=6)  # OK tout de suite, avant que les commandes se masquent
     else:
+        pause()  # sinon les commandes se masquent (et l'épisode finit) avant l'appui, sur une tablette simulée un peu lente
         show_controls()
         shot("e4_bouton_suivant", 0)
         tap("Épisode suivant", exact=True, wait=6)
