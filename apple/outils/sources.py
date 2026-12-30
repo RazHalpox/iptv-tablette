@@ -94,7 +94,7 @@ RETOUCHES = {
     ],
     "data/Recordings.kt": [
         imports("android.app.AlarmManager", "android.app.PendingIntent", "android.content.Intent", "android.os.Build",
-                "android.os.Environment", "android.os.storage.StorageManager"),
+                "android.os.Environment", "android.os.storage.StorageManager", "com.razhalpox.iptvtablette.AlarmReceiver"),
         # Pas d'alarmes du système : elles sonnent tant que l'appli est ouverte
         bloc("    private fun intent(action: String, id: String)", "/** Où ranger les enregistrements",
              "    private fun alarm(action: String, id: String, at: Long) = com.razhalpox.iptvtablette.Alarmes.programmer(app, action, id, at)\n\n"
@@ -158,6 +158,10 @@ RETOUCHES = {
     ],
 
     # ---------- Écrans ----------
+    "ui/Tv.kt": [
+        # Clavier à l'écran : iOS place lui-même le champ au-dessus
+        texte("androidx.compose.ui.platform.LocalView.current.parent is androidx.compose.ui.window.DialogWindowProvider", "true"),
+    ],
     "ui/AppViewModel.kt": [
         bloc("    private val installedVersion: Long = try {", "    /**\n     * Surveille les nouvelles versions",
              "    private val installedVersion: Long = com.razhalpox.iptvtablette.BuildConfig.VERSION_CODE.toLong()\n\n"),

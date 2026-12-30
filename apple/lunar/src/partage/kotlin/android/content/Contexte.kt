@@ -18,6 +18,7 @@ import java.io.OutputStream
  */
 open class Context {
     open val applicationContext: Context get() = this
+    val packageName = "com.razhalpox.lunartv"
     val packageManager = PackageManager()
     val resources = Resources()
     val contentResolver = ContentResolver()
