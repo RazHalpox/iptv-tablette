@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Lance l'appli dans un iPhone et un iPad simulés : parcours automatique (voir Essai.kt), puis essai au doigt (ios/Essais).
+# simulateur.sh final : seulement le parcours automatique de l'iPhone, avec la version définitive (projet_ios.sh simulateur-final)
 P=ios/build/xcode/Build/Products
-APPLI=$P/Debug-iphonesimulator/LunarTV.app
+APPLI=$P/$([ "${1:-}" = final ] && echo Release || echo Debug)-iphonesimulator/LunarTV.app
 mkdir -p /tmp/photos
 xcrun simctl list devices available | grep -E "iPhone|iPad|-- iOS" | head -30
 
@@ -48,6 +49,11 @@ au_doigt() {
   plantages
 }
 touch /tmp/photos/depart
+if [ "${1:-}" = final ]; then
+  if preparer "iPhone 17"; then parcourir final outils/parcours_ios.txt; fi
+  rm -f /tmp/photos/depart
+  exit 0
+fi
 if preparer "iPhone 17"; then parcourir tel outils/parcours_ios.txt; au_doigt; xcrun simctl shutdown "$APPAREIL"; fi
 if preparer "iPad Pro 11"; then parcourir ipad outils/parcours_ipad.txt; au_doigt; xcrun simctl shutdown "$APPAREIL"; fi
 rm -f /tmp/photos/depart

@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# Fabrique l'appli iPhone et iPad. Utilisation : projet_ios.sh simulateur|appareil
+# Fabrique l'appli iPhone et iPad. Utilisation : projet_ios.sh simulateur|simulateur-final|appareil
+# simulateur-final : la version définitive (optimisée, comme le .ipa), mais pour un appareil simulé
 # (il faut un Mac avec Xcode, XcodeGen, et Java 21 avec Gradle)
 set -euo pipefail
 SORTE=$1
@@ -8,6 +9,8 @@ cd "$A"
 bash outils/vlckit.sh
 if [ "$SORTE" = simulateur ]; then
   CIBLE=IosSimulatorArm64; MODE=Debug; SDK=iphonesimulator; DOSSIER=iosSimulatorArm64/debugFramework; ESSAI=-Pessai
+elif [ "$SORTE" = simulateur-final ]; then
+  CIBLE=IosSimulatorArm64; MODE=Release; SDK=iphonesimulator; DOSSIER=iosSimulatorArm64/releaseFramework; ESSAI=
 else
   CIBLE=IosArm64; MODE=Release; SDK=iphoneos; DOSSIER=iosArm64/releaseFramework; ESSAI=
 fi
@@ -22,6 +25,9 @@ xcodegen generate --quiet
 if [ "$SORTE" = simulateur ]; then
   xcodebuild -project LunarTV.xcodeproj -scheme LunarTV -configuration Debug -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' \
     -derivedDataPath build/xcode ARCHS=arm64 ONLY_ACTIVE_ARCH=NO CODE_SIGN_IDENTITY=- CODE_SIGNING_REQUIRED=NO COMPILER_INDEX_STORE_ENABLE=NO build-for-testing
+elif [ "$SORTE" = simulateur-final ]; then
+  xcodebuild -project LunarTV.xcodeproj -scheme LunarTV -configuration Release -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' \
+    -derivedDataPath build/xcode ARCHS=arm64 ONLY_ACTIVE_ARCH=NO CODE_SIGN_IDENTITY=- CODE_SIGNING_REQUIRED=NO COMPILER_INDEX_STORE_ENABLE=NO build
 else
   # Sans signature : Sideloadly, AltStore ou Xcode la mettent au moment de l'installation
   xcodebuild -project LunarTV.xcodeproj -scheme LunarTV -configuration Release -sdk iphoneos -destination 'generic/platform=iOS' \

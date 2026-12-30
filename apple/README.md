@@ -39,7 +39,7 @@ Tout se fait sur GitHub, en envoyant un commit sur la branche `apple`. Son messa
 | `[verif-ios]` | Vérifie seulement que le code compile pour iPhone et iPad (2 minutes) |
 | `[mac]` | Fabrique le `.dmg` et l'essaie sur un vrai Mac |
 | `[ios]` | Fabrique l'appli et l'essaie dans un iPhone et un iPad simulés, puis au doigt (`ios/Essais`) |
-| `[ipa]` | Fabrique le `.ipa` pour un vrai iPhone ou iPad, sans signature |
+| `[ipa]` | Fabrique le `.ipa` pour un vrai iPhone ou iPad, sans signature, et essaie cette version définitive dans un iPhone simulé |
 
 Les fichiers à installer sont en bas de la page de chaque exécution, dans l'onglet Actions (« Artifacts »).
 Les essais utilisent le faux fournisseur de `.github/captures/serveur.py` : aucun vrai abonnement n'est nécessaire.
@@ -51,5 +51,7 @@ Les essais utilisent le faux fournisseur de `.github/captures/serveur.py` : aucu
   processeur, sauf en 4K sans sous-titres (voir `VlcEngine.kt`).
 - **iPhone et iPad** : iOS 16 ou plus récent. Le lecteur d'Apple lit le HLS et le mp4 ; VLC (VLCKit) lit le reste et prend le
   relais tout seul. Pas d'enregistrement : iOS met en pause une appli qui n'est plus à l'écran.
+- **Fenêtres sur iPhone** : après une rotation, Compose oublie parfois de limiter leur taille, et leur texte disparaît. Toute
+  nouvelle fenêtre doit passer par `NxDialog` ou recevoir `Modifier.dansLEcran()` (voir `Ecrans.kt`).
 - **Images PNG** : ne pas laisser Xcode les « optimiser » (`COMPRESS_PNG_FILES`), l'appli ne saurait plus les lire.
 - La clé TMDB vient du secret GitHub `TMDB_KEY`, comme pour Android. Aucun identifiant n'est écrit dans le dépôt.
