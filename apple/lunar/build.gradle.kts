@@ -75,7 +75,7 @@ kotlin {
             implementation("org.jetbrains.androidx.lifecycle:lifecycle-viewmodel:2.11.0")
             implementation("org.jetbrains.androidx.lifecycle:lifecycle-runtime-compose:2.11.0")
             implementation("org.jetbrains.kotlinx:kotlinx-coroutines-core:1.10.2")
-            implementation("io.coil-kt.coil3:coil-compose:3.4.0")
+            implementation("io.coil-kt.coil3:coil-compose:3.6.3")
             implementation("com.squareup.okio:okio:3.16.4")
         }
         jvmMain {
@@ -86,14 +86,14 @@ kotlin {
                 implementation(compose.desktop.currentOs)
                 implementation("org.jetbrains.kotlinx:kotlinx-coroutines-swing:1.10.2")
                 implementation("com.squareup.okhttp3:okhttp:4.12.0")
-                implementation("io.coil-kt.coil3:coil-network-okhttp:3.4.0")
+                implementation("io.coil-kt.coil3:coil-network-okhttp:3.6.3")
                 implementation("net.java.dev.jna:jna:5.17.0")
             }
         }
         iosMain {
             kotlin.srcDirs(partage, sourcesIos, buildConfig)
             dependencies {
-                implementation("io.coil-kt.coil3:coil-network-ktor3:3.4.0")
+                implementation("io.coil-kt.coil3:coil-network-ktor3:3.6.3")
                 implementation("io.ktor:ktor-client-darwin:3.3.3")
             }
         }

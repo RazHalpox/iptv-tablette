@@ -1,0 +1,35 @@
+attendre 3
+photo 01_premier_ecran
+playlist http://127.0.0.1:8080 essai secret
+catalogue
+attendre 12
+photo 02_accueil
+onglet LIVE
+photo 03_direct
+guide
+onglet MOVIES
+photo 04_films
+film 0
+attendre 2
+photo 05_fiche_film
+onglet SERIES
+serie 0
+attendre 2
+photo 06_fiche_serie
+onglet SPORT
+photo 07_sport
+onglet SETTINGS
+photo 08_reglages
+onglet LIVE
+chaine 0
+lecture
+photo 09_lecture_direct
+ouvrir_guide
+photo 10_guide
+onglet MOVIES
+lire_film 1
+lecture
+photo 11_lecture_film
+sauter 300
+attendre 3
+lecture
