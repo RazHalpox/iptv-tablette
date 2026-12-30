@@ -36,13 +36,13 @@ final class AuDoigt: XCTestCase {
     @discardableResult
     private func toucher(_ texte: String, attente: TimeInterval = 8, long: Bool = false, exact: Bool = false) -> Bool {
         let e = element(texte, exact: exact)
-        guard e.waitForExistence(timeout: attente) else {
+        guard e.exists || e.waitForExistence(timeout: attente) else {
             print("@@ introuvable : \(texte)")
             return false
         }
-        print("@@ touche \(texte) : \(e.elementType.rawValue) \(e.frame)")
         let c = e.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
         if long { c.press(forDuration: 1) } else { c.tap() }
+        print("@@ touche \(texte)")
         return true
     }
 
@@ -136,8 +136,9 @@ final class AuDoigt: XCTestCase {
         chercher("Onze HD", x: ipad ? 0.75 : 0.5)
         photo("13_hls", apres: 8)
         toucherEcran(0.5, 0.5)
-        pause(0.5)
-        if toucher("Plus de fonctions", attente: 3) {
+        pause(0.7)
+        toucherEcran(0.95, ipad ? 0.952 : 0.913) // « ⋮ », tout à droite : les commandes disparaissent trop vite pour le chercher par son nom
+        if element("Ouvrir dans un autre lecteur").waitForExistence(timeout: 5) {
             photo("14_plus_de_fonctions")
             if ipad, toucher("Image dans l'image", attente: 3) {
                 photo("15_petite_fenetre", apres: 4)
@@ -147,7 +148,7 @@ final class AuDoigt: XCTestCase {
                 photo("17_petite_fenetre_retour", apres: 3)
             } else if toucher("Minuterie de veille", attente: 3) { // deuxième fenêtre, puis on la ferme en touchant à côté
                 photo("15_minuterie")
-                toucherEcran(0.03, 0.5)
+                toucherEcran(0.12, 0.6)
                 pause(1)
                 partie("se fermera toute seule", "toucher à côté ferme la fenêtre")
             } else {
@@ -159,7 +160,9 @@ final class AuDoigt: XCTestCase {
         // Première fenêtre ouverte après une rotation : elle doit garder son contenu
         toucher("HD", long: true)
         let options = element("Options de la chaîne")
-        print("@@ fenêtre complète après une rotation : \(options.waitForExistence(timeout: 3) && options.frame.height > 10)")
+        let complete = options.waitForExistence(timeout: 3) && options.frame.height > 10
+        print("@@ fenêtre complète après une rotation : \(complete)")
+        if !complete { arbre("menu après rotation", 90) }
         photo("19_menu_apres_rotation")
         retour()
 

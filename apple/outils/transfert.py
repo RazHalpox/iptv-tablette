@@ -7,6 +7,7 @@ import http.server
 import json
 import os
 import re
+import socketserver
 import subprocess
 import sys
 import time
@@ -63,11 +64,17 @@ class Reception(http.server.BaseHTTPRequestHandler):
         pass
 
 
-http.server.HTTPServer.allow_reuse_address = True
+class Serveur(http.server.HTTPServer):
+    def server_bind(self):  # sans chercher le nom de la machine : sur un Mac, cela peut prendre une minute
+        socketserver.TCPServer.server_bind(self)
+        self.server_name, self.server_port = "essai", 8977
+
+
 time.sleep(4)  # l'iPhone a fini d'écouter
 for _ in range(20):
     try:
-        s = http.server.HTTPServer(("", 8977), Reception)
+        s = Serveur(("", 8977), Reception)
+        dire("prêt à recevoir")
         break
     except OSError as e:
         dire("port occupé", e)
