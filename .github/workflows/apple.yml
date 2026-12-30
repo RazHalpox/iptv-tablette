@@ -41,7 +41,7 @@ jobs:
         env:
           TMDB_KEY: ${{ secrets.TMDB_KEY }}
         run: |
-          sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg vlc-bin vlc-plugin-base xvfb imagemagick fonts-dejavu-core pulseaudio > /dev/null
+          sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg vlc-bin vlc-plugin-base xvfb imagemagick xdotool openbox fonts-dejavu-core pulseaudio > /dev/null
           pip install --quiet --break-system-packages pillow
           bash apple/outils/fournisseur.sh
       - name: Lancer l'appli et photographier
@@ -53,6 +53,12 @@ jobs:
         run: |
           pulseaudio --start --exit-idle-time=-1 || true
           xvfb-run -a -s "-screen 0 1280x800x24" python3 outils/essai.py linux /tmp/photos "$(cat outils/parcours.txt)" -- gradle :lunar:run -Pessai --no-daemon --console=plain -q || true
+      - name: Clavier et souris
+        working-directory: apple
+        env:
+          TMDB_KEY: ${{ secrets.TMDB_KEY }}
+          SKIKO_RENDER_API: SOFTWARE
+        run: xvfb-run -a -s "-screen 0 1280x800x24" bash outils/clavier_souris.sh /tmp/photos || true
       - name: Photos
         if: always()
         run: bash apple/outils/photos.sh /tmp/photos 1100
