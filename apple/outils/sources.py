@@ -128,6 +128,32 @@ RETOUCHES = {
               "        val code = if (guideMode) e.touche.keyCode else e.toucheLecteur\n        val down = e.type == KeyEventType.KeyDown\n        if (code == swallowKey) {"),
         # Mac : VLC seul, toujours avec ses réglages (désentrelacement, sous-titres)
         bloc("        mutableStateOf(\n            if (live != null) channel?.let { vm.manualEngineFor(it) }", "    var triedVlc by", "        mutableStateOf(true)\n    }\n", pour=MAC),
+        # iPhone et iPad : ce que le lecteur d'Apple ne sait pas lire (mkv, avi, replays…) part directement dans VLC
+        texte('            else vm.vodEngine == "vlc"\n', '            else vm.vodEngine == "vlc" || vod?.let { !ExoEngine.saitLire(it.url) } == true\n', pour=IOS),
+        # … et s'il échoue quand même, VLC prend le relais aussitôt
+        texte("        if (channel == null || !autoEngine || useVlc || triedVlc || vm.vlcBlockedFor(channel)) return false\n",
+              "        if (channel == null) {\n"
+              "            if (useVlc) return false\n"
+              "            resumeAt = maxOf(resumeAt, lastPos)\n"
+              "            useVlc = true\n"
+              "            infoToast = why\n"
+              "            return true\n"
+              "        }\n"
+              "        if (!autoEngine || useVlc || triedVlc || vm.vlcBlockedFor(channel)) return false\n", pour=IOS),
+        texte("            } else if (live != null && retries < 3) {\n",
+              '            } else if (!useVlc && !readySeen && tryVlc("Le lecteur Apple n\'y arrive pas : essai avec VLC…")) {\n'
+              "                errorText = null\n"
+              "            } else if (live != null && retries < 3) {\n", pour=IOS),
+        # Les deux formats d'une chaîne (TS, HLS) ne concernent que VLC : le lecteur d'Apple ne connaît que le second
+        texte("                if (!switched && channel.url.isEmpty()) {\n", "                if (useVlc && !switched && channel.url.isEmpty()) {\n", pour=IOS),
+        # Petite fenêtre : elle est à part, la lecture ne s'arrête pas quand on quitte l'appli
+        texte("            engine.stopStream()\n            stoppedInBackground = true\n        } else {\n",
+              "            if (!vm.inPip) engine.stopStream()\n            stoppedInBackground = true\n        } else if (!vm.inPip) {\n", pour=IOS),
+        texte("            stoppedInBackground = false\n            engine.restart()\n", "            stoppedInBackground = false\n            if (!engine.isPlaying) engine.restart()\n", pour=IOS),
+        # Le lecteur d'Apple ne sait pas décaler le son
+        texte('                item(Icons.Filled.GraphicEq, "Décalage du son", delayLabel(vm.audioDelayMs).takeIf { vm.audioDelayMs != 0 }) { showDelay = true },\n',
+              '                if (useVlc) item(Icons.Filled.GraphicEq, "Décalage du son", delayLabel(vm.audioDelayMs).takeIf { vm.audioDelayMs != 0 }) { showDelay = true } else null,\n', pour=IOS),
+        texte("if (remember { pipSupported(context) }) item(", "if (!useVlc && pipSupported(context)) item(", pour=IOS),
         # La fréquence de l'écran ne se règle que sur les boîtiers TV
         bloc("    // AFR (boîtiers TV) : une fois l'image lancée", "    // Minutages des génériques : demandés une fois", ""),
         texte("Android refuse la petite fenêtre : vérifie que « Image dans l'image » est autorisé pour Lunar TV",
@@ -208,6 +234,7 @@ RETOUCHES = {
              "                        // Tout est relu depuis les réglages restaurés\n"
              "                        com.razhalpox.iptvtablette.apple.Plateforme.relancer()\n"),
         texte("Tablette, téléphone et boîtier TV reliés à la même box", "Tablette, téléphone, ordinateur et boîtier TV reliés à la même box"),
+        texte('"Sauvegarde enregistrée."', '"Sauvegarde prête : choisis où la ranger."', pour=IOS),
     ],
     "ui/UpdateUi.kt": [
         imports("android.content.Intent", "android.net.Uri", "android.provider.Settings", "androidx.core.content.FileProvider"),
@@ -233,7 +260,13 @@ RETOUCHES = {
         # iPhone et iPad : lecteur Apple et VLC
         texte('"ExoPlayer (Media3) et VLC (libVLC)"', '"Lecteur Apple (AVPlayer) et VLC (VLCKit)"', pour=IOS),
         texte('listOf("Automatique", "ExoPlayer", "VLC")', f'listOf("Automatique", "{LECTEUR_APPLE}", "VLC")', pour=IOS),
-        texte('listOf("ExoPlayer", "VLC"), if (vm.vodEngine', f'listOf("{LECTEUR_APPLE}", "VLC"), if (vm.vodEngine', pour=IOS),
+        texte('        "Films et séries", null,\n        listOf("ExoPlayer", "VLC"), if (vm.vodEngine',
+              '        "Films et séries", "En automatique, le lecteur Apple s\'occupe des fichiers mp4, et VLC de tout le reste (mkv, avi…).",\n'
+              '        listOf("Automatique", "VLC"), if (vm.vodEngine', pour=IOS),
+        texte('"Format des chaînes (Xtream)", "Si une chaîne ne démarre pas, l\'appli essaie aussi l\'autre format."',
+              '"Format des chaînes avec VLC (Xtream)", "Si une chaîne ne démarre pas, l\'appli essaie aussi l\'autre format. Le lecteur Apple, lui, ne lit que le HLS."', pour=IOS),
+        texte("Touche Accueil pendant la lecture : la vidéo reste affichée par-dessus les autres applis.",
+              "En quittant l'appli pendant la lecture, la vidéo reste affichée par-dessus les autres applis (lecteur Apple seulement).", pour=IOS),
         texte("ExoPlayer démarre plus vite. VLC lit presque tout et corrige les images entrelacées (1080i) des chaînes FHD.",
               "Le lecteur Apple use moins la batterie et permet la petite fenêtre et AirPlay. VLC lit presque tout et corrige les images entrelacées (1080i) des chaînes FHD.", pour=IOS),
         bloc('    SetSwitch(\n        "Son décodé par l\'appli avec ExoPlayer"', '    SetChoice(\n        "Ouvrir dans une autre appli"', "\n"),

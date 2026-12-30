@@ -1,0 +1,86 @@
+# Projet Xcode de Lunar TV pour iPhone et iPad, fabriqué par XcodeGen (« xcodegen generate » dans ce dossier).
+name: LunarTV
+options:
+  bundleIdPrefix: com.razhalpox
+  deploymentTarget:
+    iOS: "16.0"
+  createIntermediateGroups: true
+  developmentLanguage: fr
+settings:
+  base:
+    SWIFT_VERSION: "5.0"
+    MARKETING_VERSION: ${LUNAR_VERSION}
+    CURRENT_PROJECT_VERSION: ${LUNAR_BUILD}
+    TARGETED_DEVICE_FAMILY: "1,2"
+    ENABLE_USER_SCRIPT_SANDBOXING: NO
+    CODE_SIGN_STYLE: Automatic
+    ENABLE_BITCODE: NO
+targets:
+  LunarTV:
+    type: application
+    platform: iOS
+    sources:
+      - Sources
+      - Assets.xcassets
+      # Polices et logos de l'appli Android
+      - path: ../../app/src/main/res/font
+        buildPhase: resources
+        type: group
+      - path: ../../app/src/main/res/drawable-nodpi
+        buildPhase: resources
+        type: group
+      - path: ../../app/src/main/res/drawable/tmdb_logo.xml
+        buildPhase: resources
+        type: file
+    dependencies:
+      - framework: build/MobileVLCKit.xcframework
+        embed: ${LUNAR_VLC_DEDANS}
+      - sdk: AVKit.framework
+      - sdk: AVFoundation.framework
+      - sdk: CoreText.framework
+      - sdk: QuartzCore.framework
+      - sdk: Security.framework
+      - sdk: CFNetwork.framework
+      - sdk: AudioToolbox.framework
+      - sdk: OpenGLES.framework
+      - sdk: CoreGraphics.framework
+      - sdk: VideoToolbox.framework
+      - sdk: CoreMedia.framework
+      - sdk: libc++.tbd
+      - sdk: libxml2.tbd
+      - sdk: libz.tbd
+      - sdk: libbz2.tbd
+      - sdk: libiconv.tbd
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.razhalpox.lunartv
+        PRODUCT_NAME: LunarTV
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        INFOPLIST_FILE: Info.plist
+        FRAMEWORK_SEARCH_PATHS: ["$(inherited)", "$(SRCROOT)/build/commun/$(PLATFORM_NAME)"]
+        OTHER_LDFLAGS: ["$(inherited)", "-framework", "LunarCommun", "-lsqlite3"]
+        DEAD_CODE_STRIPPING: YES
+        STRIP_INSTALLED_PRODUCT: YES
+    info:
+      path: Info.plist
+      properties:
+        CFBundleDisplayName: Lunar TV
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        CFBundleDevelopmentRegion: fr
+        CFBundleLocalizations: [fr]
+        LSRequiresIPhoneOS: true
+        ITSAppUsesNonExemptEncryption: false
+        CADisableMinimumFrameDurationOnPhone: true
+        # Les serveurs IPTV sont presque tous en « http »
+        NSAppTransportSecurity: { NSAllowsArbitraryLoads: true }
+        NSLocalNetworkUsageDescription: Pour recevoir ou envoyer tes réglages à un autre appareil de la maison, et lire les flux de ton réseau.
+        UIBackgroundModes: [audio]
+        LSApplicationQueriesSchemes: [vlc-x-callback, infuse]
+        UIApplicationSceneManifest: { UIApplicationSupportsMultipleScenes: false }
+        UILaunchScreen: { UIColorName: Fond }
+        UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait, UIInterfaceOrientationLandscapeLeft, UIInterfaceOrientationLandscapeRight]
+        UISupportedInterfaceOrientations~ipad:
+          [UIInterfaceOrientationPortrait, UIInterfaceOrientationPortraitUpsideDown, UIInterfaceOrientationLandscapeLeft, UIInterfaceOrientationLandscapeRight]
+        UIUserInterfaceStyle: Dark
+        UIStatusBarStyle: UIStatusBarStyleLightContent

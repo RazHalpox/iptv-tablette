@@ -12,6 +12,8 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -94,9 +96,11 @@ object Volume {
 
 /** Touche ou geste « Retour ». */
 object Retour {
-    class Rappel(var actif: Boolean, var action: () -> Unit)
+    class Rappel(actif: Boolean, var action: () -> Unit) {
+        var actif by mutableStateOf(actif)
+    }
 
-    private val rappels = ArrayList<Rappel>()
+    private val rappels = mutableStateListOf<Rappel>()
     fun ajouter(r: Rappel) { rappels.add(r) }
     fun enlever(r: Rappel) { rappels.remove(r) }
 

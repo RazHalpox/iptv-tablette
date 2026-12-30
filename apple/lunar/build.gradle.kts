@@ -93,8 +93,8 @@ kotlin {
         iosMain {
             kotlin.srcDirs(partage, sourcesIos, buildConfig)
             dependencies {
-                implementation("io.coil-kt.coil3:coil-network-ktor3:3.6.3")
-                implementation("io.ktor:ktor-client-darwin:3.3.3")
+                implementation("io.coil-kt.coil3:coil-network-core:3.6.3")
+                implementation("org.jetbrains.compose.ui:ui-backhandler:1.12.2")
             }
         }
     }
