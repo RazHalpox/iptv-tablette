@@ -105,6 +105,26 @@ RETOUCHES = {
         texte("L'appareil était éteint à cette heure-là.", "Lunar TV n'était pas ouverte à cette heure-là."),
         texte("Coupé avant la fin : l'appareil s'est éteint.", "Coupé avant la fin : Lunar TV a été fermée."),
     ],
+    "data/LanTransfer.kt": [
+        # Cartes réseau d'un Mac et d'un iPhone : ni VPN, ni réseau mobile, ni machines virtuelles ; la carte principale d'abord
+        texte('listOf("tun", "ppp", "rmnet", "ccmni", "dummy")', 'listOf("tun", "utun", "ipsec", "ppp", "pdp_ip", "rmnet", "bridge", "vmnet", "vnic", "awdl", "llw", "dummy")'),
+        texte('if (name.startsWith("eth")) 0', 'if (name.startsWith("eth") || name == "en0") 0'),
+        # La première fois, Apple demande si Lunar TV peut accéder au réseau de la maison : l'envoi attend la réponse
+        bloc("        val status = try {\n            client.newCall(request).execute()", "        if (status == 403)",
+             "        var status = 0\n"
+             "        var essais = 0\n"
+             "        while (status == 0) {\n"
+             "            status = try {\n"
+             "                client.newCall(request).execute().use { it.code }\n"
+             "            } catch (e: IOException) {\n"
+             "                if ((e is java.net.UnknownHostException || e is java.net.NoRouteToHostException) && essais++ < 20) {\n"
+             "                    kotlinx.coroutines.delay(1000)\n"
+             "                    0\n"
+             "                } else throw IOException(\"Appareil introuvable. Vérifie que les deux sont sur la même box, que l'autre affiche toujours le code, \" +\n"
+             "                    \"et que Lunar TV a le droit d'accéder au réseau local (Réglages de l'appareil, Confidentialité).\")\n"
+             "            }\n"
+             "        }\n"),
+    ],
     "data/Recorder.kt": [
         texte("la clé USB a peut-être été retirée", "le disque a peut-être été débranché", pour=MAC),
     ],
@@ -218,9 +238,27 @@ RETOUCHES = {
              "    com.razhalpox.iptvtablette.apple.Plateforme.ouvrirAilleurs(url, title)\n\n"),
         bloc("fun pipSupported(context: android.content.Context): Boolean =", None,
              "fun pipSupported(context: android.content.Context): Boolean = com.razhalpox.iptvtablette.apple.Plateforme.petiteFenetre\n"),
+        texte("    Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {\n",
+              "    Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {\n"
+              "        androidx.activity.compose.BackHandler(onBack = onDismiss)\n", pour=IOS),
     ],
 
     # ---------- Écrans ----------
+    # iPhone et iPad : glisser depuis le bord gauche ferme aussi les fenêtres, comme « Retour » sur Android
+    "ui/Common.kt": [
+        texte("onDismissRequest = onDismissRequest, confirmButton = scaled(confirmButton),",
+              "onDismissRequest = onDismissRequest,\n"
+              "        confirmButton = scaled { androidx.activity.compose.BackHandler(properties.dismissOnBackPress, onDismissRequest); confirmButton() },", pour=IOS),
+    ],
+    "ui/CategoryEditor.kt": [
+        texte("        properties = DialogProperties(usePlatformDefaultWidth = false),\n    ) {\n",
+              "        properties = DialogProperties(usePlatformDefaultWidth = false),\n    ) {\n"
+              "        androidx.activity.compose.BackHandler { save(); onClose() }\n", pour=IOS),
+    ],
+    "ui/Phone.kt": [
+        texte("        Dialog(onDismissRequest = { open = false }) {\n",
+              "        Dialog(onDismissRequest = { open = false }) {\n            androidx.activity.compose.BackHandler { open = false }\n", pour=IOS),
+    ],
     "ui/Tv.kt": [
         # Clavier à l'écran : iOS place lui-même le champ au-dessus
         texte("androidx.compose.ui.platform.LocalView.current.parent is androidx.compose.ui.window.DialogWindowProvider", "true"),

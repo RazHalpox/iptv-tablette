@@ -13,6 +13,7 @@ sorte, dossier, etapes = sys.argv[1:4]
 commande = sys.argv[5:]
 os.makedirs(dossier, exist_ok=True)
 LIMITE = int(os.environ.get("LIMITE", "420"))
+etapes = f"dossier {os.path.abspath(dossier)}; {etapes}"  # l'appli attend que chaque photo soit prise
 
 
 def photo(nom):

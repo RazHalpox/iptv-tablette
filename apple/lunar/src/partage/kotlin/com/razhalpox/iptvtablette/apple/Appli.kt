@@ -2,6 +2,8 @@ package com.razhalpox.iptvtablette.apple
 
 import android.app.Application
 import android.content.res.Configuration
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
@@ -26,6 +28,7 @@ import com.razhalpox.iptvtablette.data.Recordings
 import com.razhalpox.iptvtablette.ui.AppRoot
 import com.razhalpox.iptvtablette.ui.AppTheme
 import com.razhalpox.iptvtablette.ui.AppViewModel
+import com.razhalpox.iptvtablette.ui.Bg
 import kotlinx.coroutines.cancel
 
 /** L'appli elle-même : préparation au lancement, et premier écran. */
@@ -62,7 +65,12 @@ object Appli {
         }
         BoxWithConstraints(Modifier.fillMaxSize()) {
             val taille = Configuration(maxWidth.value.toInt(), maxHeight.value.toInt())
-            CompositionLocalProvider(LocalConfiguration provides taille) { AppTheme { AppRoot(vm) } }
+            CompositionLocalProvider(LocalConfiguration provides taille) {
+                AppTheme {
+                    // La couleur du thème va jusqu'aux bords, même derrière le clavier de l'iPhone
+                    Box(Modifier.fillMaxSize().background(Bg)) { AppRoot(vm) }
+                }
+            }
         }
     }
 }

@@ -41,18 +41,14 @@ au_doigt() {
   xcrun simctl terminate "$APPAREIL" com.razhalpox.lunartv 2>/dev/null
   xcrun simctl uninstall "$APPAREIL" com.razhalpox.lunartv
   local x=$(ls $P/*.xctestrun | head -1)
-  perl -e 'alarm shift; exec @ARGV' 900 xcodebuild test-without-building -xctestrun "$x" -destination "id=$APPAREIL" 2>&1 | grep -E "^@@|^   |error:|Test Case|failed|passed|\*\*" | cut -c1-260
+  rm -f /tmp/photos/code_affiche.txt
+  python3 outils/transfert.py 840 & local autre=$!
+  perl -e 'alarm shift; exec @ARGV' 900 xcodebuild test-without-building -xctestrun "$x" -destination "id=$APPAREIL" 2>&1 | grep -E "^@@|^   |error:|Test Case|failed|passed|\*\*" | grep -vE "^ +t = " | cut -c1-260
+  kill $autre 2>/dev/null
   plantages
 }
 touch /tmp/photos/depart
-journal() { # ce que dit VLC des sous-titres
-  LIMITE=60 SIMCTL_CHILD_LUNAR_VLC_JOURNAL=1 python3 outils/essai.py ios /tmp/photos/j "attendre 6; onglet MOVIES; lire_film 1; lecture; texte 0; attendre 4; photo vlc" -- \
-    xcrun simctl launch --console-pty --terminate-running-process "$APPAREIL" com.razhalpox.lunartv > /tmp/journal.log 2>&1
-  mv /tmp/photos/j/vlc.png /tmp/photos/tel_18_vlc_texte.png; rm -rf /tmp/photos/j
-  grep -E "^@@" /tmp/journal.log | cut -c1-200
-  grep -iE "freetype|subsdec|spu|font|text|blend|vout|opengl|error|warning" /tmp/journal.log | sed -E 's/^[0-9: .-]+LunarTV\[[0-9:]+\] //; s/0x[0-9a-f]+//g' | sort | uniq -c | sort -rn | head -70 | cut -c1-230
-}
-if preparer "iPhone 17"; then parcourir tel outils/parcours_ios.txt; journal; au_doigt; xcrun simctl shutdown "$APPAREIL"; fi
+if preparer "iPhone 17"; then parcourir tel outils/parcours_ios.txt; au_doigt; xcrun simctl shutdown "$APPAREIL"; fi
 if preparer "iPad Pro 11"; then parcourir ipad outils/parcours_ipad.txt; au_doigt; xcrun simctl shutdown "$APPAREIL"; fi
 rm -f /tmp/photos/depart
 exit 0
