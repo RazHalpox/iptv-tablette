@@ -8,12 +8,17 @@ import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.ui.ExperimentalComposeUiApi
 import com.razhalpox.iptvtablette.apple.Fichiers
 import com.razhalpox.iptvtablette.apple.Retour
 
 /** Ce que fait « Retour » : Échap sur Mac, glisser depuis le bord gauche sur iPhone et iPad. Le dernier affiché passe en premier. */
+@Suppress("DEPRECATION")
+@OptIn(ExperimentalComposeUiApi::class)
 @Composable
 fun BackHandler(enabled: Boolean = true, onBack: () -> Unit) {
+    androidx.compose.ui.backhandler.BackHandler(enabled, onBack)
+    // Le même, pour les essais automatiques
     val rappel = remember { Retour.Rappel(enabled, onBack) }
     SideEffect {
         rappel.actif = enabled

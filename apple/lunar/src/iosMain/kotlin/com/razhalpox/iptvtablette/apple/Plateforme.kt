@@ -75,8 +75,8 @@ object Plateforme {
     val pleinEcranPossible: Boolean get() = false
     fun pleinEcran() = Unit
 
-    /** iOS ne laisse pas une appli se fermer toute seule. */
-    fun quitter() = Unit
+    /** Fin de la minuterie de veille. iOS ne laisse pas une appli se fermer : la lecture s'arrête, et l'écran peut s'éteindre. */
+    fun quitter() = aLEcran { Appli.modele?.let { vm -> while (vm.stack.size > 1) vm.back() } }
     fun relancer() = aLEcran { Appli.generation++ }
 
     val petiteFenetre: Boolean get() = AVPictureInPictureController.isPictureInPictureSupported()

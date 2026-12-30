@@ -12,8 +12,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.mutableStateListOf
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -94,18 +92,13 @@ object Volume {
     fun oublier(f: () -> Unit) { lecteurs.remove(f) }
 }
 
-/** Touche ou geste « Retour ». */
+/** « Retour », pour les essais automatiques (le vrai passe par Compose, voir BackHandler). */
 object Retour {
-    class Rappel(actif: Boolean, var action: () -> Unit) {
-        var actif by mutableStateOf(actif)
-    }
+    class Rappel(var actif: Boolean, var action: () -> Unit)
 
-    private val rappels = mutableStateListOf<Rappel>()
+    private val rappels = ArrayList<Rappel>()
     fun ajouter(r: Rappel) { rappels.add(r) }
     fun enlever(r: Rappel) { rappels.remove(r) }
-
-    /** Y a-t-il quelque chose à fermer ? */
-    val possible: Boolean get() = rappels.any { it.actif }
 
     /** Revient en arrière. Faux s'il n'y a rien à fermer. */
     fun executer(): Boolean {

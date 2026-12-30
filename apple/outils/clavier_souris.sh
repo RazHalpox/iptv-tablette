@@ -24,14 +24,17 @@ clic 686 543; sleep 1 # « Plus tard »
 clic 80 282; photo c04_direct 2
 clic 700 300 3; photo c05_clic_droit
 xdotool key Escape; photo c06_echap
-clic 700 300; sleep 6; xdotool mousemove 600 500; sleep 5; photo c07_lecture_sans_commandes 1
+clic 700 300; sleep 6; xdotool mousemove 600 500; sleep 6; photo c07_lecture_sans_commandes 1
 xdotool mousemove_relative 30 20; photo c08_souris_bouge 0.7
-xdotool click 4; xdotool click 5; xdotool click 5; xdotool click 5; photo c09_molette 0.4
+for k in 1 2 3; do xdotool click 5; sleep 0.1; done; photo c09_molette 0.3
 xdotool click --repeat 2 --delay 90 1; photo c10_double_clic 2.5
 xdotool key Escape; photo c11_echap 2.5
 xdotool key g; photo c12_guide 2
-xdotool key Escape; sleep 1; xdotool key Down; photo c13_chaine_suivante 5
-xdotool key Escape; photo c14_retour 2
-xdotool mousemove 700 500; for k in $(seq 1 12); do xdotool click 5; done; photo c15_defilement
+xdotool key Escape; sleep 1; xdotool key Up; photo c13_chaine_suivante 5
+xdotool key l; photo c14_liste 1.5
+xdotool key Escape; sleep 1; xdotool key Escape; photo c15_retour 2
+xdotool mousemove 700 500; for k in $(seq 1 12); do xdotool click 5; done; photo c16_defilement
+clic 80 170; sleep 1; xdotool key Escape; xdotool key Escape; xdotool key Escape; photo c17_accueil_echap 2
+clic 80 255; clic 640 90; xdotool type --delay 40 "avengers"; photo c18_recherche 4
 echo "--- journal"; grep -iE "exception|error|erreur" /tmp/clavier.log | head -20; tail -3 /tmp/clavier.log
 xdotool windowclose "$W" 2>/dev/null; sleep 2; pkill -f "com.razhalpox.iptvtablette.MainKt"; exit 0

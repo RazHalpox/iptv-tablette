@@ -24,7 +24,6 @@ import com.razhalpox.iptvtablette.apple.Appli
 import com.razhalpox.iptvtablette.apple.Essai
 import com.razhalpox.iptvtablette.apple.Plateforme
 import com.razhalpox.iptvtablette.apple.Reglages
-import com.razhalpox.iptvtablette.apple.Retour
 import com.razhalpox.iptvtablette.apple.SUR_MAC
 import java.awt.AWTEvent
 import java.awt.Dimension
@@ -113,9 +112,8 @@ private class Place(val x: Int?, val y: Int?, val largeur: Int, val hauteur: Int
     }
 }
 
-/** Échap : quitte le plein écran, sinon revient en arrière. */
-private fun toucheFenetre(e: KeyEvent): Boolean =
-    e.key == Key.Escape && e.type == KeyEventType.KeyDown && (Plateforme.quitterPleinEcran() || Retour.executer())
+/** Échap quitte d'abord le plein écran. Sinon, il ferme ce qui est ouvert ou revient en arrière (voir BackHandler). */
+private fun toucheFenetre(e: KeyEvent): Boolean = e.key == Key.Escape && e.type == KeyEventType.KeyDown && Plateforme.quitterPleinEcran()
 
 /** Un clic droit compte comme un appui long, sans attendre. */
 private class AppuisSouris(private val base: ViewConfiguration) : ViewConfiguration by base {

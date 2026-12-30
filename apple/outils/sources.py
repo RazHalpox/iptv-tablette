@@ -199,6 +199,10 @@ RETOUCHES = {
         # Clavier à l'écran : iOS place lui-même le champ au-dessus
         texte("androidx.compose.ui.platform.LocalView.current.parent is androidx.compose.ui.window.DialogWindowProvider", "true"),
     ],
+    "ui/App.kt": [
+        # Échap sur l'accueil ne quitte pas l'appli : il y a Cmd+Q sur Mac, et iOS s'en charge
+        texte("    BackHandler(enabled = vm.confirmExit && ", "    BackHandler(enabled = false && "),
+    ],
     "ui/AppViewModel.kt": [
         bloc("    private val installedVersion: Long = try {", "    /**\n     * Surveille les nouvelles versions",
              "    private val installedVersion: Long = com.razhalpox.iptvtablette.BuildConfig.VERSION_CODE.toLong()\n\n"),

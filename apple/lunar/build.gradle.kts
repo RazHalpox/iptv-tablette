@@ -67,6 +67,7 @@ kotlin {
             val compose = "1.12.2"
             implementation("org.jetbrains.compose.runtime:runtime:$compose")
             implementation("org.jetbrains.compose.ui:ui:$compose")
+            implementation("org.jetbrains.compose.ui:ui-backhandler:$compose")
             implementation("org.jetbrains.compose.foundation:foundation:$compose")
             implementation("org.jetbrains.compose.animation:animation:$compose")
             implementation("org.jetbrains.compose.material:material-ripple:$compose")
@@ -94,7 +95,6 @@ kotlin {
             kotlin.srcDirs(partage, sourcesIos, buildConfig)
             dependencies {
                 implementation("io.coil-kt.coil3:coil-network-core:3.6.3")
-                implementation("org.jetbrains.compose.ui:ui-backhandler:1.12.2")
             }
         }
     }
