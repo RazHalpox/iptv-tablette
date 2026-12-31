@@ -37,9 +37,9 @@ internet() { # ce que répondent les mêmes serveurs au Mac lui-même (voir l'é
   done
 }
 
-journal_reseau() { # ce que dit Apple des connexions ratées, les plus fréquentes d'abord
+journal_reseau() { # ce que dit Apple des connexions ratées, les plus fréquentes d'abord (sans la fin des adresses, où se trouve la clé TMDB)
   xcrun simctl spawn "$APPAREIL" log show --last 15m --style compact --predicate 'process == "LunarTV" AND (messageType == error OR messageType == fault) AND (subsystem == "com.apple.network" OR subsystem == "com.apple.CFNetwork" OR subsystem == "com.apple.securityd")' 2>/dev/null |
-    sed -E 's/^[^ ]+ [^ ]+ +//; s/0x[0-9a-f]+/0x/g; s/\[C[0-9.]+/[C/g; s/<[0-9A-F-]{36}>\.<[0-9]+>/<>/g; s/\[[0-9]+:[0-9a-f]+\]//' | cut -c1-260 | sort | uniq -c | sort -rn | head -30
+    sed -E 's/(https?:[^ ?]*)\?[^ ,})"]*/\1/g; s/(api_key|Bearer)[= ][^ ,&})"]*//g; s/^[^ ]+ [^ ]+ +//; s/0x[0-9a-f]+/0x/g; s/\[C[0-9.]+/[C/g; s/<[0-9A-F-]{36}>\.<[0-9]+>/<>/g; s/\[[0-9]+:[0-9a-f]+\]//' | cut -c1-260 | sort | uniq -c | sort -rn | head -30
 }
 
 parcourir() { # préfixe des photos, parcours
