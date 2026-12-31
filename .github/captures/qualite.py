@@ -59,7 +59,7 @@ def essai_qualite_demo():
             show_controls()
             time.sleep(0.5)
         n_shot += 1
-        ecran_complet().save(f"{OUT}/{MODE}_{n_shot:02d}_vignette_{QUALITES[k][1]}.png")
+        ecran_complet().save(f"{OUT}/{MODE}_{n_shot:02d}_vignette_{QUALITES[k][1]}.jpg", quality=93, subsampling=0)
         print("capture", n_shot, "vignette", QUALITES[k][1], flush=True)
         dit(f"image {QUALITES[k][0]}", QUALITES[k][1], etiquette())
         for _ in range(5):
