@@ -147,6 +147,11 @@ for i, (t, n, y, c) in enumerate(FIXES):
         "container_extension": "mkv", "tmdb": str(n),
     })
 
+# Un petit film par taille d'image (essai de l'étiquette de qualité du lecteur)
+TAILLES = ("3840x1740", "3840x2160", "1920x800", "1440x1080", "1280x536", "720x576") if "qualite" in os.environ.get("PARTIE", "") else ()
+for k, t in enumerate(TAILLES):
+    MOVIES.append({"num": 970 + k, "name": f"Zz image {'ABCDEF'[k]}", "stream_id": 9700 + k, "stream_icon": "", "rating": "5", "added": "1500000000", "category_id": "20", "container_extension": "mkv", "tmdb": ""})
+
 # Titre sur deux lignes et deux versions : la fiche dépasse l'écran (essai de la ligne des saisons)
 if "saisons" in os.environ.get("PARTIE", ""):
     for k, (t, c) in enumerate((("|FR| Pirates des Caraïbes : La Malédiction du Black Pearl (2003)", "20"), ("|FR| Pirates des Caraïbes : La Malédiction du Black Pearl 4K (MULTI)", "22"))):
@@ -652,6 +657,9 @@ class H(BaseHTTPRequestHandler):
                 with open(os.path.join(MEDIA, "hls", os.path.basename(u.path)), "rb") as f:
                     return self.send(f.read(), "video/mp2t")
             if u.path.startswith(("/movie/", "/series/", "/timeshift/")):
+                m = re.search(r"/97(\d\d)\.", u.path)
+                if m and int(m[1]) < len(TAILLES):
+                    return self.file(os.path.join(MEDIA, f"taille_{TAILLES[int(m[1])]}.mkv"), "video/x-matroska")
                 # Premier film de FIXES : 2 h 09, s'il a été préparé (PARTIE=barre)
                 long = os.path.join(MEDIA, "long.mkv")
                 return self.file(long if "/9500." in u.path and os.path.exists(long) else os.path.join(MEDIA, "film.mkv"), "video/x-matroska")

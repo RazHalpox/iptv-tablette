@@ -4,6 +4,7 @@ Les mires des autres essais se lisent bien mais ne sont pas jolies ; ici on veut
 d'œil qu'un saut a changé d'endroit. Écrit court.mkv (26 minutes) dans le dossier courant.
 """
 import math
+import os
 import random
 import subprocess
 
@@ -74,4 +75,4 @@ subprocess.run([
     "[0][1]overlay=x='-mod(t*26,1280)':y=20[a];[a][2]overlay=x='mod(200+t*42,1430)-150':y='362+4*sin(t*1.7)'[b];"
     # La lumière passe de la nuit bleue à l'aube, puis au plein jour, et revient (un tour en 13 minutes)
     "[b]hue=h='70*sin(t/125)':s='1+0.25*sin(t/90)':b='0.55*sin(t/125)',format=yuv420p[v]",
-    "-map", "[v]", "-map", "3:a", "-t", "1560", "-c:v", "libx264", "-preset", "ultrafast", "-crf", "24", "-g", "24", "-c:a", "aac", "court.mkv"], check=True)
+    "-map", "[v]", "-map", "3:a", "-t", os.environ.get("DUREE", "1560"), "-c:v", "libx264", "-preset", "ultrafast", "-crf", "24", "-g", "24", "-c:a", "aac", "court.mkv"], check=True)

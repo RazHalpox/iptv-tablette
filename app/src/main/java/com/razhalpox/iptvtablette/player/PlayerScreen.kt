@@ -919,15 +919,7 @@ fun PlayerScreen(vm: AppViewModel, request: PlayRequest) {
                 buffering = false
             }
         }
-        cb.onVideoHeight = { h ->
-            videoInfo = when {
-                h >= 2000 -> "4K"
-                h >= 1000 -> "FHD"
-                h >= 700 -> "HD"
-                h > 0 -> "SD"
-                else -> ""
-            }
-        }
+        cb.onQuality = { videoInfo = it }
         cb.onTracksChanged = { tracksVersion++ }
         onDispose {
             retryJob?.cancel()
@@ -1272,15 +1264,7 @@ fun PlayerScreen(vm: AppViewModel, request: PlayRequest) {
                 if (cuts > 0 && position > lastCutAt + 60_000) cuts = 0
             }
             if (showInfo) techInfo = engine.techInfo() + if (skipStatus.isNotEmpty()) "\nGénériques : $skipStatus" else ""
-            if (videoInfo.isEmpty() && tick % 4 == 0) {
-                val h = engine.videoHeight
-                if (h > 0) videoInfo = when {
-                    h >= 2000 -> "4K"
-                    h >= 1000 -> "FHD"
-                    h >= 700 -> "HD"
-                    else -> "SD"
-                }
-            }
+            if (videoInfo.isEmpty() && tick % 4 == 0) videoInfo = engine.quality
             if (vod != null && vod.resumeKey.isNotEmpty() && tick % 20 == 0 && duration > 0 && !seeking) {
                 vm.recordProgress(vod, watchedMs(position, duration), duration)
             }
@@ -1583,13 +1567,7 @@ fun PlayerScreen(vm: AppViewModel, request: PlayRequest) {
                         Text("REC", color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(start = 4.dp, end = 14.dp))
                     }
                     if (videoInfo.isNotEmpty()) {
-                        Text(
-                            videoInfo, color = Color.Black, fontSize = 12.sp, fontWeight = FontWeight.Bold,
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(4.dp))
-                                .background(Color.White)
-                                .padding(horizontal = 6.dp, vertical = 2.dp),
-                        )
+                        QualityBadge(videoInfo)
                         Spacer(Modifier.width(14.dp))
                     }
                     Text(formatTime(vm.now), color = Color.White, fontSize = 18.sp)
