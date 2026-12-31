@@ -95,6 +95,9 @@ jobs:
           case "$PARTIE" in *replay*) python3 "$GITHUB_WORKSPACE/.github/captures/archive.py";; esac
           case "$PARTIE" in *image*) python3 "$GITHUB_WORKSPACE/.github/captures/flux.py";; esac
           case "$PARTIE" in *saisons*) python3 "$GITHUB_WORKSPACE/.github/captures/ciel.py";; esac
+          # Un petit film par taille d'image (étiquette de qualité)
+          case "$PARTIE" in *qualite*) for t in 3840x1740 3840x2160 1920x800 1440x1080 1280x536 720x576; do
+            ffmpeg -v error -f lavfi -i testsrc2=size=$t:rate=5 -f lavfi -i sine=440 -t 60 -c:v libx264 -preset ultrafast -pix_fmt yuv420p -g 10 -c:a aac taille_$t.mkv; done;; esac
           # Lecture du texte des boutons sur les photos
           case "$PARTIE" in *bouton*) sudo apt-get install -y -qq tesseract-ocr tesseract-ocr-fra > /dev/null;; esac
           # Film de 2 h 09 (cinq fois le même morceau), seulement pour l'essai de la barre de lecture
