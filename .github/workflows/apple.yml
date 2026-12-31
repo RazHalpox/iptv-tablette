@@ -1,7 +1,7 @@
 name: Mac, iPhone et iPad
 
 # Branche « apple » seulement : rien n'est publié, et l'appli Android n'est pas concernée.
-# Le message du commit dit quoi essayer : [ordinateur], [mac], [verif-ios], [ios], [ipa] (voir apple/README.md).
+# Le message du commit dit quoi essayer : [ordinateur], [mac], [verif-ios], [ios], [ipa], [reseau] (voir apple/README.md).
 on:
   push:
     branches: [ apple ]
@@ -12,7 +12,7 @@ permissions:
 jobs:
   # Compile pour ordinateur, puis parcourt l'appli avec un faux fournisseur
   ordinateur:
-    if: "!contains(github.event.head_commit.message, 'ios]') || contains(github.event.head_commit.message, '[ordinateur]')"
+    if: "!(contains(github.event.head_commit.message, 'ios]') || contains(github.event.head_commit.message, '[reseau]')) || contains(github.event.head_commit.message, '[ordinateur]')"
     concurrency:
       group: apple-ordinateur
       cancel-in-progress: true
@@ -229,6 +229,15 @@ jobs:
       - name: Photos
         if: always()
         run: bash apple/outils/photos.sh /tmp/photos 1100
+
+  # Des connexions ratées pendant un essai : la faute de l'appli ou de la machine ? (sans l'appli)
+  reseau:
+    if: contains(github.event.head_commit.message, '[reseau]')
+    runs-on: macos-26
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v5
+      - run: bash apple/outils/reseau.sh 300
 
   # iPhone et iPad : l'appli est fabriquée, lancée dans des appareils simulés et photographiée
   ios:

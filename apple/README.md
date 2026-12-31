@@ -41,6 +41,7 @@ Tout se fait sur GitHub, en envoyant un commit sur la branche `apple`. Son messa
 | `[mac]` | Fabrique le `.dmg` et l'essaie sur un vrai Mac |
 | `[ios]` | Fabrique l'appli et l'essaie dans un iPhone et un iPad simulés, puis au doigt (`ios/Essais`) |
 | `[ipa]` | Fabrique le `.ipa` pour un vrai iPhone ou iPad, sans signature, et essaie cette version définitive dans un iPhone simulé |
+| `[reseau]` | Sans l'appli : cherche si des connexions ratées pendant un essai viennent de la machine de GitHub |
 
 Les fichiers à installer sont en bas de la page de chaque exécution, dans l'onglet Actions (« Artifacts »).
 Les essais utilisent le faux fournisseur de `.github/captures/serveur.py` : aucun vrai abonnement n'est nécessaire.
