@@ -1567,13 +1567,7 @@ fun PlayerScreen(vm: AppViewModel, request: PlayRequest) {
                         Text("REC", color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(start = 4.dp, end = 14.dp))
                     }
                     if (videoInfo.isNotEmpty()) {
-                        Text(
-                            videoInfo, color = Color.Black, fontSize = 12.sp, fontWeight = FontWeight.Bold,
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(4.dp))
-                                .background(Color.White)
-                                .padding(horizontal = 6.dp, vertical = 2.dp),
-                        )
+                        QualityBadge(videoInfo)
                         Spacer(Modifier.width(14.dp))
                     }
                     Text(formatTime(vm.now), color = Color.White, fontSize = 18.sp)

@@ -54,4 +54,6 @@ paysage(5).save(f"{SORTIE}/fond.jpg", quality=90)
 paysage(11, (28, 70, 178), (170, 214, 255)).crop((400, 0, 880, 720)).resize((500, 750), Image.LANCZOS).save(f"{SORTIE}/affiche.jpg", quality=90)
 TEINTES = [((38, 92, 205), (196, 228, 255)), ((236, 128, 84), (255, 222, 170)), ((92, 70, 190), (238, 190, 226)), ((20, 120, 170), (190, 240, 236)), ((58, 104, 200), (255, 236, 200)), ((196, 84, 132), (255, 214, 190))]
 for k, (a, b) in enumerate(TEINTES):
-    paysage(20 + k, a, b).resize((480, 270), Image.LANCZOS).save(f"{SORTIE}/ep{k}.jpg", quality=88)
+    im = paysage(20 + k, a, b)
+    im.save(f"{SORTIE}/grand{k}.jpg", quality=90)
+    im.resize((480, 270), Image.LANCZOS).save(f"{SORTIE}/ep{k}.jpg", quality=88)

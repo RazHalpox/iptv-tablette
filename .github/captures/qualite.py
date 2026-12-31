@@ -39,3 +39,31 @@ def essai_qualite():
             key("back", wait=1.5)
         fermer_recherche()
     dit("plantage", False, crashed())
+
+
+def essai_qualite_demo():
+    """Le lecteur en entier avec chaque vignette, sur de jolis paysages (sombre, clair…) : pour les montrer."""
+    global n_shot
+    relancer(moteur_vod="exo", masquage_s=20)
+    ouvrir("Films")
+    choisir_categorie("Tous les films")
+    loupe("Chercher dans Films")
+    chercher("zz image")
+    for k in ("A", "C", "E", "F"):
+        ouvrir_carte(f"Zz image {k}")
+        lancer_lecture()
+        time.sleep(3)
+        if TV:
+            key("down", wait=1.2)
+        else:
+            show_controls()
+            time.sleep(0.5)
+        n_shot += 1
+        ecran_complet().save(f"{OUT}/{MODE}_{n_shot:02d}_vignette_{QUALITES[k][1]}.png")
+        print("capture", n_shot, "vignette", QUALITES[k][1], flush=True)
+        dit(f"image {QUALITES[k][0]}", QUALITES[k][1], etiquette())
+        for _ in range(5):
+            if find(f"Zz image {k}") and (find("Lecture", True) or any(t.startswith("Reprendre à") for t in textes())) and not find("Infos techniques"):
+                break
+            key("back", wait=1.5)
+        key("back", wait=1.5)

@@ -1620,7 +1620,7 @@ def choix():
     crashed()
 
 
-NOUVEAUTES = {"confort", "chaines", "sauvegarde", "enreg", "multi", "demarrage", "ouverture", "vod", "historique", "replay", "image", "barre", "barre_vlc", "barre_generiques", "barre_replay", "barre_demo", "bouton", "saisons", "qualite"}
+NOUVEAUTES = {"confort", "chaines", "sauvegarde", "enreg", "multi", "demarrage", "ouverture", "vod", "historique", "replay", "image", "barre", "barre_vlc", "barre_generiques", "barre_replay", "barre_demo", "bouton", "saisons", "qualite", "qualite_demo"}
 for _f in ("nouveautes.py", "vitesse.py", "ouverture.py", "memoire.py", "vod.py", "replay.py", "image.py", "barre.py", "bouton.py", "saisons.py", "qualite.py"):
     exec(compile(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), _f)).read(), _f, "exec"))
 

@@ -95,8 +95,14 @@ jobs:
           case "$PARTIE" in *replay*) python3 "$GITHUB_WORKSPACE/.github/captures/archive.py";; esac
           case "$PARTIE" in *image*) python3 "$GITHUB_WORKSPACE/.github/captures/flux.py";; esac
           case "$PARTIE" in *saisons*) python3 "$GITHUB_WORKSPACE/.github/captures/ciel.py";; esac
-          # Un petit film par taille d'image (étiquette de qualité)
-          case "$PARTIE" in *qualite*) for t in 3840x1740 3840x2160 1920x800 1440x1080 1280x536 720x576; do
+          # Un petit film par taille d'image (étiquette de qualité) : jolis paysages pour la démonstration, mires sinon
+          case "$PARTIE" in *qualite_demo*)
+            python3 "$GITHUB_WORKSPACE/.github/captures/ciel.py" && python3 "$GITHUB_WORKSPACE/.github/captures/decor.py"
+            ffmpeg -v error -ss 40 -i court.mkv -frames:v 1 nuit.png && rm court.mkv
+            for t in 3840x1740:nuit.png 3840x2160:nuit.png 1920x800:decor/fond.jpg 1440x1080:decor/grand2.jpg 1280x536:decor/grand1.jpg 720x576:decor/grand5.jpg; do
+              s=${t%%:*}; ffmpeg -v error -loop 1 -framerate 5 -i ${t#*:} -f lavfi -i sine=220 -vf "scale=${s/x/:}:force_original_aspect_ratio=increase:flags=lanczos,crop=${s/x/:}" \
+                -t 90 -c:v libx264 -preset ultrafast -crf 18 -pix_fmt yuv420p -g 10 -c:a aac taille_$s.mkv; done;;
+          *qualite*) for t in 3840x1740 3840x2160 1920x800 1440x1080 1280x536 720x576; do
             ffmpeg -v error -f lavfi -i testsrc2=size=$t:rate=5 -f lavfi -i sine=440 -t 60 -c:v libx264 -preset ultrafast -pix_fmt yuv420p -g 10 -c:a aac taille_$t.mkv; done;; esac
           # Lecture du texte des boutons sur les photos
           case "$PARTIE" in *bouton*) sudo apt-get install -y -qq tesseract-ocr tesseract-ocr-fra > /dev/null;; esac

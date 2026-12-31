@@ -87,21 +87,6 @@ interface Engine {
     fun release()
 }
 
-/**
- * Qualité d'une image de cette taille. La largeur compte autant que la hauteur : un film au format cinéma est moins haut, car
- * ses bandes noires ne font pas partie de l'image (3840×1740 en 4K, 1920×800 en Full HD).
- */
-private fun qualityLabel(width: Int, height: Int): String {
-    val lines = maxOf(height, width * 9 / 16) // hauteur de la même image en 16/9
-    return when {
-        lines >= 2000 -> "4K"
-        lines >= 1000 -> "FHD"
-        lines >= 700 -> "HD"
-        lines > 0 -> "SD"
-        else -> ""
-    }
-}
-
 // ======================================================================
 // ExoPlayer
 // ======================================================================
