@@ -30,7 +30,7 @@ class EngineCallbacks {
     var networkError = false
     /** Vrai si le serveur a répondu, mais sans rien donner de lisible (introuvable, vide). */
     var nothingThere = false
-    var onVideoHeight: (Int) -> Unit = {}
+    var onQuality: (String) -> Unit = {}
     var onTracksChanged: () -> Unit = {}
     /** Replay : [Engine.seekInBuffer] a attendu ce passage en vain, il vaut mieux le redemander au serveur. */
     var onTooSlow: (Long) -> Unit = {}
@@ -66,8 +66,8 @@ interface Engine {
     val isPlaying: Boolean
     /** Mis en pause par l'utilisateur (et non en attente de données). */
     val paused: Boolean
-    /** Hauteur de l'image en pixels (0 si inconnue). */
-    val videoHeight: Int
+    /** Qualité de l'image : « 4K », « FHD », « HD » ou « SD » (vide si inconnue). */
+    val quality: String
     fun audioTracks(): List<TrackItem>
     fun textTracks(): List<TrackItem>
     fun select(t: TrackItem)
@@ -121,7 +121,7 @@ class ExoEngine(context: Context, private val userAgent: String, private val opt
                 callbacks.nothingThere = error.errorCode == PlaybackException.ERROR_CODE_PARSING_CONTAINER_UNSUPPORTED || PlayerFactory.httpStatus(error) in listOf(404, 410)
                 callbacks.onError(if (cut) "La connexion avec le serveur a été coupée." else PlayerFactory.friendlyError(error))
             }
-            override fun onVideoSizeChanged(videoSize: VideoSize) = callbacks.onVideoHeight(videoSize.height)
+            override fun onVideoSizeChanged(videoSize: VideoSize) = callbacks.onQuality(qualityLabel(videoSize.width, videoSize.height))
             override fun onTracksChanged(tracks: Tracks) = callbacks.onTracksChanged()
         })
         player.addAnalyticsListener(object : AnalyticsListener {
@@ -293,7 +293,7 @@ class ExoEngine(context: Context, private val userAgent: String, private val opt
     override val durationMs: Long
         get() = if (released) 0 else player.duration.let { if (it == C.TIME_UNSET || it < 0) 0L else it }
     override val isPlaying: Boolean get() = !released && player.isPlaying
-    override val videoHeight: Int get() = if (released) 0 else player.videoSize.height
+    override val quality: String get() = if (released) "" else player.videoSize.let { qualityLabel(it.width, it.height) }
 
     override fun audioTracks() = if (released) emptyList() else
         TrackHelper.options(player, C.TRACK_TYPE_AUDIO).map { TrackItem(it.label, it.selected, false, it, it.channels) }
@@ -457,7 +457,7 @@ class VlcEngine(
         if (audioDelayMs != 0) mp.setAudioDelay(audioDelayMs * 1000L)
         callbacks.onBuffering(false)
         callbacks.onReady()
-        callbacks.onVideoHeight(videoHeight)
+        callbacks.onQuality(quality)
     }
 
     /** La piste vidéo, avec sa taille réelle (VLC ne la donne pas toujours via currentVideoTrack). */
@@ -568,7 +568,7 @@ class VlcEngine(
         }
     override val durationMs: Long get() = if (released) 0 else mp.length.coerceAtLeast(0)
     override val isPlaying: Boolean get() = !released && mp.isPlaying
-    override val videoHeight: Int get() = videoTrack()?.height ?: 0
+    override val quality: String get() = videoTrack()?.let { qualityLabel(it.width, it.height) }.orEmpty()
 
     override fun audioTracks(): List<TrackItem> {
         if (released) return emptyList()
