@@ -192,7 +192,9 @@ RETOUCHES = {
         texte("                    Modifier\n                        .padding(start = GUIDE_VIDEO_PAD, top = GUIDE_VIDEO_PAD)\n",
               "                    Modifier\n                        .sansEncoche()\n                        .padding(start = GUIDE_VIDEO_PAD, top = GUIDE_VIDEO_PAD)\n"),
         # La fréquence de l'écran ne se règle que sur les boîtiers TV
-        bloc("    // AFR (boîtiers TV) : une fois l'image lancée", "    // Minutages des génériques : demandés une fois", ""),
+        # … à la place : les essais automatiques font apparaître les commandes pour les photographier
+        bloc("    // AFR (boîtiers TV) : une fois l'image lancée", "    // Minutages des génériques : demandés une fois",
+             "    LaunchedEffect(Essai.commandes) { if (Essai.commandes > 0) poke() }\n\n"),
         texte("Android refuse la petite fenêtre : vérifie que « Image dans l'image » est autorisé pour Lunar TV",
               "La petite fenêtre ne marche pas avec cette vidéo."),
         texte("Cet appareil ne lit pas l'image avec ExoPlayer : essai avec VLC…", "Le lecteur Apple ne lit pas cette image : essai avec VLC…"),

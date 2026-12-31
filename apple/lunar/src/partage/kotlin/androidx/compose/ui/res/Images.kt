@@ -4,6 +4,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.graphics.painter.BitmapPainter
 import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.graphics.toComposeImageBitmap
@@ -19,7 +20,10 @@ import com.razhalpox.iptvtablette.apple.Plateforme
 @Composable
 fun painterResource(id: Int): Painter =
     if (id == R.drawable.tmdb_logo) rememberVectorPainter(remember { logoTmdb() })
-    else remember(id) { BitmapPainter(org.jetbrains.skia.Image.makeFromEncoded(Plateforme.ressource(R.fichier(id))).toComposeImageBitmap()) }
+    else remember(id) {
+        // Une seule taille d'image pour tous les écrans, la plus fine : elle est réduite en douceur
+        BitmapPainter(org.jetbrains.skia.Image.makeFromEncoded(Plateforme.ressource(R.fichier(id))).toComposeImageBitmap(), filterQuality = FilterQuality.Medium)
+    }
 
 /** Logo officiel de TMDB : le tracé et les couleurs du fichier d'Android. */
 private fun logoTmdb(): ImageVector {

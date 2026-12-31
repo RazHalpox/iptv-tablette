@@ -33,7 +33,7 @@ FIN
 
 parcourir() { # préfixe des photos, parcours
   xcrun simctl install "$APPAREIL" "$APPLI" || return
-  python3 outils/essai.py ios "/tmp/photos/$1" "$(cat "$2")" -- xcrun simctl launch --console-pty --terminate-running-process "$APPAREIL" com.razhalpox.lunartv
+  LIMITE=700 python3 outils/essai.py ios "/tmp/photos/$1" "$(cat "$2")" -- xcrun simctl launch --console-pty --terminate-running-process "$APPAREIL" com.razhalpox.lunartv
   for f in "/tmp/photos/$1"/*.png; do [ -f "$f" ] && mv "$f" "/tmp/photos/$1_$(basename "$f")"; done; rmdir "/tmp/photos/$1" 2>/dev/null
   plantages
 }

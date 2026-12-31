@@ -81,8 +81,8 @@ kotlin {
         }
         jvmMain {
             kotlin.srcDirs(partage, sourcesMac, buildConfig)
-            // Logo et polices de l'appli Android
-            resources.srcDirs(android.resolve("res/font"), android.resolve("res/drawable-nodpi"), android.resolve("res/drawable"))
+            // Images et polices de l'appli Android
+            resources.srcDirs(android.resolve("res/font"), android.resolve("res/drawable-nodpi"), android.resolve("res/drawable-xxxhdpi"), android.resolve("res/drawable"))
             dependencies {
                 implementation(compose.desktop.currentOs)
                 implementation("org.jetbrains.kotlinx:kotlinx-coroutines-swing:1.10.2")

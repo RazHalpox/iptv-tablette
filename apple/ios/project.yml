@@ -24,11 +24,14 @@ targets:
     sources:
       - Sources
       - Assets.xcassets
-      # Polices et logos de l'appli Android
+      # Polices et images de l'appli Android
       - path: ../../app/src/main/res/font
         buildPhase: resources
         type: group
       - path: ../../app/src/main/res/drawable-nodpi
+        buildPhase: resources
+        type: group
+      - path: ../../app/src/main/res/drawable-xxxhdpi
         buildPhase: resources
         type: group
       - path: ../../app/src/main/res/drawable/tmdb_logo.xml

@@ -141,7 +141,7 @@ final class LecteurApple: NSObject, LecteurNatif, AVPictureInPictureControllerDe
 
     private func taille(_ i: AVPlayerItem) {
         guard !ferme, i === item, i.presentationSize.height > 0 else { return }
-        ecoute.hauteur(h: Int32(i.presentationSize.height))
+        ecoute.taille(largeur: Int32(i.presentationSize.width), hauteur: Int32(i.presentationSize.height))
         verifier()
     }
 
@@ -210,6 +210,7 @@ final class LecteurApple: NSObject, LecteurNatif, AVPictureInPictureControllerDe
     func position() -> Int64 { item == nil || (item?.status != .readyToPlay && debut > 0) ? debut : Self.ms(player.currentTime()) }
     func duree() -> Int64 { item.map { Self.ms($0.duration) } ?? 0 }
     func enLecture() -> Bool { player.timeControlStatus == .playing }
+    func largeurImage() -> Int32 { Int32(item?.presentationSize.width ?? 0) }
     func hauteurImage() -> Int32 { Int32(item?.presentationSize.height ?? 0) }
     func sansImage() -> Bool { pretDit && (item?.presentationSize.height ?? 0) == 0 }
     func volume(v: Float) { player.volume = v }

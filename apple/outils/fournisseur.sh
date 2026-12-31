@@ -22,12 +22,19 @@ if [ ! -f film.mp4 ]; then # pour le lecteur d'Apple, qui ne lit pas les mkv
     -metadata:s:a:0 language=fra -metadata:s:a:1 language=eng -metadata:s:s:0 language=fra -disposition:a:1 0 \
     -t 600 -c:v libx264 -preset ultrafast -b:v 400k -g 48 -pix_fmt yuv420p -c:a aac -c:s mov_text -movflags +faststart film.mp4
 fi
+# Un petit film par taille d'image, pour la vignette de qualité du lecteur (mkv pour VLC, mp4 pour le lecteur d'Apple)
+for t in 3840x1740 3840x2160 1920x800 1440x1080 1280x536 720x576; do
+  [ -f taille_$t.mp4 ] && continue
+  ffmpeg -v error -f lavfi -i testsrc2=size=$t:rate=5 -f lavfi -i sine=440 -t 60 -c:v libx264 -preset ultrafast -pix_fmt yuv420p -g 10 -c:a aac taille_$t.mkv
+  ffmpeg -v error -i taille_$t.mkv -c copy -movflags +faststart taille_$t.mp4
+done
+export PARTIE=qualite # ces films apparaissent dans la liste du faux fournisseur
 python3 - "$D/.github/captures/serveur.py" <<'FIN'
 import sys
 s = open(sys.argv[1], encoding="utf-8").read().replace("10.0.2.2", "127.0.0.1")
 a = '            if u.path.startswith(("/movie/", "/series/", "/timeshift/")):\n'
 assert a in s, "le faux fournisseur a changé"
-s = s.replace(a, a + '                if u.path.endswith(".mp4"):\n                    return self.file(os.path.join(MEDIA, "film.mp4"), "video/mp4")\n')
+s = s.replace(a, a + '                if u.path.endswith(".mp4"):\n                    t = re.search(r"/97(\\d\\d)\\.", u.path)\n                    return self.file(os.path.join(MEDIA, f"taille_{TAILLES[int(t[1])]}.mp4" if t else "film.mp4"), "video/mp4")\n')
 open("/tmp/faux/serveur.py", "w", encoding="utf-8").write(s)
 FIN
 nohup python3 /tmp/faux/serveur.py > /tmp/faux/serveur.log 2>&1 &

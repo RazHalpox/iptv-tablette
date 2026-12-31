@@ -46,7 +46,8 @@ interface EcouteNative {
     fun fini()
     /** [reseau] : serveur injoignable ou connexion coupée ; [rien] : le serveur a répondu, mais n'a pas cette vidéo. */
     fun erreur(message: String, reseau: Boolean, rien: Boolean)
-    fun hauteur(h: Int)
+    /** Taille de l'image, en pixels. */
+    fun taille(largeur: Int, hauteur: Int)
     fun pistes()
     fun petiteFenetre(ouverte: Boolean)
 }
@@ -63,6 +64,7 @@ interface LecteurNatif {
     fun position(): Long
     fun duree(): Long
     fun enLecture(): Boolean
+    fun largeurImage(): Int
     fun hauteurImage(): Int
     /** Le flux a du son, mais aucune image que ce lecteur sache montrer. */
     fun sansImage(): Boolean
@@ -164,7 +166,7 @@ abstract class MoteurNatif internal constructor(final override val label: String
             callbacks.nothingThere = rien
             callbacks.onError(message)
         }
-        override fun hauteur(h: Int) { if (!ferme) callbacks.onVideoHeight(h) }
+        override fun taille(largeur: Int, hauteur: Int) { if (!ferme) callbacks.onQuality(qualityLabel(largeur, hauteur)) }
         override fun pistes() { if (!ferme) callbacks.onTracksChanged() }
         override fun petiteFenetre(ouverte: Boolean) { if (!ferme) Appli.modele?.inPip = ouverte }
     })
@@ -204,7 +206,7 @@ abstract class MoteurNatif internal constructor(final override val label: String
     override val positionMs: Long get() = if (ferme) 0 else lecteur.position().coerceAtLeast(0)
     override val durationMs: Long get() = if (ferme) 0 else lecteur.duree().coerceAtLeast(0)
     override val isPlaying: Boolean get() = !ferme && lecteur.enLecture()
-    override val videoHeight: Int get() = if (ferme) 0 else lecteur.hauteurImage()
+    override val quality: String get() = if (ferme) "" else qualityLabel(lecteur.largeurImage(), lecteur.hauteurImage())
     override val pictureUnreadable: Boolean get() = !ferme && lecteur.sansImage()
 
     override fun audioTracks(): List<TrackItem> = if (ferme) emptyList() else lecteur.sons().map { TrackItem(it.nom, it.active, false, it.id, it.canaux) }

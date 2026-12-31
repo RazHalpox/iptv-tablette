@@ -11,3 +11,15 @@ onglet LIVE; chaine 0; lecture; photo 15_vlc_direct
 onglet MOVIES; video http://127.0.0.1:8080/movie/essai/secret/1.mp4; lecture; texte 0; attendre 3; photo 16_apple_mp4; sauter 300; attendre 3; lecture
 onglet MOVIES; lire_film 1; lecture; texte 0; attendre 3; photo 17_vlc_mkv; sauter 300; attendre 3; lecture
 onglet LIVE; replay 0; lecture; photo 18_replay
+onglet MOVIES; film_id 9700; lecture; commandes; photo q1_4k_cinema
+onglet MOVIES; film_id 9701; lecture
+onglet MOVIES; film_id 9702; lecture; commandes; photo q2_fhd_cinema
+onglet MOVIES; film_id 9703; lecture
+onglet MOVIES; film_id 9704; lecture; commandes; photo q3_hd_cinema
+onglet MOVIES; film_id 9705; lecture; commandes; photo q4_sd
+onglet MOVIES; video http://127.0.0.1:8080/movie/essai/secret/9700.mp4; lecture; commandes; photo a0_apple
+onglet MOVIES; video http://127.0.0.1:8080/movie/essai/secret/9701.mp4; lecture
+onglet MOVIES; video http://127.0.0.1:8080/movie/essai/secret/9702.mp4; lecture; commandes; photo a2_apple
+onglet MOVIES; video http://127.0.0.1:8080/movie/essai/secret/9703.mp4; lecture
+onglet MOVIES; video http://127.0.0.1:8080/movie/essai/secret/9704.mp4; lecture
+onglet MOVIES; video http://127.0.0.1:8080/movie/essai/secret/9705.mp4; lecture; commandes; photo a5_apple

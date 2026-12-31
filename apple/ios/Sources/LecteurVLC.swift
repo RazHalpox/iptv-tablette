@@ -23,7 +23,7 @@ final class LecteurVLC: NSObject, LecteurNatif, VLCMediaPlayerDelegate {
     private var ferme = false
     private var joueDit = false
     private var tamponDit = true
-    private var hauteurDite: Int32 = 0
+    private var tailleDite = CGSize.zero
     private var nombrePistes = 0
     private var niveau: Float = 1
     private var decalage: Int32
@@ -101,7 +101,7 @@ final class LecteurVLC: NSObject, LecteurNatif, VLCMediaPlayerDelegate {
         finDite = false
         veutJouer = true
         tamponDit = true
-        hauteurDite = 0
+        tailleDite = .zero
         nombrePistes = 0
         but = -1
         temps = debut
@@ -197,16 +197,20 @@ final class LecteurVLC: NSObject, LecteurNatif, VLCMediaPlayerDelegate {
         }
     }
 
+    private func direTaille() {
+        if tailleDite.height > 0 { ecoute.taille(largeur: largeurImage(), hauteur: hauteurImage()) }
+    }
+
     /// Quatre fois par seconde : où en est la lecture ?
     private func regarder() {
         guard !ferme, let m = player.media else { return }
         let joue = player.isPlaying
         dire(joue: joue)
-        let h = Int32(player.videoSize.height)
-        if h > 0, h != hauteurDite {
-            hauteurDite = h
+        let taille = player.videoSize
+        if taille.height > 0, taille != tailleDite {
+            tailleDite = taille
             formatPose = ""
-            if pretDit { ecoute.hauteur(h: h) }
+            if pretDit { direTaille() }
         }
         poserFormat()
         let nombre = Int(player.numberOfAudioTracks) + Int(player.numberOfSubtitlesTracks)
@@ -221,7 +225,7 @@ final class LecteurVLC: NSObject, LecteurNatif, VLCMediaPlayerDelegate {
                 pretDit = true
                 tamponDit = false
                 ecoute.pret()
-                if h > 0 { ecoute.hauteur(h: h) }
+                direTaille()
                 // L'écran applique d'abord la langue préférée du son, puis celle des sous-titres, chaque fois à l'annonce des pistes
                 for t in [0.8, 2.0] { DispatchQueue.main.asyncAfter(deadline: .now() + t) { [weak self] in if let self, !self.ferme { self.ecoute.pistes() } } }
             }
@@ -243,7 +247,8 @@ final class LecteurVLC: NSObject, LecteurNatif, VLCMediaPlayerDelegate {
 
     func duree() -> Int64 { Int64(max(0, player.media?.length.intValue ?? 0)) }
     func enLecture() -> Bool { player.isPlaying }
-    func hauteurImage() -> Int32 { hauteurDite }
+    func largeurImage() -> Int32 { Int32(tailleDite.width) }
+    func hauteurImage() -> Int32 { Int32(tailleDite.height) }
     func sansImage() -> Bool { false }
 
     func volume(v: Float) {

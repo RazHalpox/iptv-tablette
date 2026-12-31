@@ -48,3 +48,9 @@ onglet LIVE
 enregistrer 0
 lecture
 photo 15_enregistrement
+onglet MOVIES; film_id 9700; lecture; commandes; photo q1_4k_cinema
+onglet MOVIES; film_id 9701; lecture
+onglet MOVIES; film_id 9702; lecture; commandes; photo q2_fhd_cinema
+onglet MOVIES; film_id 9703; lecture
+onglet MOVIES; film_id 9704; lecture; commandes; photo q3_hd_cinema
+onglet MOVIES; film_id 9705; lecture; commandes; photo q4_sd

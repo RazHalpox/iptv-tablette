@@ -27,7 +27,8 @@ retouche d'accord avec le nouveau code, puis de vérifier :
     python3 apple/outils/sources.py ios /tmp/ios
 
 Si l'appli se sert d'une nouvelle fonction d'Android ou de Java, le compilateur la réclame : l'ajouter dans `partage` (Android)
-ou `iosMain` (Java).
+ou `iosMain` (Java). Une nouvelle image se déclare dans `partage/…/R.kt` ; si elle existe en plusieurs tailles, c'est celle de
+`drawable-xxxhdpi` qui sert partout.
 
 ## Fabriquer et essayer
 

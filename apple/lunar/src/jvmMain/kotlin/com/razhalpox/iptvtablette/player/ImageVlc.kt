@@ -57,6 +57,8 @@ internal class ImageVlc : View() {
     var pixels by mutableFloatStateOf(1f)
     /** 0 : adapter, 1 : étirer, 2 : zoom. */
     var format by mutableIntStateOf(0)
+    @Volatile var largeur = 0
+        private set
     @Volatile var hauteur = 0
         private set
     @Volatile var recues = 0L
@@ -87,6 +89,7 @@ internal class ImageVlc : View() {
         derniere = -1
         ecriture = 0
         memoire = m
+        this@ImageVlc.largeur = l
         hauteur = h
         m.donnees.size
     }
@@ -108,6 +111,7 @@ internal class ImageVlc : View() {
     /** Écran noir en attendant la première image. */
     fun effacer() {
         derniere = -1
+        largeur = 0
         hauteur = 0
         SwingUtilities.invokeLater { version++ }
     }

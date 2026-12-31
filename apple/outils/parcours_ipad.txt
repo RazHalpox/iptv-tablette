@@ -4,3 +4,4 @@ onglet LIVE; photo 03_direct; guide
 onglet SPORT; attendre 4; photo 07_sport
 onglet LIVE; chaine_id 1010; lecture; photo 12_apple_hls; ouvrir_guide; photo 13_guide
 onglet LIVE; multi 0; attendre 8; photo 14_multi
+onglet MOVIES; film_id 9700; lecture; commandes; photo q1_4k_cinema

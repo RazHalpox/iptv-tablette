@@ -146,7 +146,7 @@ class VlcEngine(
         dire {
             callbacks.onBuffering(false)
             callbacks.onReady()
-            callbacks.onVideoHeight(image.hauteur)
+            callbacks.onQuality(quality)
         }
         // L'écran applique d'abord la langue préférée du son, puis celle des sous-titres, chaque fois à l'annonce des pistes
         val celle = ouverture
@@ -255,7 +255,7 @@ class VlcEngine(
     override val positionMs: Long get() = if (released) 0 else position()
     override val durationMs: Long get() = if (released) 0 else duree.coerceAtLeast(0)
     override val isPlaying: Boolean get() = !released && enLecture
-    override val videoHeight: Int get() = image.hauteur
+    override val quality: String get() = qualityLabel(image.largeur, image.hauteur)
 
     // ---------- Pistes ----------
 

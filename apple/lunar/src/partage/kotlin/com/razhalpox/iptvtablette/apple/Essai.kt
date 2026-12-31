@@ -23,6 +23,10 @@ object Essai {
     var rubrique by mutableIntStateOf(-1)
         private set
 
+    /** Augmente quand le lecteur doit montrer ses commandes. */
+    var commandes by mutableIntStateOf(0)
+        private set
+
     /** Où arrivent les photos, et le lecteur d'avant la dernière lecture demandée. */
     private var dossier: String? = null
     private var ancien: Any? = null
@@ -88,6 +92,8 @@ object Essai {
             "multi" -> lancer { vm.navigate(Screen.Multi(vm.channelsFor(CAT_ALL)[n])) }
             "film" -> vm.navigate(Screen.MovieDetail(vm.moviesFor(CAT_ALL)[n]))
             "lire_film" -> lancer { vm.playMovie(vm.moviesFor(CAT_ALL)[n]) }
+            "film_id" -> lancer { vm.moviesFor(CAT_ALL).firstOrNull { it.streamId == p[1] }?.let { vm.playMovie(it) } ?: println("@@erreur film absent") }
+            "commandes" -> commandes++
             // Un programme déjà passé de cette chaîne
             "replay" -> {
                 val ch = vm.channelsFor(CAT_ALL)[n]
@@ -114,7 +120,7 @@ object Essai {
                 delay(3000)
                 val m = Appli.moteur
                 val ok = pret && m != null && m.positionMs - avant in 1500..6000
-                println("@@lecture ${if (ok) "bonne" else "MAUVAISE"} : ${m?.label}, de $avant à ${m?.positionMs} ms sur ${m?.durationMs}, hauteur ${m?.videoHeight}")
+                println("@@lecture ${if (ok) "bonne" else "MAUVAISE"} : ${m?.label}, de $avant à ${m?.positionMs} ms sur ${m?.durationMs}, qualité ${m?.quality}")
                 m?.techInfo()
                 delay(500)
                 println("@@etat avance=${m?.positionMs} pause=${m?.paused} image_illisible=${m?.pictureUnreadable} sans_texte=${m?.isTextDisabled()}")

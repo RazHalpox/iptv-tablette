@@ -5,6 +5,7 @@ object R {
     object drawable {
         const val logo_lunar = 1
         const val tmdb_logo = 2
+        const val quality_badge = 3
     }
 
     object font {
@@ -18,6 +19,7 @@ object R {
     fun fichier(id: Int): String = when (id) {
         drawable.logo_lunar -> "logo_lunar.png"
         drawable.tmdb_logo -> "tmdb_logo.xml"
+        drawable.quality_badge -> "quality_badge.webp"
         font.inter_regular -> "inter_regular.ttf"
         font.inter_medium -> "inter_medium.ttf"
         font.inter_semibold -> "inter_semibold.ttf"
