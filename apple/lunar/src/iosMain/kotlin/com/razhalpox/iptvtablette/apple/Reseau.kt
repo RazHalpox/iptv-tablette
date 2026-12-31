@@ -21,11 +21,24 @@ import okhttp3.enOctets
 import okhttp3.reglagesReseau
 import okio.Buffer
 import platform.Foundation.NSData
+import platform.Foundation.NSError
 import platform.Foundation.NSHTTPURLResponse
 import platform.Foundation.NSMutableURLRequest
+import platform.Foundation.NSProcessInfo
+import platform.Foundation.NSURL
 import platform.Foundation.NSURLSession
+import platform.Foundation.NSUnderlyingErrorKey
 import platform.Foundation.dataTaskWithRequest
 import platform.Foundation.setValue
+
+private val parcours by lazy { BuildConfig.ESSAI || NSProcessInfo.processInfo.environment["LUNAR_ESSAI"] != null }
+
+/** Pendant un parcours automatique (voir Essai.kt), écrit les demandes qui échouent, avec la cause donnée par Apple. */
+internal fun noterErreur(quoi: String, url: NSURL?, e: NSError, depart: Long) {
+    if (!parcours || e.code == -999L) return
+    val causes = generateSequence(e) { it.userInfo[NSUnderlyingErrorKey] as? NSError }.joinToString(" < ") { "${it.domain} ${it.code}" }
+    println("@@reseau $quoi ${url?.host} après ${System.currentTimeMillis() - depart} ms : ${e.localizedDescription} ($causes, ${e.userInfo["_kCFStreamErrorCodeKey"]})")
+}
 
 /** Téléchargement des images : jusqu'à 16 à la fois par serveur. */
 fun chargeurReseau(): NetworkFetcher.Factory = NetworkFetcher.Factory(networkClient = { Images })
@@ -51,11 +64,12 @@ private object Images : NetworkClient {
     }
 
     private suspend fun telecharger(r: NSMutableURLRequest): Pair<NSData, NSHTTPURLResponse> = suspendCancellableCoroutine { suite ->
+        val depart = System.currentTimeMillis()
         val tache = session.dataTaskWithRequest(r) { donnees, reponse, erreur ->
             val http = reponse as? NSHTTPURLResponse
             if (http != null && donnees != null) suite.resume(donnees to http)
             else {
-                if (BuildConfig.ESSAI && erreur?.code != -999L) println("@@reseau image ${erreur?.code} ${erreur?.localizedDescription} ${r.URL?.host}")
+                erreur?.let { noterErreur("image", r.URL, it, depart) }
                 suite.resumeWithException(IOException(erreur?.localizedDescription ?: "pas de réponse"))
             }
         }

@@ -3,6 +3,7 @@ package com.razhalpox.iptvtablette.apple
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.setValue
+import com.razhalpox.iptvtablette.data.Net
 import com.razhalpox.iptvtablette.data.PlayRequest
 import com.razhalpox.iptvtablette.data.PlaylistConfig
 import com.razhalpox.iptvtablette.data.Recordings
@@ -13,6 +14,8 @@ import com.razhalpox.iptvtablette.ui.Tab
 import java.io.File
 import java.lang.System
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.withContext
+import okhttp3.Request
 
 /**
  * Parcours automatique, pour vérifier l'appli sur des ordinateurs et des iPhone simulés : il ouvre les écrans l'un après
@@ -74,6 +77,14 @@ object Essai {
                 val c = vm.catalog
                 println("@@catalogue $ok : ${c?.channels?.size} chaînes, ${c?.movies?.size} films, ${c?.series?.size} séries, erreur : ${vm.error}")
                 vm.sortWizard = 0
+            }
+            // Les serveurs des affiches, des tendances et des mises à jour (le faux fournisseur, lui, est sur place)
+            "internet" -> for (a in listOf("https://image.tmdb.org/", "https://api.themoviedb.org/3/configuration", "https://api.github.com/rate_limit")) {
+                val debut = System.currentTimeMillis()
+                val r = withContext(Plateforme.enFond) {
+                    try { "réponse " + Net.client.newCall(Request.Builder().url(a).build()).execute().use { it.code } } catch (e: Exception) { e.toString() }
+                }
+                println("@@internet $a : $r en ${System.currentTimeMillis() - debut} ms")
             }
             "guide" -> println("@@guide ${jusqua(60) { vm.epg.isNotEmpty() }} : ${vm.epg.size} chaînes")
             "ouvrir_guide" -> vm.openGuide()

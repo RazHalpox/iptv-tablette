@@ -1,5 +1,5 @@
 attendre 6; photo 01_premier_ecran
-playlist http://127.0.0.1:8080 essai secret; catalogue; attendre 15; photo 02_accueil
+playlist http://127.0.0.1:8080 essai secret; catalogue; attendre 15; photo 02_accueil; internet
 onglet LIVE; photo 03_direct; guide
 onglet SPORT; attendre 4; photo 07_sport
 onglet LIVE; chaine_id 1010; lecture; photo 12_apple_hls; ouvrir_guide; photo 13_guide

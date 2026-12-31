@@ -1,5 +1,5 @@
 attendre 6; photo 01_premier_ecran
-playlist http://127.0.0.1:8080 essai secret; catalogue; attendre 15; photo 02_accueil
+playlist http://127.0.0.1:8080 essai secret; catalogue; attendre 15; photo 02_accueil; internet
 onglet LIVE; photo 03_direct; guide
 onglet MOVIES; photo 04_films; film 0; attendre 3; photo 05_fiche_film
 onglet SERIES; serie 0; attendre 3; photo 06_fiche_serie

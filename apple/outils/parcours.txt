@@ -4,6 +4,7 @@ playlist http://127.0.0.1:8080 essai secret
 catalogue
 attendre 12
 photo 02_accueil
+internet
 onglet LIVE
 photo 03_direct
 guide

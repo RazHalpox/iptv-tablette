@@ -2,9 +2,9 @@
 
 package okhttp3
 
-import com.razhalpox.iptvtablette.BuildConfig
 import com.razhalpox.iptvtablette.apple.Verrou
 import com.razhalpox.iptvtablette.apple.jvm.Charsets
+import com.razhalpox.iptvtablette.apple.noterErreur
 import java.io.IOException
 import java.io.InputStream
 import java.lang.System
@@ -172,6 +172,7 @@ class ResponseBody internal constructor(private val echange: Echange, private va
 /** Une demande en cours : ce qui arrive du serveur attend ici d'être lu. */
 internal class Echange(private val limite: Long) : InputStream() {
     lateinit var tache: NSURLSessionDataTask
+    private val depart = System.currentTimeMillis()
     private val attente = NSCondition()
     private var reponse: NSHTTPURLResponse? = null
     private val recus = ArrayDeque<ByteArray>()
@@ -209,7 +210,7 @@ internal class Echange(private val limite: Long) : InputStream() {
         fini = true
         if (e != null) {
             erreur = traduire(e)
-            if (BuildConfig.ESSAI && e.code != -999L) println("@@reseau ${e.code} ${e.localizedDescription}")
+            noterErreur("demande", tache.originalRequest?.URL, e, depart)
         }
         attente.broadcast()
     }

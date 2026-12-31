@@ -31,9 +31,22 @@ FIN
   touch /tmp/photos/depart
 }
 
+internet() { # ce que répondent les mêmes serveurs au Mac lui-même (voir l'étape « internet » du parcours)
+  for a in https://image.tmdb.org/ https://api.themoviedb.org/3/configuration https://api.github.com/rate_limit; do
+    echo "   Mac : $a $(curl -sS -o /dev/null -m 20 -w '%{http_code} en %{time_total} s' "$a" 2>&1)"
+  done
+}
+
+journal_reseau() { # ce que dit Apple des connexions ratées, les plus fréquentes d'abord
+  xcrun simctl spawn "$APPAREIL" log show --last 15m --style compact --predicate 'process == "LunarTV" AND (messageType == error OR messageType == fault) AND (subsystem == "com.apple.network" OR subsystem == "com.apple.CFNetwork" OR subsystem == "com.apple.securityd")' 2>/dev/null |
+    sed -E 's/^[^ ]+ [^ ]+ +//; s/0x[0-9a-f]+/0x/g; s/\[C[0-9.]+/[C/g; s/<[0-9A-F-]{36}>\.<[0-9]+>/<>/g; s/\[[0-9]+:[0-9a-f]+\]//' | cut -c1-260 | sort | uniq -c | sort -rn | head -30
+}
+
 parcourir() { # préfixe des photos, parcours
   xcrun simctl install "$APPAREIL" "$APPLI" || return
-  LIMITE=700 python3 outils/essai.py ios "/tmp/photos/$1" "$(cat "$2")" -- xcrun simctl launch --console-pty --terminate-running-process "$APPAREIL" com.razhalpox.lunartv
+  internet
+  LIMITE=700 python3 outils/essai.py ios "/tmp/photos/$1" "$(cat "$2")" -- xcrun simctl launch --console-pty --terminate-running-process "$APPAREIL" com.razhalpox.lunartv | tee /tmp/parcours.log
+  if grep -qE "^@@reseau|^@@internet .*Exception" /tmp/parcours.log; then echo "--- connexions ratées"; internet; journal_reseau; fi
   for f in "/tmp/photos/$1"/*.png; do [ -f "$f" ] && mv "$f" "/tmp/photos/$1_$(basename "$f")"; done; rmdir "/tmp/photos/$1" 2>/dev/null
   plantages
 }
